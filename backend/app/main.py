@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.routes.products import router as products_router
+from app.api.routes.stores import router as stores_router
 from app.db.session import get_db
 from app.services.health import build_health_payload
 
@@ -18,6 +19,7 @@ app = FastAPI(
 )
 
 app.include_router(products_router)
+app.include_router(stores_router)
 
 
 @app.get(
