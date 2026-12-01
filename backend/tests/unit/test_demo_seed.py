@@ -66,9 +66,7 @@ def test_seed_demo_data_is_idempotent_and_preserves_existing_stock() -> None:
             grimoire = session.scalar(select(Product).where(Product.sku == "PME-DEMO-001"))
             assert paris is not None
             assert grimoire is not None
-            stock = session.get(
-                StoreStock, {"store_id": paris.id, "product_id": grimoire.id}
-            )
+            stock = session.get(StoreStock, {"store_id": paris.id, "product_id": grimoire.id})
             assert stock is not None
             stock.quantity = 42
             session.commit()
