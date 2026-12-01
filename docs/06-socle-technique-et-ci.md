@@ -10,6 +10,8 @@ Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue 
 
 À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Le port 8000 est transféré pour permettre l'accès à l'API depuis le navigateur.
 
+Lors de la validation du 1er décembre 2026, le Codespace a été reconstruit avec cette configuration. Les vérifications du terminal ont confirmé Python 3.12.11, pip 26.3, Docker 29.10.1 et Docker Compose 2.40.3. Les trois tests Pytest ont réussi, de même que les contrôles Ruff et la vérification du formatage. Cette validation confirme la préparation de l'environnement ; le démarrage de l'API et l'accès à `/health` et `/docs` restent à vérifier séparément.
+
 Les quotas du compte Codespaces restent applicables. Il faudra arrêter le Codespace lorsqu'il n'est plus utilisé.
 
 ## 3. Première API
@@ -147,7 +149,7 @@ Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 - Le pipeline couvre le backend et le démarrage du conteneur, mais pas encore la base de données ni les parcours métier.
 - SonarQube, Trivy, Kafka, Prometheus et le déploiement ne sont pas encore configurés.
 - Les dépendances de développement sont encadrées par des plages de versions ; un verrouillage complet des dépendances sera étudié avant les étapes suivantes.
-- Le démarrage de l'environnement Codespaces doit encore être vérifié par une session réelle.
+- Le démarrage de l'environnement Codespaces a été vérifié le 1er décembre 2026. Le démarrage effectif de l'API dans le Codespace et l'accès à `/health` et `/docs` restent à confirmer.
 
 ## 11. Références techniques
 
