@@ -1,5 +1,7 @@
 """Point d'entrée de l'API."""
 
+from typing import Annotated
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -30,7 +32,7 @@ def health_check() -> dict[str, str]:
     tags=["Santé"],
     summary="Vérifier que l'API peut accéder à PostgreSQL",
 )
-def readiness_check(db: Session = Depends(get_db)) -> dict[str, str]:
+def readiness_check(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
     """Vérifier la connexion à la base avant de déclarer l'API prête."""
     try:
         db.execute(text("SELECT 1"))
