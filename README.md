@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le cadrage et la stratégie Git sont documentés. Le socle backend est en cours de préparation : une première API de santé, ses tests, un environnement Codespaces, Docker et une CI sont ajoutés progressivement.
+Le cadrage et la stratégie Git sont documentés. Le premier socle backend est en place : API FastAPI, route de santé, tests automatisés, environnement Codespaces et lancement Docker. La CI vérifie le code Python et construit puis démarre le conteneur pour tester la réponse HTTP.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
