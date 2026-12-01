@@ -1,9 +1,9 @@
 """Configuration de l'environnement Alembic."""
 
-import app.models  # noqa: F401 - enregistre les modèles dans les métadonnées
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import app.models  # noqa: F401 - enregistre les modèles dans les métadonnées
 from app.core.config import get_database_url
 from app.db.base import Base
 
