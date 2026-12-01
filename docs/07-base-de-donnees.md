@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-PostgreSQL est le service de persistance du prototype. Il est lancé avec Docker Compose, puis utilisé par FastAPI à travers SQLAlchemy et Psycopg 3. Alembic gère les changements de schéma. La première migration crée la table `products`.
+PostgreSQL est le service de persistance du prototype. Il est lancé avec Docker Compose, puis utilisé par FastAPI à travers SQLAlchemy et Psycopg 3. Alembic gère les changements de schéma. Les migrations créent maintenant les tables du catalogue, des magasins et des stocks.
 
 ## 2. Version retenue
 
@@ -56,7 +56,7 @@ Afficher l'état des services :
 docker compose ps
 ```
 
-Le service `db) doit finir par afficher l'état `healthy`.
+Le service `db` doit finir par afficher l'état `healthy`. Après l'application des migrations, l'API doit elle aussi devenir saine.
 
 Vérifier directement que PostgreSQL accepte les connexions :
 
@@ -98,16 +98,18 @@ Ne l'utiliser que pour réinitialiser volontairement la base locale. La CI l'uti
 
 ## 7. Contrôle dans la CI
 
-Le job `container-smoke-test` :
+Le job conteneur :
 1. construit l'image API et démarre les services ;
 2. attend que `pg_isready` confirme que PostgreSQL accepte les connexions ;
-3. applique la migration Alembic ;
-4. vérifie que la table `products` existe ;
-5. appelle `/ready` et vérifie que FastAPI exécute bien une requête sur PostgreSQL ;
-6. arrête les conteneurs et supprime le volume éphémère.
+3. applique les migrations Alembic ;
+4. vérifie la présence des tables métier ;
+5. insère des données de démonstration dans l'environnement éphémère ;
+6. vérifie les routes de disponibilité depuis l'API ;
+7. arrête les conteneurs et supprime le volume éphémère.
 
-Ce contrôle vérifie maintenant la connexion effective de l'API et la création du premier objet métier dans PostgreSQL.
+Ce contrôle complète les tests Python avec une vérification réelle du chemin API-base de données.
 
-## 8. Prochaine étape
+## 8. Documentation complémentaire
 
-La connexion SQLAlchemy, la configuration centralisée et la première migration Alembic sont en place. La prochaine évolution ajoutera les routes du catalogue, puis les boutiques et les stocks avec leurs contraintes et leurs tests.
+- [Connexion API et migrations](08-connexion-api-et-migrations.md)
+- [Magasins et disponibilité des stocks](10-magasins-et-stocks.md)

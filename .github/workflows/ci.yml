@@ -82,18 +82,87 @@ jobs:
       - name: Appliquer les migrations Alembic
         run: docker compose exec -T api alembic upgrade head
 
-      - name: Vérifier la création de la table products
+      - name: Vérifier la création des tables métier
         shell: bash
         run: |
-          table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.products');" | tr -d '\r')"
+          for expected_table in products stores store_stocks; do
+            table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.${expected_table}');" | tr -d '\r')"
 
-          if [ "$table_name" != "products" ]; then
-            echo "La table products n'a pas été créée."
-            docker compose logs db
-            exit 1
-          fi
+            if [ "$table_name" != "$expected_table" ]; then
+              echo "La table $expected_table n'a pas été créée."
+              docker compose logs db
+              exit 1
+            fi
+            echo "La table $expected_table est présente dans PostgreSQL."
+          done
 
-          echo "La table products est présente dans PostgreSQL."
+      - name: Préparer des données de démonstration pour la CI
+        run: |
+          docker compose exec -T api python - <<'PY'
+          from decimal import Decimal
+          from uuid import UUID
+
+          from app.db.session import SessionLocal
+          from app.models import Product, Store, StoreStock
+
+          store_id = UUID("30000000-0000-0000-0000-000000000001")
+          product_id = UUID("40000000-0000-0000-0000-000000000001")
+
+          with SessionLocal() as session:
+              session.add(
+                  Store(
+                      id=store_id,
+                      code="CI-STORE-01",
+                      name="Boutique de test CI",
+                      city="Paris",
+                  )
+              )
+              session.add(
+                  Product(
+                      id=product_id,
+                      sku="PME-CI-001",
+                      name="Produit de test CI",
+                      description="Produit créé uniquement pour le contrôle CI.",
+                      price=Decimal("9.90"),
+                  )
+              )
+              session.flush()
+              session.add(
+                  StoreStock(
+                      store_id=store_id,
+                      product_id=product_id,
+                      quantity=7,
+                  )
+              )
+              session.commit()
+          PY
+
+      - name: Vérifier la lecture des magasins et des stocks
+        shell: bash
+        run: |
+          stores_response="$(curl --fail --silent --show-error http://127.0.0.1:8000/stores)"
+          printf '%s' "$stores_response" | python -c '
+          import json
+          import sys
+
+          stores = json.load(sys.stdin)
+          if len(stores) != 1 or stores[0]["code"] != "CI-STORE-01":
+              raise SystemExit(f"Réponse magasins inattendue : {stores!r}")
+          print("Lecture des magasins vérifiée.")
+          '
+
+          availability_response="$(curl --fail --silent --show-error http://127.0.0.1:8000/stores/30000000-0000-0000-0000-000000000001/products/40000000-0000-0000-0000-000000000001/availability)"
+          printf '%s' "$availability_response" | python -c '
+          import json
+          import sys
+
+          availability = json.load(sys.stdin)
+          if availability["quantity"] != 7 or availability["available"] is not True:
+              raise SystemExit(f"Réponse disponibilité inattendue : {availability!r}")
+          if availability["store_code"] != "CI-STORE-01" or availability["sku"] != "PME-CI-001":
+              raise SystemExit(f"Identifiants métier inattendus : {availability!r}")
+          print("Lecture du stock depuis PostgreSQL vérifiée.")
+          '
 
       - name: Vérifier la disponibilité de l'API et de PostgreSQL
         shell: bash
@@ -122,18 +191,6 @@ jobs:
               raise SystemExit(f"Réponse inattendue : {payload!r}")
           print("Connexion PostgreSQL vérifiée.")
           '
-
-      - name: Vérifier la lecture du catalogue depuis PostgreSQL
-        shell: bash
-        run: |
-          response="$(curl --fail --silent --show-error http://127.0.0.1:8000/products)"
-
-          if [ "$response" != "[]" ]; then
-            echo "Le catalogue vide ne renvoie pas le résultat attendu."
-            exit 1
-          fi
-
-          echo "Lecture du catalogue depuis PostgreSQL vérifiée."
 
       - name: Vérifier la réponse de santé de l'API
         run: curl --fail --silent --show-error http://127.0.0.1:8000/health
