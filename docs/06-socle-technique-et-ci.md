@@ -31,7 +31,7 @@ Cette route sert à vérifier que le processus API répond. Elle ne constitue pa
 
 La documentation interactive de FastAPI sera accessible sur `/docs` lorsque le serveur sera démarré.
 
-## 4. Tests prévus
+## 4. Tests
 
 Deux catégories de tests sont présentes dans le socle :
 
@@ -48,13 +48,15 @@ Le fichier `backend/Dockerfile` construit l'image API. Le processus s'exécute a
 
 Le fichier `compose.yaml` démarre l'API sur le port 8000 et définit un contrôle de santé HTTP. Le conteneur utilise un système de fichiers en lecture seule, un répertoire temporaire dédié et retire les capacités Linux non nécessaires.
 
-L'image et la configuration devront être vérifiées lors du premier lancement dans Codespaces. Aucun résultat de build Docker n'est revendiqué avant cette exécution.
+Le contrôle Docker de la CI construit l'image, démarre le service avec Docker Compose, appelle `GET /health` depuis le runner, vérifie le contenu de la réponse et arrête les conteneurs, y compris si une étape échoue.
 
 ## 6. Intégration continue
 
-Le workflow `.github/workflows/ci.yml` se déclenche sur les Pull Requests vers `develop` ou `main`, ainsi que sur les mises à jour de ces branches.
+Le workflow `.github/workflows/ci.yml` se déclenche sur les Pull Requests vers `develop` ou `main`, ainsi que sur les mises à jour de ces branches. Il peut aussi être lancé manuellement depuis l'onglet Actions.
 
-Il exécute les étapes suivantes :
+Il contient deux jobs indépendants :
+
+### Job 1 – Qualité et tests de l'API
 
 1. récupération du dépôt ;
 2. préparation de Python 3.12 ;
@@ -63,13 +65,32 @@ Il exécute les étapes suivantes :
 5. vérification du formatage ;
 6. exécution des tests et génération du rapport de couverture.
 
+### Job 2 – Build et vérification du conteneur
+
+1. récupération du dépôt ;
+2. construction de l'image avec Docker Compose ;
+3. démarrage du conteneur ;
+4. appel HTTP de `GET /health` ;
+5. vérification du JSON renvoyé ;
+6. arrêt des conteneurs.
+
 Les permissions du workflow sont limitées à la lecture du contenu du dépôt. Aucun secret n'est nécessaire pour ces contrôles.
 
-Comme il s'agit de la première introduction du workflow dans le dépôt, il ne faut pas s'attendre à un contrôle CI sur cette Pull Request : le workflow n'existe pas encore dans la branche cible `develop`. Sa première exécution sera déclenchée par la mise à jour de `develop` après fusion de cette PR. Les Pull Requests suivantes vers `develop` pourront alors être contrôlées automatiquement. Le workflow peut également être relancé manuellement depuis l'onglet Actions grâce à `workflow_dispatch` et les résultats devront être vérifiés avant de considérer la CI comme validée.
+Les jobs sont indépendants : le job de build du conteneur vérifie le Dockerfile et le lancement, tandis que le job backend vérifie le code Python et les tests.
 
-## 7. Démarrage dans Codespaces
+## 7. Premier résultat de CI observé
 
-Après fusion de la Pull Request dans `develop` :
+Le premier lancement confirmé du job backend a exécuté trois tests, tous réussis. Ruff et la vérification du formatage ont également réussi. La couverture mesurée était de 100 % sur le socle initial, qui ne contient alors que la route de santé et son service.
+
+Ce résultat ne doit pas être interprété comme une couverture de 100 % des futures fonctionnalités. Il constitue uniquement la mesure du petit code présent à cette étape.
+
+L'exécution est consultable dans [GitHub Actions – run 46629601745](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/46629601745).
+
+Le contrôle Docker a ensuite été exécuté dans le run [GitHub Actions #6](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/46630728354) : l'image a été construite, le conteneur a démarré, la route `GET /health` a renvoyé le JSON attendu et les conteneurs ont été arrêtés proprement. Les deux jobs de cette exécution sont terminés avec succès.
+
+## 8. Démarrage dans Codespaces
+
+Après fusion de la Pull Request qui ajoute le socle dans `develop` :
 
 1. ouvrir le dépôt GitHub ;
 2. sélectionner la branche `develop` ;
@@ -98,7 +119,7 @@ Pour arrêter le service :
 docker compose down
 ```
 
-## 8. Démarrage local en solution de secours
+## 9. Démarrage local en solution de secours
 
 Si Codespaces est indisponible ou si son quota est épuisé, un environnement Python 3.12 et Docker peuvent reconstruire le même projet :
 
@@ -118,19 +139,18 @@ Sur Windows PowerShell, l'activation se fait avec :
 
 Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 
-## 9. Limites connues
+## 10. Limites connues
 
 - L'API ne contient pas encore de catalogue ni de commandes.
 - PostgreSQL et Keycloak ne sont pas encore connectés.
 - La route `/health` ne vérifie que la réponse de l'API.
-- Le pipeline couvre le backend uniquement.
+- Le pipeline couvre le backend et le démarrage du conteneur, mais pas encore la base de données ni les parcours métier.
 - SonarQube, Trivy, Kafka, Prometheus et le déploiement ne sont pas encore configurés.
 - Les dépendances de développement sont encadrées par des plages de versions ; un verrouillage complet des dépendances sera étudié avant les étapes suivantes.
-- Le workflow devra être observé sur GitHub pour confirmer les résultats de CI ; le présent document décrit la configuration et non un résultat d'exécution anticipé.
+- Le démarrage de l'environnement Codespaces doit encore être vérifié par une session réelle.
 
-## 10. Références techniques
+## 11. Références techniques
 
 - [Notes de version FastAPI](https://fastapi.tiangolo.com/release-notes/)
 - [Documentation GitHub Actions pour Python](https://docs.github.com/fr/actions/tutorials/build-and-test-code/python)
 - [Dev Container Specification](https://containers.dev/)
-
