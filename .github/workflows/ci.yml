@@ -120,7 +120,7 @@ jobs:
           expected = {"status": "ok", "database": "ok"}
           if payload != expected:
               raise SystemExit(f"Réponse inattendue : {payload!r}")
-          print("Connexion PostgreSQL vérifiée depuis l'API.")
+          print("Connexion PostgreSQL vérifiée.")
           '
 
       - name: Vérifier la réponse de santé de l'API
