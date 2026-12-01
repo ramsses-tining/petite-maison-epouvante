@@ -6,7 +6,7 @@ Cette première tranche met en place une base exécutable pour le backend. Elle 
 
 ## 2. Environnement de développement
 
-Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue pour GitHub Codespaces. Elle utilise un environnement Python 3.12 et ajoute Docker-in-Docker pour les travaux qui nécessitent de lancer des conteneurs depuis le Codespace.
+Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue pour GitHub Codespaces. Elle utilise un environnement Python 3.12 et ajoute Docker-in-Docker pour les travaux qui nécessitent de lancer des conteneurs depuis le Codespace. Le Dockerfile du devcontainer retire la source APT Yarn inutilisée de l'image de base : sa clé de signature absente empêchait l'installation de Docker-in-Docker.
 
 À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Le port 8000 est transféré pour permettre l'accès à l'API depuis le navigateur.
 
