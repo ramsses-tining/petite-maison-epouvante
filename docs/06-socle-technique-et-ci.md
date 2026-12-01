@@ -86,7 +86,7 @@ Ce résultat ne doit pas être interprété comme une couverture de 100 % des fu
 
 L'exécution est consultable dans [GitHub Actions – run 46629601745](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/46629601745).
 
-Le contrôle de construction et de démarrage Docker est ajouté dans une évolution suivante. Son résultat ne sera consigné qu'après l'exécution effective du nouveau workflow.
+Le contrôle Docker a ensuite été exécuté dans le run [GitHub Actions #6](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/46630728354) : l'image a été construite, le conteneur a démarré, la route `GET /health` a renvoyé le JSON attendu et les conteneurs ont été arrêtés proprement. Les deux jobs de cette exécution sont terminés avec succès.
 
 ## 8. Démarrage dans Codespaces
 
