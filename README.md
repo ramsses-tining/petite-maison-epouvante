@@ -12,12 +12,13 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le dépôt vient d'être créé. Le travail commence par le cadrage fonctionnel et technique ; aucune fonctionnalité applicative n'est encore présentée comme réalisée.
+Le cadrage initial et le backlog sont en place. Le développement applicatif n'a pas encore commencé : les prochaines étapes porteront sur l'environnement de travail, l'architecture détaillée et la première fonctionnalité.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
 - [Premières décisions techniques](docs/03-decisions-techniques.md)
 - [Organisation du travail](docs/04-organisation-et-tracabilite.md)
+- [Flux Git et environnements](docs/05-flux-git-et-environnements.md)
 
 ## Principes de travail
 
