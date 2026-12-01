@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le cadrage et la stratégie Git sont documentés. Le premier socle backend est en place : API FastAPI, route de santé, tests automatisés, environnement Codespaces et lancement Docker. La CI vérifie le code Python et construit puis démarre le conteneur pour tester la réponse HTTP.
+Le cadrage et la stratégie Git sont documentés. Le premier socle backend est en place : API FastAPI, route de santé, tests automatisés et environnement Codespaces. PostgreSQL est maintenant ajouté à Docker Compose avec un volume persistant et un contrôle de disponibilité dans la CI. La connexion entre FastAPI et la base sera réalisée dans l'étape suivante.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -20,6 +20,7 @@ Le cadrage et la stratégie Git sont documentés. Le premier socle backend est e
 - [Organisation du travail](docs/04-organisation-et-tracabilite.md)
 - [Flux Git et environnements](docs/05-flux-git-et-environnements.md)
 - [Socle technique et première CI](docs/06-socle-technique-et-ci.md)
+- [Base de données PostgreSQL](docs/07-base-de-donnees.md)
 
 ## Principes de travail
 
