@@ -6,9 +6,11 @@ Cette première tranche met en place une base exécutable pour le backend. Elle 
 
 ## 2. Environnement de développement
 
-Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue pour GitHub Codespaces. Elle utilise un environnement Python 3.12 et ajoute Docker-in-Docker pour les travaux qui nécessitent de lancer des conteneurs depuis le Codespace.
+Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue pour GitHub Codespaces. Elle utilise un environnement Python 3.12 et ajoute Docker-in-Docker pour les travaux qui nécessitent de lancer des conteneurs depuis le Codespace. Le Dockerfile du devcontainer retire la source APT Yarn inutilisée de l'image de base : sa clé de signature absente empêchait l'installation de Docker-in-Docker.
 
 À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Le port 8000 est transféré pour permettre l'accès à l'API depuis le navigateur.
+
+Lors de la validation du 1er décembre 2026, le Codespace a été reconstruit avec cette configuration. Les vérifications du terminal ont confirmé Python 3.12.11, pip 26.3, Docker 29.10.1 et Docker Compose 2.40.3. Les trois tests Pytest ont réussi, de même que les contrôles Ruff et la vérification du formatage. Le même jour, un appel depuis le terminal du Codespace à `http://127.0.0.1:8000/health` a renvoyé HTTP 200 et le JSON attendu. La sortie de `docker compose ps` était toutefois vide à ce moment-là : ce contrôle confirme que l'API répond, mais ne prouve pas encore qu'elle tournait dans le conteneur Compose.
 
 Les quotas du compte Codespaces restent applicables. Il faudra arrêter le Codespace lorsqu'il n'est plus utilisé.
 
@@ -27,9 +29,11 @@ Réponse attendue :
 }
 ```
 
-Cette route sert à vérifier que le processus API répond. Elle ne constitue pas encore un contrôle de disponibilité de PostgreSQL, de Keycloak ou d'autres dépendances : ces composants ne sont pas intégrés à ce stade.
+Cette route vérifie uniquement que le processus API répond.
 
-La documentation interactive de FastAPI sera accessible sur `/docs` lorsque le serveur sera démarré.
+Une seconde route, `GET /ready`, exécute `SELECT 1` à travers une session SQLAlchemy. Elle renvoie HTTP 200 lorsque PostgreSQL est accessible et HTTP 503 en cas d'indisponibilité de la base.
+
+La documentation interactive de FastAPI est accessible sur `/docs` lorsque le serveur est démarré.
 
 ## 4. Tests
 
@@ -38,7 +42,7 @@ Deux catégories de tests sont présentes dans le socle :
 - **Tests unitaires** : vérification de la fonction qui construit la réponse de santé sans lancer de serveur HTTP.
 - **Tests de contrat API** : vérification du code HTTP et du contenu renvoyé par la route `GET /health` avec le client de test FastAPI.
 
-Ces tests ne sont pas encore des tests d'intégration avec une base de données. Ils seront complétés lorsque PostgreSQL et les premières règles métier seront ajoutés.
+Les tests du contrôle `/ready` et du modèle produit utilisent une base SQLite en mémoire afin de rester rapides et isolés. La CI vérifie en parallèle une vraie connexion à PostgreSQL 18, applique la migration Alembic et vérifie la présence de la table `products`.
 
 Le seuil de couverture initial de 80 % est volontairement appliqué à ce petit socle. Il sera réévalué lorsque le périmètre applicatif sera plus large.
 
@@ -46,7 +50,7 @@ Le seuil de couverture initial de 80 % est volontairement appliqué à ce petit 
 
 Le fichier `backend/Dockerfile` construit l'image API. Le processus s'exécute avec un utilisateur non privilégié.
 
-Le fichier `compose.yaml` démarre l'API sur le port 8000 et définit un contrôle de santé HTTP. Le conteneur utilise un système de fichiers en lecture seule, un répertoire temporaire dédié et retire les capacités Linux non nécessaires.
+Le fichier `compose.yaml` démarre PostgreSQL avec un volume persistant et un contrôle de disponibilité. L'API attend que la base soit saine avant de démarrer, reçoit ses paramètres de connexion par variables d'environnement et utilise `/ready` pour son healthcheck. Le conteneur API conserve un système de fichiers en lecture seule, un répertoire temporaire dédié et retire les capacités Linux non nécessaires. Les détails de connexion et de migration sont décrits dans `docs/07-base-de-donnees.md` et `docs/08-connexion-api-et-migrations.md`.
 
 Le contrôle Docker de la CI construit l'image, démarre le service avec Docker Compose, appelle `GET /health` depuis le runner, vérifie le contenu de la réponse et arrête les conteneurs, y compris si une étape échoue.
 
@@ -68,11 +72,13 @@ Il contient deux jobs indépendants :
 ### Job 2 – Build et vérification du conteneur
 
 1. récupération du dépôt ;
-2. construction de l'image avec Docker Compose ;
-3. démarrage du conteneur ;
-4. appel HTTP de `GET /health` ;
-5. vérification du JSON renvoyé ;
-6. arrêt des conteneurs.
+2. construction de l'image et démarrage de PostgreSQL et de l'API avec Docker Compose ;
+3. vérification de la disponibilité de PostgreSQL ;
+4. application des migrations Alembic ;
+5. vérification de la présence de la table `products` ;
+6. appel HTTP de `GET /ready` et vérification de la connexion depuis l'API ;
+7. vérification de `GET /health` ;
+8. arrêt des conteneurs et suppression du volume éphémère.
 
 Les permissions du workflow sont limitées à la lecture du contenu du dépôt. Aucun secret n'est nécessaire pour ces contrôles.
 
@@ -142,12 +148,12 @@ Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 ## 10. Limites connues
 
 - L'API ne contient pas encore de catalogue ni de commandes.
-- PostgreSQL et Keycloak ne sont pas encore connectés.
-- La route `/health` ne vérifie que la réponse de l'API.
-- Le pipeline couvre le backend et le démarrage du conteneur, mais pas encore la base de données ni les parcours métier.
+- FastAPI est connecté à PostgreSQL et la première table `products` est créée par Alembic. Les routes CRUD du catalogue ne sont pas encore développées. Keycloak n'est pas intégré.
+- La route `/health` vérifie uniquement le processus API ; `/ready` vérifie aussi l'accès à PostgreSQL.
+- Le pipeline vérifie les tests Python, le démarrage des services, la migration initiale et l'accès de l'API à PostgreSQL. Les parcours métier et les transactions de stock restent à couvrir.
 - SonarQube, Trivy, Kafka, Prometheus et le déploiement ne sont pas encore configurés.
 - Les dépendances de développement sont encadrées par des plages de versions ; un verrouillage complet des dépendances sera étudié avant les étapes suivantes.
-- Le démarrage de l'environnement Codespaces doit encore être vérifié par une session réelle.
+- Le 1er décembre 2026, `docker compose ps` a confirmé que les deux conteneurs étaient sains et que `/health` répondait HTTP 200 depuis l'API conteneurisée.
 
 ## 11. Références techniques
 

@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le cadrage et la stratégie Git sont documentés. Le premier socle backend est en place : API FastAPI, route de santé, tests automatisés, environnement Codespaces et lancement Docker. La CI vérifie le code Python et construit puis démarre le conteneur pour tester la réponse HTTP.
+Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy et migrations Alembic. L'API permet de consulter les produits, les magasins et les quantités disponibles par magasin. Un jeu de données fictives peut être créé explicitement pour les démonstrations. L'authentification, les commandes et les écritures de stock restent à développer.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -20,6 +20,11 @@ Le cadrage et la stratégie Git sont documentés. Le premier socle backend est e
 - [Organisation du travail](docs/04-organisation-et-tracabilite.md)
 - [Flux Git et environnements](docs/05-flux-git-et-environnements.md)
 - [Socle technique et première CI](docs/06-socle-technique-et-ci.md)
+- [Base de données PostgreSQL](docs/07-base-de-donnees.md)
+- [Connexion API et migrations](docs/08-connexion-api-et-migrations.md)
+- [API de consultation du catalogue](docs/09-api-catalogue.md)
+- [Magasins et disponibilité des stocks](docs/10-magasins-et-stocks.md)
+- [Données de démonstration](docs/11-donnees-de-demonstration.md)
 
 ## Principes de travail
 
@@ -34,4 +39,4 @@ Le cadrage et la stratégie Git sont documentés. Le premier socle backend est e
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
 
-Les instructions de développement et de démarrage du premier backend sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md).
+Les instructions de développement et de démarrage du backend sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md).

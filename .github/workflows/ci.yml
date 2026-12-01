@@ -53,7 +53,7 @@ jobs:
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
 
   container-smoke-test:
-    name: Build et vérification du conteneur
+    name: Build, migrations et vérification des services
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -61,23 +61,98 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v6
 
-      - name: Construire et démarrer l'API
+      - name: Construire et démarrer les services
         run: docker compose up --build --detach
 
-      - name: Vérifier la réponse HTTP de l'API
+      - name: Vérifier la disponibilité de PostgreSQL
+        shell: bash
+        run: |
+          for attempt in {1..30}; do
+            if docker compose exec -T db pg_isready -U pme_app -d petite_maison; then
+              echo "PostgreSQL accepte les connexions."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "PostgreSQL n'est pas devenu disponible dans le délai prévu."
+          docker compose logs db
+          exit 1
+
+      - name: Appliquer les migrations Alembic
+        run: docker compose exec -T api alembic upgrade head
+
+      - name: Vérifier la création des tables métier
+        shell: bash
+        run: |
+          for expected_table in products stores store_stocks; do
+            table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.${expected_table}');" | tr -d '\r')"
+
+            if [ "$table_name" != "$expected_table" ]; then
+              echo "La table $expected_table n'a pas été créée."
+              docker compose logs db
+              exit 1
+            fi
+            echo "La table $expected_table est présente dans PostgreSQL."
+          done
+
+      - name: Préparer les données de démonstration
+        run: docker compose exec -T api python -m app.seed_demo
+
+      - name: Vérifier la lecture du catalogue, des magasins et des stocks
+        shell: bash
+        run: |
+          products_response="$(curl --fail --silent --show-error http://127.0.0.1:8000/products)"
+          printf '%s' "$products_response" | python -c '
+          import json
+          import sys
+
+          products = json.load(sys.stdin)
+          if len(products) != 3 or not any(p["sku"] == "PME-DEMO-001" for p in products):
+              raise SystemExit(f"Réponse catalogue inattendue : {products!r}")
+          print("Lecture du catalogue vérifiée.")
+          '
+
+          stores_response="$(curl --fail --silent --show-error http://127.0.0.1:8000/stores)"
+          printf '%s' "$stores_response" | python -c '
+          import json
+          import sys
+
+          stores = json.load(sys.stdin)
+          if len(stores) != 2 or not any(s["code"] == "DEMO-PARIS" for s in stores):
+              raise SystemExit(f"Réponse magasins inattendue : {stores!r}")
+          print("Lecture des magasins vérifiée.")
+          '
+
+          paris_id="$(printf '%s' "$stores_response" | python -c 'import json,sys; print(next(s["id"] for s in json.load(sys.stdin) if s["code"] == "DEMO-PARIS"))')"
+          product_id="$(printf '%s' "$products_response" | python -c 'import json,sys; print(next(p["id"] for p in json.load(sys.stdin) if p["sku"] == "PME-DEMO-001"))')"
+          availability_response="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
+          printf '%s' "$availability_response" | python -c '
+          import json
+          import sys
+
+          availability = json.load(sys.stdin)
+          if availability["quantity"] != 8 or availability["available"] is not True:
+              raise SystemExit(f"Réponse disponibilité inattendue : {availability!r}")
+          if availability["store_code"] != "DEMO-PARIS" or availability["sku"] != "PME-DEMO-001":
+              raise SystemExit(f"Identifiants métier inattendus : {availability!r}")
+          print("Lecture du stock depuis PostgreSQL vérifiée.")
+          '
+
+      - name: Vérifier la disponibilité de l'API et de PostgreSQL
         shell: bash
         run: |
           response=""
           for attempt in {1..30}; do
-            if response="$(curl --fail --silent http://127.0.0.1:8000/health 2>/dev/null)"; then
+            if response="$(curl --fail --silent http://127.0.0.1:8000/ready 2>/dev/null)"; then
               break
             fi
             sleep 2
           done
 
           if [ -z "$response" ]; then
-            echo "L'API n'a pas répondu dans le délai prévu."
-            docker compose logs
+            echo "L'API n'a pas confirmé sa disponibilité."
+            docker compose logs api
             exit 1
           fi
 
@@ -86,14 +161,14 @@ jobs:
           import sys
 
           payload = json.load(sys.stdin)
-          expected = {
-              "status": "ok",
-              "service": "petite-maison-epouvante-api",
-          }
+          expected = {"status": "ok", "database": "ok"}
           if payload != expected:
               raise SystemExit(f"Réponse inattendue : {payload!r}")
-          print("Le conteneur répond correctement sur /health.")
+          print("Connexion PostgreSQL vérifiée.")
           '
+
+      - name: Vérifier la réponse de santé de l'API
+        run: curl --fail --silent --show-error http://127.0.0.1:8000/health
 
       - name: Arrêter les conteneurs
         if: always()
