@@ -24,29 +24,3 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-
-  db:
-    image: postgres:18
-    container_name: petite-maison-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
-      POSTGRES_USER: ${POSTGRES_USER:-pme_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-change-this-password}
-    ports:
-      - "127.0.0.1:5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U "${POSTGRES_USER}" -d "${POSTGRES_DB}"
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
-volumes:
-  postgres_data:

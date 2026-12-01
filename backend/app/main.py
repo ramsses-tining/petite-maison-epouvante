@@ -1,7 +1,11 @@
 """Point d'entrée de l'API."""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
+from app.db.session import get_db
 from app.services.health import build_health_payload
 
 app = FastAPI(
@@ -19,3 +23,21 @@ app = FastAPI(
 def health_check() -> dict[str, str]:
     """Retourner un état de santé simple pour les contrôles techniques."""
     return build_health_payload()
+
+
+@app.get(
+    "/ready",
+    tags=["Santé"],
+    summary="Vérifier que l'API peut accéder à PostgreSQL",
+)
+def readiness_check(db: Session = Depends(get_db)) -> dict[str, str]:
+    """Vérifier la connexion à la base avant de déclarer l'API prête."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="La base de données n'est pas disponible.",
+        ) from exc
+
+    return {"status": "ok", "database": "ok"}

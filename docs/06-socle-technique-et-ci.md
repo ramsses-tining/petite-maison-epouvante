@@ -10,7 +10,7 @@ Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue 
 
 À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Le port 8000 est transféré pour permettre l'accès à l'API depuis le navigateur.
 
-Lors de la validation du 1er décembre 2026, le Codespace a été reconstruit avec cette configuration. Les vérifications du terminal ont confirmé Python 3.12.11, pip 26.3, Docker 29.10.1 et Docker Compose 2.40.3. Les trois tests Pytest ont réussi, de même que les contrôles Ruff et la vérification du formatage. Le même jour, un appel depuis le terminal du Codespace à `http://127.0.0.1:8000/health` a renvoyé HTTP 200 et le JSON attendu. La sortie de `docker compose ps` était toutefois vide à ce moment-là : ce contrôle confirme que l'API répond, mais ne prouve pas encore qu'elle tournait dans le conteneur Compose.
+Lors de la validation du 1er décembre 2026, le Codespace a été reconstruit avec cette configuration. Les vérifications du terminal ont confirmé Python 3.12.11, pip 26.3, Docker 29.10.1 et Docker Compose 2.40.3. Les trois tests Pytest ont réussi, de même que les contrôles Ruff et la vérification du formatage. Cette validation confirme la préparation de l'environnement ; le démarrage de l'API et l'accès à `/health` et `/docs` restent à vérifier séparément.
 
 Les quotas du compte Codespaces restent applicables. Il faudra arrêter le Codespace lorsqu'il n'est plus utilisé.
 
@@ -48,7 +48,7 @@ Le seuil de couverture initial de 80 % est volontairement appliqué à ce petit 
 
 Le fichier `backend/Dockerfile` construit l'image API. Le processus s'exécute avec un utilisateur non privilégié.
 
-Le fichier `compose.yaml` démarre l'API sur le port 8000 et définit un contrôle de santé HTTP. Il démarre également PostgreSQL avec un volume persistant et un contrôle de disponibilité. Le conteneur API utilise un système de fichiers en lecture seule, un répertoire temporaire dédié et retire les capacités Linux non nécessaires. Les paramètres PostgreSQL locaux sont décrits dans `docs/07-base-de-donnees.md`.
+Le fichier `compose.yaml` démarre l'API sur le port 8000 et définit un contrôle de santé HTTP. Le conteneur utilise un système de fichiers en lecture seule, un répertoire temporaire dédié et retire les capacités Linux non nécessaires.
 
 Le contrôle Docker de la CI construit l'image, démarre le service avec Docker Compose, appelle `GET /health` depuis le runner, vérifie le contenu de la réponse et arrête les conteneurs, y compris si une étape échoue.
 
@@ -144,12 +144,12 @@ Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 ## 10. Limites connues
 
 - L'API ne contient pas encore de catalogue ni de commandes.
-- PostgreSQL est disponible comme service Docker Compose, mais FastAPI n'est pas encore connecté à la base. Keycloak n'est pas intégré.
+- PostgreSQL et Keycloak ne sont pas encore connectés.
 - La route `/health` ne vérifie que la réponse de l'API.
-- Le pipeline couvre les contrôles du backend, le démarrage de l'API et la disponibilité de PostgreSQL. Il ne teste pas encore les requêtes SQL de l'application ni les parcours métier.
+- Le pipeline couvre le backend et le démarrage du conteneur, mais pas encore la base de données ni les parcours métier.
 - SonarQube, Trivy, Kafka, Prometheus et le déploiement ne sont pas encore configurés.
 - Les dépendances de développement sont encadrées par des plages de versions ; un verrouillage complet des dépendances sera étudié avant les étapes suivantes.
-- L'environnement Codespaces et la réponse HTTP de `/health` ont été vérifiés le 1er décembre 2026. Le fait que cette réponse provenait du conteneur Compose n'était pas confirmé par `docker compose ps`.
+- Le démarrage de l'environnement Codespaces a été vérifié le 1er décembre 2026. Le démarrage effectif de l'API dans le Codespace et l'accès à `/health` et `/docs` restent à confirmer.
 
 ## 11. Références techniques
 
