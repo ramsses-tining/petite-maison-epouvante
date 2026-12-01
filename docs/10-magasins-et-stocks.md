@@ -68,7 +68,7 @@ Les tests HTTP utilisent SQLite en mémoire et vérifient :
 - l'absence de ligne de stock ;
 - les magasins et produits inactifs ou inconnus.
 
-Un test de contrainte confirme qu'une quantité négative est rejetée par la base. La CI applique les migrations sur PostgreSQL, crée des données de démonstration dans le conteneur puis appelle les routes de magasin et de disponibilité via HTTP.
+Un test de contrainte confirme qu'une quantité négative est rejetée par la base. La CI applique les migrations sur PostgreSQL, exécute la commande idempotente de données de démonstration puis appelle les routes du catalogue, des magasins et de disponibilité via HTTP.
 
 ## 6. Limites
 
