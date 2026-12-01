@@ -4,6 +4,12 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: petite-maison-api
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
+      POSTGRES_USER: ${POSTGRES_USER:-pme_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-change-this-password}
     ports:
       - "8000:8000"
     restart: unless-stopped
@@ -14,12 +20,15 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()"
       interval: 30s
       timeout: 5s
       retries: 3
@@ -42,7 +51,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - pg_isready -U "${POSTGRES_USER}" -d "${POSTGRES_DB}"
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
       interval: 5s
       timeout: 5s
       retries: 10

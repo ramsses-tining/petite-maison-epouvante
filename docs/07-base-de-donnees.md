@@ -2,9 +2,7 @@
 
 ## 1. Objectif
 
-Cette étape ajoute PostgreSQL à l'environnement Docker Compose du projet. Elle prépare le stockage des produits, des boutiques, des stocks et des commandes.
-
-À ce stade, le conteneur PostgreSQL est démarré et contrôlé par la CI, mais l'API FastAPI n'utilise pas encore la base. La connexion applicative, les modèles SQLAlchemy et les migrations Alembic seront ajoutés dans une étape distincte.
+PostgreSQL est le service de persistance du prototype. Il est lancé avec Docker Compose, puis utilisé par FastAPI à travers SQLAlchemy et Psycopg 3. Alembic gère les changements de schéma. La première migration crée la table `products`.
 
 ## 2. Version retenue
 
@@ -34,7 +32,7 @@ Le fichier `.env` est ignoré par Git. Il permet de personnaliser les paramètre
 
 La valeur fournie dans l'exemple est réservée au développement. Elle ne doit jamais être réutilisée en production ni dans un service accessible publiquement. Aucun secret réel ne doit être ajouté au dépôt.
 
-Compose possède les mêmes valeurs par défaut : il reste possible de démarrer le service sans créer de fichier `.env` pour une première vérification.
+Compose transmet ces paramètres au conteneur PostgreSQL et à l'API. L'application construit l'URL de connexion avec `sqlalchemy.URL.create()` ; le mot de passe n'est donc pas assemblé manuellement dans une chaîne. Les valeurs par défaut permettent une première vérification, mais doivent rester réservées au développement.
 
 ## 4. Démarrer les services
 
@@ -44,9 +42,9 @@ Depuis la racine du dépôt :
 docker compose up --build --detach
 ```
 
-Deux services sont alors lancés :
-- `api` : l'API FastAPI sur le port 8000 ;
-- `db` : PostgreSQL sur le port 5432.
+Deux services sont lancés :
+- `db` : PostgreSQL sur le port 5432 ;
+- `api` : FastAPI sur le port 8000, qui attend que PostgreSQL soit sain avant de démarrer.
 
 Le port PostgreSQL est publié uniquement sur l'interface locale du Codespace (`127.0.0.1`). Il n'est pas publié sur toutes les interfaces réseau. Les services Compose peuvent communiquer entre eux sur leur réseau interne en utilisant le nom du service `db`.
 
@@ -103,11 +101,13 @@ Ne l'utiliser que pour réinitialiser volontairement la base locale. La CI l'uti
 Le job `container-smoke-test` :
 1. construit l'image API et démarre les services ;
 2. attend que `pg_isready` confirme que PostgreSQL accepte les connexions ;
-3. vérifie la réponse JSON de l'API sur `/health` ;
-4. arrête les conteneurs et supprime le volume éphémère.
+3. applique la migration Alembic ;
+4. vérifie que la table `products` existe ;
+5. appelle `/ready` et vérifie que FastAPI exécute bien une requête sur PostgreSQL ;
+6. arrête les conteneurs et supprime le volume éphémère.
 
-Ce contrôle confirme que le service PostgreSQL démarre et accepte les connexions. Il ne valide pas encore les requêtes SQL émises par FastAPI, puisque l'API n'est pas encore connectée à la base.
+Ce contrôle vérifie maintenant la connexion effective de l'API et la création du premier objet métier dans PostgreSQL.
 
 ## 8. Prochaine étape
 
-La prochaine évolution ajoutera SQLAlchemy pour les accès aux données, Alembic pour les migrations et une configuration de connexion partagée entre l'API et PostgreSQL. Les premières tables métier seront ajoutées ensuite avec leurs tests.
+La connexion SQLAlchemy, la configuration centralisée et la première migration Alembic sont en place. La prochaine évolution ajoutera les routes du catalogue, puis les boutiques et les stocks avec leurs contraintes et leurs tests.

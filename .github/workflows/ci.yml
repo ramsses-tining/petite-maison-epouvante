@@ -53,7 +53,7 @@ jobs:
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
 
   container-smoke-test:
-    name: Build et vérification du conteneur
+    name: Build, migrations et vérification des services
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -79,19 +79,35 @@ jobs:
           docker compose logs db
           exit 1
 
-      - name: Vérifier la réponse HTTP de l'API
+      - name: Appliquer les migrations Alembic
+        run: docker compose exec -T api alembic upgrade head
+
+      - name: Vérifier la création de la table products
+        shell: bash
+        run: |
+          table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.products');" | tr -d '\r')"
+
+          if [ "$table_name" != "products" ]; then
+            echo "La table products n'a pas été créée."
+            docker compose logs db
+            exit 1
+          fi
+
+          echo "La table products est présente dans PostgreSQL."
+
+      - name: Vérifier la disponibilité de l'API et de PostgreSQL
         shell: bash
         run: |
           response=""
           for attempt in {1..30}; do
-            if response="$(curl --fail --silent http://127.0.0.1:8000/health 2>/dev/null)"; then
+            if response="$(curl --fail --silent http://127.0.0.1:8000/ready 2>/dev/null)"; then
               break
             fi
             sleep 2
           done
 
           if [ -z "$response" ]; then
-            echo "L'API n'a pas répondu dans le délai prévu."
+            echo "L'API n'a pas confirmé sa disponibilité."
             docker compose logs api
             exit 1
           fi
@@ -101,14 +117,14 @@ jobs:
           import sys
 
           payload = json.load(sys.stdin)
-          expected = {
-              "status": "ok",
-              "service": "petite-maison-epouvante-api",
-          }
+          expected = {"status": "ok", "database": "ok"}
           if payload != expected:
               raise SystemExit(f"Réponse inattendue : {payload!r}")
-          print("Le conteneur API répond correctement sur /health.")
+          print("Connexion PostgreSQL vérifiée.")
           '
+
+      - name: Vérifier la réponse de santé de l'API
+        run: curl --fail --silent --show-error http://127.0.0.1:8000/health
 
       - name: Arrêter les conteneurs
         if: always()
