@@ -123,6 +123,18 @@ jobs:
           print("Connexion PostgreSQL vérifiée.")
           '
 
+      - name: Vérifier la lecture du catalogue depuis PostgreSQL
+        shell: bash
+        run: |
+          response="$(curl --fail --silent --show-error http://127.0.0.1:8000/products)"
+
+          if [ "$response" != "[]" ]; then
+            echo "Le catalogue vide ne renvoie pas le résultat attendu."
+            exit 1
+          fi
+
+          echo "Lecture du catalogue depuis PostgreSQL vérifiée."
+
       - name: Vérifier la réponse de santé de l'API
         run: curl --fail --silent --show-error http://127.0.0.1:8000/health
 

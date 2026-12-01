@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le cadrage et la stratégie Git sont documentés. Le socle backend est en place : API FastAPI, tests automatisés, environnement Codespaces et PostgreSQL. FastAPI accède à la base avec SQLAlchemy, Alembic crée la première table `products`, et la CI vérifie la migration ainsi que le endpoint `/ready`. Les routes du catalogue et la gestion des stocks restent à développer.
+Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy et migrations Alembic. L'API expose maintenant la consultation du catalogue avec `GET /products` et `GET /products/{product_id}`. La CI vérifie aussi que la lecture fonctionne depuis l'API conteneurisée vers PostgreSQL. La disponibilité par boutique et les commandes restent à développer.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -22,6 +22,7 @@ Le cadrage et la stratégie Git sont documentés. Le socle backend est en place 
 - [Socle technique et première CI](docs/06-socle-technique-et-ci.md)
 - [Base de données PostgreSQL](docs/07-base-de-donnees.md)
 - [Connexion API et migrations](docs/08-connexion-api-et-migrations.md)
+- [API de consultation du catalogue](docs/09-api-catalogue.md)
 
 ## Principes de travail
 
@@ -36,4 +37,4 @@ Le cadrage et la stratégie Git sont documentés. Le socle backend est en place 
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
 
-Les instructions de développement et de démarrage du premier backend sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md).
+Les instructions de développement et de démarrage du backend sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md).

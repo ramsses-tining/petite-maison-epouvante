@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.routes.products import router as products_router
 from app.db.session import get_db
 from app.services.health import build_health_payload
 
@@ -15,6 +16,8 @@ app = FastAPI(
     description="API du prototype de plateforme e-commerce.",
     version="0.1.0",
 )
+
+app.include_router(products_router)
 
 
 @app.get(
