@@ -12,12 +12,14 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le dépôt vient d'être créé. Le travail commence par le cadrage fonctionnel et technique ; aucune fonctionnalité applicative n'est encore présentée comme réalisée.
+Le cadrage et la stratégie Git sont documentés. Le socle backend est en cours de préparation : une première API de santé, ses tests, un environnement Codespaces, Docker et une CI sont ajoutés progressivement.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
 - [Premières décisions techniques](docs/03-decisions-techniques.md)
 - [Organisation du travail](docs/04-organisation-et-tracabilite.md)
+- [Flux Git et environnements](docs/05-flux-git-et-environnements.md)
+- [Socle technique et première CI](docs/06-socle-technique-et-ci.md)
 
 ## Principes de travail
 
@@ -32,4 +34,4 @@ Le dépôt vient d'être créé. Le travail commence par le cadrage fonctionnel 
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
 
-Les fichiers Docker et les instructions de lancement seront ajoutés avec l'implémentation, après validation de la première architecture.
+Les instructions de développement et de démarrage du premier backend sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md).

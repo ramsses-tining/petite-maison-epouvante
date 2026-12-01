@@ -2,26 +2,30 @@
 
 ## 1. Déroulement des évolutions
 
-Les évolutions seront réalisées par petites étapes. Une fonctionnalité doit être décrite avant d'être développée, puis testée et relue avant d'être intégrée à la branche principale.
+Les évolutions seront réalisées par petites étapes. Une fonctionnalité doit être décrite avant d'être développée, puis testée et relue avant d'être intégrée.
 
-Le déroulement visé est le suivant :
+Le flux quotidien sera le suivant :
 
-1. une Issue décrit le besoin et les critères d'acceptation ;
-2. une branche est créée pour travailler sur ce besoin ;
+1. une Issue décrit le besoin et ses critères d'acceptation ;
+2. une branche courte est créée depuis `develop` ;
 3. les modifications sont enregistrées avec des commits qui expliquent réellement ce qui a changé ;
-4. une Pull Request présente le changement, les tests réalisés et les éventuels points de vigilance ;
-5. les contrôles automatiques sont consultés ;
-6. après vérification, la Pull Request peut être fusionnée dans `main`.
+4. une Pull Request est ouverte vers `develop` avec le lien vers l'Issue ;
+5. les contrôles automatiques et la revue du changement sont effectués ;
+6. après validation, la Pull Request est fusionnée dans `develop`.
+
+La stratégie complète, y compris le passage vers la recette et la production, est décrite dans [Flux Git et environnements](05-flux-git-et-environnements.md).
 
 ## 2. Convention de nommage
 
 Les noms doivent rester simples et compréhensibles :
 
 - `feat/...` pour une fonctionnalité ;
-- `fix/...` pour une correction ;
+- `fix/...` pour une correction courante ;
 - `docs/...` pour la documentation ;
 - `chore/...` pour la configuration et la maintenance ;
-- `test/...` pour un travail consacré aux tests.
+- `test/...` pour un travail consacré aux tests ;
+- `release/...` pour stabiliser une version ;
+- `hotfix/...` pour corriger rapidement une version déjà livrée.
 
 Exemples de messages de commit :
 
@@ -51,14 +55,12 @@ Les captures d'écran seront prises à partir des outils réellement utilisés. 
 
 Les décisions techniques seront consignées au moment où elles sont prises. Lorsqu'une décision change, le document sera mis à jour avec la raison du changement et, si nécessaire, les résultats de l'expérimentation qui l'a motivé.
 
-## 5. État de départ
+## 5. État actuel
 
-Au moment de la création de ce document :
+- Le dépôt GitHub est créé et accessible.
+- La documentation initiale a été fusionnée dans `main` via la Pull Request #2.
+- La branche `develop` a été créée depuis `main`.
+- Les prochaines évolutions seront préparées sur des branches courtes créées depuis `develop`.
+- Aucun service applicatif ni pipeline CI/CD n'est encore présenté comme opérationnel.
 
-- le dépôt GitHub existe ;
-- la branche principale est `main` ;
-- le cadrage et le backlog sont en cours de préparation ;
-- aucun service applicatif n'est encore présenté comme déployé ;
-- aucun pipeline CI/CD n'est encore déclaré opérationnel.
-
-Cet état initial permettra de distinguer clairement les travaux prévus des réalisations validées.
+Cet état permet de distinguer les éléments déjà réalisés de ceux qui restent à mettre en œuvre.
