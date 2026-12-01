@@ -182,9 +182,7 @@ def test_availability_rejects_inactive_or_unknown_stores(
     stores_client: TestClient,
     store_id: UUID,
 ) -> None:
-    response = stores_client.get(
-        f"/stores/{store_id}/products/{ACTIVE_PRODUCT_ID}/availability"
-    )
+    response = stores_client.get(f"/stores/{store_id}/products/{ACTIVE_PRODUCT_ID}/availability")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Magasin introuvable."}
@@ -201,9 +199,7 @@ def test_availability_rejects_inactive_or_unknown_products(
     stores_client: TestClient,
     product_id: UUID,
 ) -> None:
-    response = stores_client.get(
-        f"/stores/{NANTERRE_STORE_ID}/products/{product_id}/availability"
-    )
+    response = stores_client.get(f"/stores/{NANTERRE_STORE_ID}/products/{product_id}/availability")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Produit introuvable."}
