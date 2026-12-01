@@ -48,5 +48,4 @@ jobs:
         run: ruff format --check app tests
 
       - name: Lancer les tests unitaires et API
-        run: |
-          pytest             --cov=app             --cov-report=term-missing             --cov-report=xml             --cov-fail-under=80
+        run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
