@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Préparer Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -51,3 +51,50 @@ jobs:
 
       - name: Lancer les tests unitaires et API
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
+
+  container-smoke-test:
+    name: Build et vérification du conteneur
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v6
+
+      - name: Construire et démarrer l'API
+        run: docker compose up --build --detach
+
+      - name: Vérifier la réponse HTTP de l'API
+        shell: bash
+        run: |
+          response=""
+          for attempt in {1..30}; do
+            if response="$(curl --fail --silent http://127.0.0.1:8000/health 2>/dev/null)"; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "$response" ]; then
+            echo "L'API n'a pas répondu dans le délai prévu."
+            docker compose logs
+            exit 1
+          fi
+
+          printf '%s' "$response" | python -c '
+          import json
+          import sys
+
+          payload = json.load(sys.stdin)
+          expected = {
+              "status": "ok",
+              "service": "petite-maison-epouvante-api",
+          }
+          if payload != expected:
+              raise SystemExit(f"Réponse inattendue : {payload!r}")
+          print("Le conteneur répond correctement sur /health.")
+          '
+
+      - name: Arrêter les conteneurs
+        if: always()
+        run: docker compose down --volumes
