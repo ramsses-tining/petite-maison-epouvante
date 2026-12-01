@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy et migrations Alembic. L'API permet de consulter les produits et les magasins, ainsi que la quantité d'un produit dans un magasin de démonstration. La création de commandes, l'authentification et la gestion des stocks restent à développer.
+Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy et migrations Alembic. L'API permet de consulter les produits, les magasins et les quantités disponibles par magasin. Un jeu de données fictives peut être créé explicitement pour les démonstrations. L'authentification, les commandes et les écritures de stock restent à développer.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -24,6 +24,7 @@ Le socle technique est en place : FastAPI, tests automatisés, Codespaces, Postg
 - [Connexion API et migrations](docs/08-connexion-api-et-migrations.md)
 - [API de consultation du catalogue](docs/09-api-catalogue.md)
 - [Magasins et disponibilité des stocks](docs/10-magasins-et-stocks.md)
+- [Données de démonstration](docs/11-donnees-de-demonstration.md)
 
 ## Principes de travail
 
