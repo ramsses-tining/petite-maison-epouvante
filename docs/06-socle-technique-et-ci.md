@@ -65,6 +65,8 @@ Il exécute les étapes suivantes :
 
 Les permissions du workflow sont limitées à la lecture du contenu du dépôt. Aucun secret n'est nécessaire pour ces contrôles.
 
+Comme il s'agit de la première introduction du workflow dans le dépôt, il ne faut pas s'attendre à un contrôle CI sur cette Pull Request : le workflow n'existe pas encore dans la branche cible `develop`. Sa première exécution sera déclenchée par la mise à jour de `develop` après fusion de cette PR. Les Pull Requests suivantes vers `develop` pourront alors être contrôlées automatiquement. Le workflow peut également être relancé manuellement depuis l'onglet Actions grâce à `workflow_dispatch` et les résultats devront être vérifiés avant de considérer la CI comme validée.
+
 ## 7. Démarrage dans Codespaces
 
 Après fusion de la Pull Request dans `develop` :
