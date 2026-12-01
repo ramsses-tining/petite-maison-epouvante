@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+
+# Node
+node_modules/
+dist/
+build/
+.npm/
+
+# IDE et système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Journaux et fichiers temporaires
+*.log
+tmp/
+temp/
+
+# Couverture et rapports générés
+.coverage
+htmlcov/
+coverage/
+sonar-report/
+
+# Données locales et sauvegardes
+data/local/
+backups/

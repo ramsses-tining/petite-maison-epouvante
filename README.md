@@ -1,2 +1,35 @@
-# petite-maison-epouvante
-Plateforme e-commerce – Projet CESI – Développement, DevSecOps et sécurité
+# La Petite Maison de l'Épouvante
+
+Projet de plateforme numérique pour **La Petite Maison de l'Épouvante**, réalisé dans le cadre de l'évaluation CESI « Superviser et assurer le développement des applications logicielles ».
+
+L'objectif est de construire une première version cohérente et démontrable, puis de documenter les choix de qualité, de sécurité, de livraison et d'exploitation qui accompagnent son développement.
+
+## Périmètre de départ
+
+La V1 se concentrera sur un parcours simple : consulter le catalogue, vérifier la disponibilité d'un produit et créer une commande. Le paiement réel, les abonnements, le lecteur numérique et les fonctionnalités communautaires ne font pas partie du premier périmètre.
+
+Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin identifié et rester réalisable dans le cadre du prototype.
+
+## Où en est le projet ?
+
+Le dépôt vient d'être créé. Le travail commence par le cadrage fonctionnel et technique ; aucune fonctionnalité applicative n'est encore présentée comme réalisée.
+
+- [Cadrage de la V1](docs/01-cadrage-v1.md)
+- [Backlog de départ](docs/02-backlog-initial.md)
+- [Premières décisions techniques](docs/03-decisions-techniques.md)
+- [Organisation du travail](docs/04-organisation-et-tracabilite.md)
+
+## Principes de travail
+
+- Garder un périmètre maîtrisé et livrer progressivement.
+- Justifier les technologies par leur utilité, pas par leur popularité.
+- Tester les fonctionnalités et conserver les résultats.
+- Ne pas confondre expérimentation, prototype et mise en production.
+- Ne jamais versionner de mot de passe, jeton, clé privée ou fichier contenant des secrets.
+- Passer par des branches et des Pull Requests pour rendre les évolutions faciles à relire.
+
+## Environnement
+
+Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
+
+Les fichiers Docker et les instructions de lancement seront ajoutés avec l'implémentation, après validation de la première architecture.
