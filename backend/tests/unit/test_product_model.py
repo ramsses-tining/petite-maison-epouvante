@@ -36,9 +36,7 @@ def test_product_can_be_saved_and_reloaded() -> None:
             session.add(product)
             session.commit()
 
-            saved_product = session.scalar(
-                select(Product).where(Product.sku == "PME-BOOK-001")
-            )
+            saved_product = session.scalar(select(Product).where(Product.sku == "PME-BOOK-001"))
 
             assert saved_product is not None
             assert saved_product.name == "Livre de démonstration"
