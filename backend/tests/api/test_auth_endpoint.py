@@ -115,7 +115,6 @@ def test_auth_me_rejects_a_token_with_an_invalid_signature(
     client: TestClient,
     token_factory: Callable[..., str],
 ) -> None:
-    token_factory()
     other_private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     now = int(time())
     invalid_token = jwt.encode(
