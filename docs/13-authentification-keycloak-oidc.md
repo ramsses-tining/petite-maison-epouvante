@@ -22,12 +22,22 @@ Le fichier `compose.yaml` démarre les services suivants :
 - `keycloak` : serveur d'identité Keycloak 26.8.2 en mode développement ;
 - `api` : FastAPI.
 
-Keycloak écoute sur le port hôte `8081`. Le compte d'administration initial est créé à partir de `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD`. Le fichier `.env.example` propose uniquement des valeurs locales de démonstration ; il faut les remplacer par des valeurs propres à l'environnement.
+Keycloak écoute sur le port hôte `8081`. Le compte d'administration initial est créé à partir de `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD`. Les mots de passe PostgreSQL et Keycloak sont obligatoires : Compose ne fournit aucun mot de passe par défaut. Les ports de l'API et de Keycloak sont liés à `127.0.0.1` pour éviter une exposition sur toutes les interfaces réseau.
 
 Depuis la racine du dépôt :
 
 ```bash
 cp .env.example .env
+openssl rand -hex 32
+openssl rand -hex 32
+```
+
+La première valeur générée doit être copiée dans `POSTGRES_PASSWORD` et la seconde dans `KEYCLOAK_ADMIN_PASSWORD` du fichier `.env`. Utiliser deux valeurs différentes et ne jamais les versionner. Compose refusera de démarrer si ces variables sont absentes ou vides.
+
+Après avoir renseigné le fichier `.env` :
+
+```bash
+docker compose config --quiet
 docker compose up --build -d
 docker compose ps
 ```
@@ -50,7 +60,7 @@ Dans Codespaces, les URL de ports transférés sont différentes de `localhost`.
 KEYCLOAK_PUBLIC_URL=https://URL-TRANSFEREE-DU-PORT-8081
 ```
 
-Ne pas recopier littéralement le texte d'exemple : utiliser l'URL réellement fournie par Codespaces. Le port 8081 doit rester privé. Le port 8000 doit également rester privé pendant le développement.
+Ne pas recopier littéralement le texte d'exemple : utiliser l'URL réellement fournie par Codespaces. Les ports 8081 et 8000 doivent rester privés dans Codespaces. Dans l'onglet **Ports**, vérifier que leur visibilité est réglée sur **Private**. Les ports du Compose sont publiés sur la boucle locale de la machine, pas sur toutes ses interfaces.
 
 Il faut aussi autoriser le callback OAuth exact du port 8000 dans Keycloak. Dans la console d'administration, sélectionner le realm `pme`, ouvrir **Clients** → `pme-web` → **Settings**, puis ajouter dans **Valid Redirect URIs** l'URL suivante, en remplaçant l'hôte par celui du port 8000 transféré :
 
