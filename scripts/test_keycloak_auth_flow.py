@@ -291,7 +291,7 @@ def authorize_with_pkce(
             "client_id": CLIENT_ID,
             "redirect_uri": REDIRECT_URI,
             "response_type": "code",
-            "scope": "openid profile email",
+            "scope": "openid",
             "state": expected_state,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
