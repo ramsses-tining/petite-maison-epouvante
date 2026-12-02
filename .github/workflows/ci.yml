@@ -178,8 +178,8 @@ jobs:
           discovery_url="http://127.0.0.1:8081/realms/pme/.well-known/openid-configuration"
           discovery_file="/tmp/keycloak-discovery.json"
 
-          for attempt in {1..60}; do
-            if curl --fail --silent "$discovery_url" -o "$discovery_file"; then
+          for attempt in {1..30}; do
+            if curl --connect-timeout 3 --max-time 8 --fail --silent "$discovery_url" -o "$discovery_file"; then
               break
             fi
             sleep 2
