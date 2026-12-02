@@ -210,7 +210,7 @@ jobs:
           print("Realm PME disponible et découverte OIDC vérifiée.")
           PY
 
-          curl --fail --silent --show-error \
+          curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
             http://127.0.0.1:8081/realms/pme/protocol/openid-connect/certs \
             | python -c 'import json,sys; keys=json.load(sys.stdin).get("keys", []); assert keys, "Aucune clé JWKS publiée"; print(f"JWKS disponible : {len(keys)} clé(s).")'
 
