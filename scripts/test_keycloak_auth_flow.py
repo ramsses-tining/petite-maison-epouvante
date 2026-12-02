@@ -21,6 +21,7 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import (
+    HTTPCookieProcessor,
     HTTPRedirectHandler,
     Request,
     build_opener,
