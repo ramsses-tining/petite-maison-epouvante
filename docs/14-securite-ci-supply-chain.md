@@ -64,10 +64,10 @@ Trivy config analyse notamment le Dockerfile et le fichier Compose. Nous voulons
 Les images elles-mêmes sont également analysées avec les scanners de vulnérabilités, secrets et configuration d'image. Les images contrôlées correspondent à tous les services déclarés dans `compose.yaml` :
 - l'API construite depuis `backend/Dockerfile` ;
 - Keycloak ;
-- l'image PostgreSQL dérivée de l'image officielle `postgres:18.7-bookworm`, construite depuis `infra/postgres/Dockerfile` ;
+- l'image PostgreSQL dérivée de l'image officielle `postgres:18.7-alpine3.23`, construite depuis `infra/postgres/Dockerfile` ;
 - BusyBox utilisé par le service ponctuel d'initialisation des droits du volume Keycloak.
 
-Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération. PostgreSQL démarre directement sous l'utilisateur `postgres` : l'image dérivée retire `gosu`, qui n'est alors plus nécessaire, et la clé privée Debian `ssl-cert-snakeoil` qui ne doit pas être embarquée dans l'image.
+Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération. PostgreSQL démarre directement sous l'utilisateur `postgres` ; l'image Alpine dérivée met à niveau les paquets et retire le binaire `gosu`, qui n'est pas nécessaire lorsque le conteneur ne démarre jamais en root.
 
 ## 5. Images construites, SBOM et publication
 
@@ -132,3 +132,12 @@ La publication d'une image n'est pas activée. Lorsqu'une cible de déploiement 
 - définir une procédure de retour arrière et de gestion des vulnérabilités après déploiement.
 
 Ces contrôles seront ajoutés en fonction de la cible d'hébergement. La CI actuelle vérifie et analyse les images ; elle ne les distribue pas.
+
+
+## 10. Choix des images de base après les premiers scans
+
+Les premiers scans ont montré que les images Debian Bookworm embarquaient plusieurs paquets système signalés HIGH/CRITICAL sans version corrigée publiée pour cette distribution. Le choix de l'image de base fait donc partie du traitement des vulnérabilités : appliquer `apt upgrade` ne suffit pas lorsqu'aucun correctif n'est disponible dans les dépôts de la distribution.
+
+L'image API utilise désormais `python:3.12.16-alpine3.23) et l'image PostgreSQL `postgres:18.7-alpine3.23). Les paquets Alpine sont mis à niveau au build. Cette migration change la libc et le gestionnaire de paquets ; elle est donc acceptée uniquement si les tests des dépendances Python, le démarrage de PostgreSQL, les migrations et le scan Trivy passent. Les images Alpine ne sont pas déclarées sûres par nature : elles doivent être rescannées à chaque mise à jour.
+
+Cette décision ne résout pas automatiquement les findings de Keycloak, dont l'image amont est maintenue par le projet Keycloak. Les alertes qui n'ont pas encore de version corrigée doivent être suivies séparément et documentées jusqu'à la disponibilité d'une version amont corrigée ou à une atténuation validée.
