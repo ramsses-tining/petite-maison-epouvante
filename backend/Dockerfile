@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -10,7 +10,12 @@ COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
 
-RUN python -m pip install --no-cache-dir --upgrade pip \
+# Appliquer les correctifs de sécurité Debian disponibles au moment du build.
+# Mettre à niveau setuptools : le wheel fourni par l'image de base était vulnérable.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip install --no-cache-dir --upgrade pip "setuptools>=78.1.1" \
     && python -m pip install --no-cache-dir .
 
 RUN addgroup --system app \
