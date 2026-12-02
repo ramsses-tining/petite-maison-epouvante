@@ -33,7 +33,7 @@ Les actions utilisées dans les workflows sont référencées par leur SHA compl
 
 ### CodeQL
 
-CodeQL utilise la suite de requêtes `security-extended) pour analyser le backend Python. Python ne nécessite pas d'étape de compilation spécifique : le mode `none` est donc configuré.
+CodeQL utilise la suite de requêtes `security-extended` pour analyser le backend Python. Python ne nécessite pas d'étape de compilation spécifique : le mode `none` est donc configuré.
 
 Les alertes CodeQL sont visibles dans **Security → Code scanning** du dépôt. Une alerte doit être examinée dans son contexte, reproduite si possible et corrigée ; l'absence d'alerte ne prouve pas l'absence de vulnérabilité.
 
