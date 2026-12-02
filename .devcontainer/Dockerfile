@@ -5,3 +5,6 @@ RUN for source in /etc/apt/sources.list.d/*; do \
             rm "$source"; \
         fi; \
     done
+
+# Le conteneur de développement utilise le compte non privilégié fourni par l'image.
+USER vscode
