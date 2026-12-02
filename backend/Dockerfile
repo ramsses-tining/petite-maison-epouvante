@@ -13,7 +13,8 @@ COPY migrations ./migrations
 # Mettre à niveau les paquets Alpine et le backend de construction Python.
 RUN apk upgrade --no-cache \
     && python -m pip install --no-cache-dir --upgrade pip "setuptools>=78.1.1" \
-    && python -m pip install --no-cache-dir .
+    && python -m pip install --no-cache-dir . \
+    && rm -rf /usr/local/lib/python3.12/ensurepip
 
 RUN addgroup -S app \
     && adduser -S -G app app
