@@ -280,7 +280,6 @@ def authorize_with_pkce(
         .decode("ascii")
     )
     expected_state = secrets.token_urlsafe(24)
-    nonce = secrets.token_urlsafe(24)
     query = urlencode(
         {
             "client_id": CLIENT_ID,
@@ -288,7 +287,6 @@ def authorize_with_pkce(
             "response_type": "code",
             "scope": "openid profile email",
             "state": expected_state,
-            "nonce": nonce,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
         }
@@ -296,7 +294,6 @@ def authorize_with_pkce(
     authorization_url = f"{authorization_endpoint}?{query}"
 
     browser = build_opener(
-        HTTPRedirectHandler(),
         HTTPCookieProcessor(CookieJar()),
         NoRedirectHandler(),
     )
