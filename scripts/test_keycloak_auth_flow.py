@@ -16,17 +16,12 @@ import os
 import secrets
 from email.message import Message
 from html.parser import HTMLParser
-from http.cookiejar import CookieJar
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
-from urllib.request import (
-    HTTPCookieProcessor,
-    HTTPRedirectHandler,
-    Request,
-    build_opener,
-    urlopen,
-)
+from urllib.request import Request, urlopen
+
+import httpx
 
 TIMEOUT_SECONDS = 20
 REALM = "pme"
@@ -77,29 +72,6 @@ class VisibleTextParser(HTMLParser):
             self.parts.append(value)
 
 
-class StopAtOAuthCallbackHandler(HTTPRedirectHandler):
-    """Suivre Keycloak mais s'arrêter sur la redirection OAuth finale."""
-
-    def redirect_request(
-        self,
-        req: Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Message,
-        new_url: str,
-    ) -> Request | None:
-        target = urlsplit(new_url)
-        callback = urlsplit(REDIRECT_URI)
-        if (target.scheme, target.netloc, target.path) == (
-            callback.scheme,
-            callback.netloc,
-            callback.path,
-        ):
-            return None
-        return super().redirect_request(req, fp, code, msg, headers, new_url)
-
-
 def request_response(
     url: str,
     *,
@@ -119,21 +91,6 @@ def request_response(
             return response.status, response.headers, response.read()
     except HTTPError as error:
         return error.code, error.headers, error.read()
-
-
-def request_response_with_url(
-    url: str,
-    *,
-    opener: Any,
-) -> tuple[int, Message, bytes, str]:
-    """Lire la réponse finale après redirections et conserver son URL effective."""
-    request = Request(url)
-    try:
-        response = opener.open(request, timeout=TIMEOUT_SECONDS)
-        with response:
-            return response.status, response.headers, response.read(), response.geturl()
-    except HTTPError as error:
-        return error.code, error.headers, error.read(), error.geturl()
 
 
 def request_json(
@@ -336,46 +293,50 @@ def authorize_with_pkce(
     )
     authorization_url = f"{authorization_endpoint}?{query}"
 
-    browser = build_opener(
-        HTTPCookieProcessor(CookieJar()),
-        StopAtOAuthCallbackHandler(),
-    )
-    status_code, response_headers, login_page, login_page_url = request_response_with_url(
-        authorization_url,
-        opener=browser,
-    )
-    if status_code != 200:
-        location = response_headers.get("Location", "aucune")
-        body_excerpt = login_page.decode("utf-8", errors="replace")[:300]
-        raise RuntimeError(
-            f"Keycloak n'a pas affiché la page de connexion (HTTP {status_code}, "
-            f"Location: {location}). Réponse: {body_excerpt}"
+    with httpx.Client(
+        timeout=TIMEOUT_SECONDS,
+        follow_redirects=True,
+        trust_env=False,
+    ) as browser:
+        authorization_response = browser.get(authorization_url)
+        if authorization_response.status_code != 200:
+            location = authorization_response.headers.get("Location", "aucune")
+            raise RuntimeError(
+                "Keycloak n'a pas affiché la page de connexion "
+                f"(HTTP {authorization_response.status_code}, Location: {location})."
+            )
+
+        login_page_url = str(authorization_response.url)
+        login_action, fields = extract_login_form(
+            authorization_response.text,
+            login_page_url,
+        )
+        fields["username"] = username
+        fields["password"] = password
+
+        origin_parts = urlsplit(login_page_url)
+        origin = f"{origin_parts.scheme}://{origin_parts.netloc}"
+        login_response = browser.post(
+            login_action,
+            data=fields,
+            headers={
+                "Origin": origin,
+                "Referer": login_page_url,
+            },
+            follow_redirects=False,
         )
 
-    login_html = login_page.decode("utf-8", errors="replace")
-    login_action, fields = extract_login_form(login_html, login_page_url)
-    fields["username"] = username
-    fields["password"] = password
-    login_status, login_headers, login_response = request_response(
-        login_action,
-        data=encode_form(fields),
-        headers={
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Origin": f"{urlsplit(login_page_url).scheme}://{urlsplit(login_page_url).netloc}",
-            "Referer": login_page_url,
-        },
-        method="POST",
-        opener=browser,
-    )
-    if login_status not in {302, 303}:
-        error_parser = VisibleTextParser()
-        error_parser.feed(login_response.decode("utf-8", errors="replace"))
-        error_text = " ".join(error_parser.parts)[:600]
-        raise RuntimeError(
-            "Keycloak a refusé la connexion ou n'a pas redirigé vers le callback "
-            f"(HTTP {login_status}, action: {login_action}). "
-            f"Message affiché : {error_text or 'aucun message textuel'}"
-        )
+        if login_response.status_code not in {302, 303}:
+            error_parser = VisibleTextParser()
+            error_parser.feed(login_response.text)
+            error_text = " ".join(error_parser.parts)[:600]
+            raise RuntimeError(
+                "Keycloak a refusé la connexion ou n'a pas redirigé vers le callback "
+                f"(HTTP {login_response.status_code}, action: {login_action}). "
+                f"Message affiché : {error_text or 'aucun message textuel'}"
+            )
+
+        login_headers = login_response.headers
 
     callback_location = login_headers.get("Location")
     if not callback_location:
