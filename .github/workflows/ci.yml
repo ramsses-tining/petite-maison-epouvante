@@ -56,6 +56,35 @@ jobs:
           mkdir -p test-results
           pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80 --junitxml=test-results/junit.xml
 
+      - name: Vérifier le rapport JUnit des tests
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report = Path("test-results/junit.xml")
+          if not report.is_file():
+              raise SystemExit(f"Rapport JUnit introuvable : {report}")
+
+          root = ET.parse(report).getroot()
+          suites = list(root.iter("testsuite"))
+          total = sum(int(suite.get("tests", 0)) for suite in suites)
+          failures = sum(int(suite.get("failures", 0)) for suite in suites)
+          errors = sum(int(suite.get("errors", 0)) for suite in suites)
+          skipped = sum(int(suite.get("skipped", 0)) for suite in suites)
+          passed = total - failures - errors - skipped
+
+          print(
+              f"Rapport JUnit : {total} tests, {passed} réussis, "
+              f"{failures} échecs, {errors} erreurs, {skipped} ignorés."
+          )
+          if total == 0:
+              raise SystemExit("Le rapport JUnit ne contient aucun test.")
+          if failures or errors:
+              raise SystemExit("Le rapport JUnit contient des tests en échec.")
+
+          PY
+
       - name: Aligner les chemins du rapport Cobertura
         working-directory: .
         shell: bash
