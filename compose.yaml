@@ -1,6 +1,6 @@
 services:
   keycloak-data-permissions:
-    image: busybox:1.37.0
+    image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
     user: "0:0"
     command:
       - sh
@@ -18,7 +18,7 @@ services:
       - CHOWN
 
   keycloak:
-    image: petite-maison-epouvante-keycloak:ci
+    image: petite-maison-epouvante-keycloak:26.8.2-pme.2
     build:
       context: ./infra/keycloak
       dockerfile: Dockerfile
@@ -46,7 +46,7 @@ services:
         condition: service_completed_successfully
 
   api:
-    image: petite-maison-epouvante-api:ci
+    image: petite-maison-epouvante-api:0.1.0
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -88,7 +88,7 @@ services:
       start_period: 10s
 
   db:
-    image: petite-maison-epouvante-postgres:ci
+    image: petite-maison-epouvante-postgres:18.7.0-pme.1
     build:
       context: ./infra/postgres
       dockerfile: Dockerfile
