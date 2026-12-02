@@ -140,7 +140,7 @@ Ces contrôles seront ajoutés en fonction de la cible d'hébergement. La CI act
 
 Les premiers scans ont montré que les images Debian Bookworm embarquaient plusieurs paquets système signalés HIGH/CRITICAL sans version corrigée publiée pour cette distribution. Le choix de l'image de base fait donc partie du traitement des vulnérabilités : appliquer `apt upgrade` ne suffit pas lorsqu'aucun correctif n'est disponible dans les dépôts de la distribution.
 
-L'image API utilise désormais `python:3.12.16-alpine3.23) et l'image PostgreSQL `postgres:18.7-alpine3.23). Les paquets Alpine sont mis à niveau au build. Cette migration change la libc et le gestionnaire de paquets ; elle est donc acceptée uniquement si les tests des dépendances Python, le démarrage de PostgreSQL, les migrations et le scan Trivy passent. Les images Alpine ne sont pas déclarées sûres par nature : elles doivent être rescannées à chaque mise à jour.
+L'image API utilise désormais `python:3.12.16-alpine3.23` et l'image PostgreSQL `postgres:18.7-alpine3.23`. Les paquets Alpine sont mis à niveau au build. Cette migration change la libc et le gestionnaire de paquets ; elle est donc acceptée uniquement si les tests des dépendances Python, le démarrage de PostgreSQL, les migrations et le scan Trivy passent. Les images Alpine ne sont pas déclarées sûres par nature : elles doivent être rescannées à chaque mise à jour.
 
 Cette décision ne résout pas automatiquement les findings de Keycloak, dont l'image amont est maintenue par le projet Keycloak. Les alertes qui n'ont pas encore de version corrigée doivent être suivies séparément et documentées jusqu'à la disponibilité d'une version amont corrigée ou à une atténuation validée.
 
@@ -169,9 +169,9 @@ Aucune image externe ne doit utiliser un tag flottant tel que `latest`. Les réf
 Les versions logicielles du Dev Container sont elles aussi explicites : Docker Engine 29.10.1, Buildx 0.37.1 et Docker Compose 2.40.3. Les jobs GitHub Actions utilisent le runner `ubuntu-24.04`, tandis que Python des tests est fixé à 3.12.16.
 
 Les noms d'images produits localement sont versionnés :
-- `petite-maison-epouvante-api:0.1.0) ;
-- `petite-maison-epouvante-keycloak:26.8.2-pme.2) ;
-- `petite-maison-epouvante-postgres:18.7.0-pme.1).
+- `petite-maison-epouvante-api:0.1.0` ;
+- `petite-maison-epouvante-keycloak:26.8.2-pme.2` ;
+- `petite-maison-epouvante-postgres:18.7.0-pme.1`.
 
 Le script `scripts/check_image_pins.py` est exécuté par la CI. Il refuse les images externes sans digest, les références contenant `latest`, les variables d'image non résolues dans les Dockerfiles et les tags locaux qui ne correspondent pas aux versions déclarées. Une mise à jour d'image doit donc être explicite : tag, digest, vérification des changements, scans et tests avant fusion.
 
