@@ -56,15 +56,24 @@ class LoginFormParser(HTMLParser):
 
 
 class VisibleTextParser(HTMLParser):
-    """Extraire le texte visible d'une page HTML pour diagnostiquer un refus."""
+    """Extraire le texte visible d'une page HTML en ignorant scripts et styles."""
 
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
+        self._ignored_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"script", "style"}:
+            self._ignored_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"script", "style"} and self._ignored_depth:
+            self._ignored_depth -= 1
 
     def handle_data(self, data: str) -> None:
         value = data.strip()
-        if value:
+        if value and not self._ignored_depth:
             self.parts.append(value)
 
 
