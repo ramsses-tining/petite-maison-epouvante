@@ -18,7 +18,7 @@ Le fichier `sonar-project.properties`, placé à la racine du dépôt, déclare 
 - les tests dans `backend/tests` ;
 - le rapport de couverture Cobertura dans `backend/coverage.xml`.
 
-Le rapport de couverture est généré par pytest-cov avant l'étape d'analyse. L'option `relative_files = true` de Coverage.py rend les chemins du rapport moins dépendants du répertoire de travail du runner.
+Le rapport de couverture est généré par pytest-cov avant l'étape d'analyse. Comme les tests sont exécutés depuis `backend` tandis que Sonar analyse depuis la racine du dépôt, une étape CI normalise l'élément `<source>` du rapport Cobertura vers le chemin réel `backend/app`. Elle vérifie aussi que chaque fichier référencé existe avant de lancer le scanner. L'option `relative_files = true` de Coverage.py rend les chemins du rapport moins dépendants du runner.
 
 ## 3. Intégration GitHub Actions
 
