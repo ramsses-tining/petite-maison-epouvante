@@ -6,13 +6,13 @@ L'objectif est de construire une première version cohérente et démontrable, p
 
 ## Périmètre de départ
 
-La V1 se concentrera sur un parcours simple : consulter le catalogue, vérifier la disponibilité d'un produit et créer une commande. Le paiement réel, les abonnements, le lecteur numérique et les fonctionnalités communautaires ne font pas partie du premier périmètre.
+La V1 se concentre sur un parcours simple : consulter le catalogue, vérifier la disponibilité d'un produit et créer une commande. Le paiement réel, les abonnements, le lecteur numérique et les fonctionnalités communautaires ne font pas partie du premier périmètre.
 
 Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin identifié et rester réalisable dans le cadre du prototype.
 
 ## Où en est le projet ?
 
-Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy et migrations Alembic. L'API permet de consulter les produits, les magasins et les quantités disponibles par magasin. Un jeu de données fictives peut être créé explicitement pour les démonstrations. L'authentification, les commandes et les écritures de stock restent à développer.
+Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy, migrations Alembic et Keycloak. L'API permet de consulter les produits, les magasins et les quantités disponibles par magasin. Le point d'entrée `/auth/me` vérifie les jetons d'accès OIDC et expose l'identité authentifiée avec ses rôles. Les commandes et les écritures de stock restent à développer.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -25,6 +25,8 @@ Le socle technique est en place : FastAPI, tests automatisés, Codespaces, Postg
 - [API de consultation du catalogue](docs/09-api-catalogue.md)
 - [Magasins et disponibilité des stocks](docs/10-magasins-et-stocks.md)
 - [Données de démonstration](docs/11-donnees-de-demonstration.md)
+- [Qualité et analyse SonarQube](docs/12-qualite-et-analyse-sonarqube.md)
+- [Authentification Keycloak et OpenID Connect](docs/13-authentification-keycloak-oidc.md)
 
 ## Principes de travail
 
@@ -39,4 +41,4 @@ Le socle technique est en place : FastAPI, tests automatisés, Codespaces, Postg
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
 
-Les instructions de développement et de démarrage du backend sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md).
+Les instructions de démarrage du backend et de l'environnement local sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md) et [docs/13-authentification-keycloak-oidc.md](docs/13-authentification-keycloak-oidc.md).
