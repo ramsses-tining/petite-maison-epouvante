@@ -8,6 +8,8 @@ updates:
       day: monday
       time: "07:00"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       python-dependencies:
@@ -21,6 +23,8 @@ updates:
       day: monday
       time: "07:15"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
@@ -30,6 +34,8 @@ updates:
       day: monday
       time: "07:15"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
@@ -39,6 +45,8 @@ updates:
       day: monday
       time: "07:15"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
@@ -48,6 +56,19 @@ updates:
       day: monday
       time: "07:15"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /.devcontainer
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:15"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
@@ -57,6 +78,8 @@ updates:
       day: monday
       time: "07:30"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     groups:
       github-actions:
