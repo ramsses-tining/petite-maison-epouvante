@@ -52,7 +52,9 @@ jobs:
         run: ruff format --check app tests
 
       - name: Lancer les tests unitaires et API
-        run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
+        run: |
+          mkdir -p test-results
+          pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80 --junitxml=test-results/junit.xml
 
       - name: Aligner les chemins du rapport Cobertura
         working-directory: .
