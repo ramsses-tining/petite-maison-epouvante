@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12.16-alpine3.23
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -10,16 +10,13 @@ COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
 
-# Appliquer les correctifs de sécurité Debian disponibles au moment du build.
-# Mettre à niveau setuptools : le wheel fourni par l'image de base était vulnérable.
-RUN apt-get update \
-    && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/* \
+# Mettre à niveau les paquets Alpine et le backend de construction Python.
+RUN apk upgrade --no-cache \
     && python -m pip install --no-cache-dir --upgrade pip "setuptools>=78.1.1" \
     && python -m pip install --no-cache-dir .
 
-RUN addgroup --system app \
-    && adduser --system --ingroup app app
+RUN addgroup -S app \
+    && adduser -S -G app app
 
 USER app
 
