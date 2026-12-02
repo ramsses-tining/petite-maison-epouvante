@@ -1,0 +1,255 @@
+name: Security - SAST, secrets, IaC et images
+
+on:
+  workflow_dispatch:
+
+  pull_request:
+    branches:
+      - develop
+      - main
+
+  push:
+    branches:
+      - develop
+      - main
+
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: SAST - CodeQL Python
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Initialiser CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: python
+          build-mode: none
+          queries: security-extended
+
+      - name: Analyser le code Python
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:python
+
+  gitleaks:
+    name: Détection de secrets dans l'historique Git
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Récupérer tout l'historique Git
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scanner l'historique avec Gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+  trivy:
+    name: Trivy - dépendances, configurations et images
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Installer Trivy
+        uses: aquasecurity/setup-trivy@151a37f29c09e4ff49f853d2b23682e688bb1fa1 # v0.3.0
+        with:
+          version: v0.76.2
+          cache: true
+
+      - name: Créer le dossier des rapports
+        run: mkdir -p security-reports
+
+      - name: Scanner les dépendances et les secrets du dépôt
+        shell: bash
+        run: |
+          trivy fs \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --format sarif \
+            --output security-reports/trivy-filesystem.sarif \
+            .
+
+      - name: Scanner les configurations IaC et Docker
+        shell: bash
+        run: |
+          trivy config \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --format sarif \
+            --output security-reports/trivy-config.sarif \
+            .
+
+      - name: Générer des secrets temporaires pour Compose
+        shell: bash
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
+
+      - name: Construire l'image API et télécharger les images des services
+        shell: bash
+        run: |
+          docker compose config --quiet
+          docker compose build api
+          docker compose pull keycloak db keycloak-data-permissions
+
+      - name: Générer les SBOM CycloneDX des images
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-api.cdx.json \
+            petite-maison-epouvante-api:ci
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-keycloak.cdx.json \
+            quay.io/keycloak/keycloak:26.8.2
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-postgres.cdx.json \
+            postgres:18
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-keycloak-init.cdx.json \
+            busybox:1.37.0
+
+      - name: Scanner toutes les images utilisées par Compose
+        id: image-scan
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          scan_image() {
+            local name="$1"
+            local image="$2"
+
+            echo "::group::Trivy image - $name ($image)"
+            trivy image \
+              --scanners vuln,secret \
+              --image-config-scanners misconfig,secret \
+              --severity HIGH,CRITICAL \
+              --exit-code 1 \
+              --format sarif \
+              --output "security-reports/trivy-image-$name.sarif" \
+              "$image"
+            local result=$?
+            echo "::endgroup::"
+            return "$result"
+          }
+
+          failed=0
+          scan_image api petite-maison-epouvante-api:ci || failed=1
+          scan_image keycloak quay.io/keycloak/keycloak:26.8.2 || failed=1
+          scan_image postgres postgres:18 || failed=1
+          scan_image keycloak-init busybox:1.37.0 || failed=1
+
+          if [ "$failed" -ne 0 ]; then
+            echo "Au moins une image contient des vulnérabilités HIGH/CRITICAL ou une mauvaise configuration d'image."
+            exit 1
+          fi
+
+          echo "Toutes les images ont été analysées sans finding HIGH/CRITICAL."
+
+      - name: Publier le rapport SARIF Trivy - filesystem
+        if: always() && hashFiles('security-reports/trivy-filesystem.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-filesystem.sarif
+          category: trivy-filesystem
+
+      - name: Publier le rapport SARIF Trivy - IaC
+        if: always() && hashFiles('security-reports/trivy-config.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-config.sarif
+          category: trivy-config
+
+      - name: Publier le rapport SARIF Trivy - API
+        if: always() && hashFiles('security-reports/trivy-image-api.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-api.sarif
+          category: trivy-image-api
+
+      - name: Publier le rapport SARIF Trivy - Keycloak
+        if: always() && hashFiles('security-reports/trivy-image-keycloak.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-keycloak.sarif
+          category: trivy-image-keycloak
+
+      - name: Publier le rapport SARIF Trivy - PostgreSQL
+        if: always() && hashFiles('security-reports/trivy-image-postgres.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-postgres.sarif
+          category: trivy-image-postgres
+
+      - name: Publier le rapport SARIF Trivy - initialisation Keycloak
+        if: always() && hashFiles('security-reports/trivy-image-keycloak-init.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-keycloak-init.sarif
+          category: trivy-image-keycloak-init
+
+      - name: Archiver les rapports et SBOM
+        if: always() && hashFiles('security-reports/**') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-reports-and-sboms
+          path: security-reports/
+          if-no-files-found: warn
+          retention-days: 30
+
+  zizmor:
+    name: Sécurité des workflows GitHub Actions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Analyser les workflows avec zizmor
+        uses: zizmorcore/zizmor-action@53290badfa369cb0bf7ad16342cb62c2fa47ac7b # v0.8.0
+        with:
+          version: "1.31.1"
+          persona: auditor
+          min-severity: medium
+          min-confidence: medium
+          strict-collection: true
+          advanced-security: true
