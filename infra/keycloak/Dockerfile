@@ -1,11 +1,12 @@
-# Keycloak 26.8.2 : image reconstruite avec les mises à jour UBI9
-# Le script ubi-null.sh et la structure proviennent du Dockerfile amont Keycloak 26.8.2.
-FROM registry.access.redhat.com/ubi9:latest AS ubi-micro-build
+# Keycloak 26.8.2 reconstruit avec les paquets UBI9 mis à jour.
+# Les deux images Red Hat sont épinglées par version et digest OCI.
+FROM redhat/ubi9:9.9-1796086884@sha256:d23de56b875028e6e557a45a635792feecae22f74fe7794dba41198cae0cc16b AS ubi-micro-build
 
 ARG KEYCLOAK_VERSION=26.8.2
+ARG GUAVA_VERSION=33.8.0-jre
 
 RUN dnf upgrade -y --refresh \
-    && dnf install -y --refresh tar gzip \
+    && dnf install -y --refresh tar gzip curl-minimal unzip \
     && dnf clean all \
     && rm -rf /var/cache/dnf
 
@@ -19,12 +20,29 @@ RUN tar -xzf /tmp/keycloak/keycloak-26.8.2.tar.gz -C /tmp/keycloak \
     && mkdir -p /opt/keycloak/data \
     && chmod -R g+rwX /opt/keycloak
 
+# Guava 33.8.0-jre corrige CVE-2026-102554 et inclut le durcissement
+# contre le hash flooding de CVE-2026-118042.
+# Le SHA-256 publié par Maven Central est vérifié avant de remplacer le JAR.
+RUN set -eux; \
+    guava_url="https://repo.maven.apache.org/maven2/com/google/guava/guava/${GUAVA_VERSION}/guava-${GUAVA_VERSION}.jar"; \
+    curl --fail --location --retry 5 --retry-all-errors "${guava_url}" --output /tmp/guava.jar; \
+    curl --fail --location --retry 5 --retry-all-errors "${guava_url}.sha256" --output /tmp/guava.jar.sha256; \
+    expected_sha256="$(awk 'NF { print $1; exit }' /tmp/guava.jar.sha256)"; \
+    actual_sha256="$(sha256sum /tmp/guava.jar | awk '{ print $1 }')"; \
+    test -n "${expected_sha256}"; \
+    test "${actual_sha256}" = "${expected_sha256}"; \
+    guava_target="/opt/keycloak/lib/lib/main/com.google.guava.guava-33.6.0-jre.jar"; \
+    test -f "${guava_target}"; \
+    unzip -p /tmp/guava.jar META-INF/maven/com.google.guava/guava/pom.properties | grep -Fx "version=${GUAVA_VERSION}"; \
+    install -m 0644 /tmp/guava.jar "${guava_target}"; \
+    rm -f /tmp/guava.jar /tmp/guava.jar.sha256
+
 COPY ubi-null.sh /tmp/ubi-null.sh
 
 # Installe Java et son arbre de dépendances depuis les dépôts UBI9 actualisés.
 RUN bash /tmp/ubi-null.sh java-21-openjdk-headless glibc-langpack-en findutils
 
-FROM registry.access.redhat.com/ubi9-micro:latest
+FROM redhat/ubi9-micro:9.9@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db
 
 ENV LANG=en_US.UTF-8
 ENV KC_RUN_IN_CONTAINER=true
@@ -43,6 +61,6 @@ EXPOSE 9000
 
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
 
-LABEL org.opencontainers.image.title="Keycloak 26.8.2 - UBI9 security refresh" \
+LABEL org.opencontainers.image.title="Keycloak for Petite Maison de l'Épouvante" \
       org.opencontainers.image.source="https://github.com/keycloak/keycloak" \
-      org.opencontainers.image.version="26.8.2"
+      org.opencontainers.image.version="26.8.2-pme.2"
