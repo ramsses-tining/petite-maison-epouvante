@@ -146,6 +146,16 @@ Ils vérifient notamment :
 
 Le job Docker de la CI démarre également Keycloak et vérifie le document de découverte OpenID Connect ainsi que la publication d'au moins une clé JWKS.
 
+Il exécute ensuite `scripts/test_keycloak_auth_flow.py` pour valider le parcours réel de bout en bout :
+
+1. créer via l'API d'administration un compte de test temporaire et lui attribuer le rôle `customer` ;
+2. demander la page de connexion du client public `pme-web` avec un challenge PKCE `S256` ;
+3. soumettre le formulaire Keycloak, récupérer le code d'autorisation et l'échanger contre un jeton ;
+4. appeler `GET /auth/me` avec ce jeton et vérifier le sujet, le nom d'utilisateur et le rôle ;
+5. vérifier qu'un appel anonyme reçoit HTTP 401, puis supprimer le compte temporaire.
+
+Le test utilise le flux Authorization Code réellement configuré pour `pme-web`. Il ne réactive pas Direct Access Grants et ne versionne aucun compte ni mot de passe de démonstration. Le mot de passe généré pour le compte éphémère est transmis au formulaire de connexion Keycloak et le compte est supprimé à la fin du test.
+
 ## 8. Limites de l'environnement de développement
 
 Le service utilise volontairement `start-dev` et la base locale de développement de Keycloak pour rendre le prototype reproductible. Cette configuration n'est pas une configuration de production.
