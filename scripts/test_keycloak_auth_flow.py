@@ -164,7 +164,7 @@ def admin_request(
     admin_token: str,
     path: str,
     *,
-    data: dict[str, Any] | None = None,
+    data: Any = None,
     method: str = "GET",
 ) -> tuple[int, Message, bytes]:
     """Appeler l'API d'administration du realm PME."""
@@ -193,6 +193,73 @@ def require_admin_success(
             f"Échec de l'opération Keycloak « {operation} » (HTTP {status_code}): {message}"
         )
     return body
+
+
+def get_default_client_scopes(
+    keycloak_url: str,
+    admin_token: str,
+) -> set[str]:
+    """Lire les scopes réellement attachés par défaut au client pme-web."""
+    clients_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            "clients?clientId=pme-web",
+        ),
+        {200},
+        "lecture du client pme-web",
+    )
+    clients = json.loads(clients_body)
+    client = next(
+        (item for item in clients if item.get("clientId") == CLIENT_ID),
+        None,
+    )
+    if not isinstance(client, dict) or not isinstance(client.get("id"), str):
+        raise RuntimeError("Le client pme-web est introuvable dans le realm.")
+
+    scopes_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            f"clients/{client['id']}/default-client-scopes",
+        ),
+        {200},
+        "lecture des scopes par défaut de pme-web",
+    )
+    scopes = json.loads(scopes_body)
+    if not isinstance(scopes, list):
+        raise RuntimeError("La liste des scopes par défaut Keycloak est invalide.")
+    return {
+        scope["name"]
+        for scope in scopes
+        if isinstance(scope, dict) and isinstance(scope.get("name"), str)
+    }
+
+
+def require_customer_role_mapping(
+    keycloak_url: str,
+    admin_token: str,
+    user_id: str,
+) -> None:
+    """Vérifier que le compte éphémère possède réellement le rôle customer."""
+    roles_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            f"users/{user_id}/role-mappings/realm",
+        ),
+        {200},
+        "vérification du rôle customer affecté au compte de test",
+    )
+    roles = json.loads(roles_body)
+    role_names = {
+        role["name"]
+        for role in roles
+        if isinstance(role, dict) and isinstance(role.get("name"), str)
+    }
+    print(f"Rôles Keycloak affectés au compte de test : {sorted(role_names)}")
+    if "customer" not in role_names:
+        raise RuntimeError("Keycloak n'a pas affecté le rôle customer au compte de test.")
 
 
 def create_test_user(
@@ -426,6 +493,15 @@ def main() -> None:
         raise RuntimeError("Le document de découverte ne fournit pas les endpoints OIDC.")
 
     admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
+    default_scopes = get_default_client_scopes(keycloak_url, admin_token)
+    print(f"Scopes par défaut réellement attachés à pme-web : {sorted(default_scopes)}")
+    required_scopes = {"basic", "roles", "pme-api"}
+    missing_scopes = required_scopes - default_scopes
+    if missing_scopes:
+        raise RuntimeError(
+            f"Scopes OIDC obligatoires manquants sur pme-web : {sorted(missing_scopes)}"
+        )
+
     username = f"pme-e2e-{secrets.token_hex(6)}"
     password = secrets.token_urlsafe(32)
     user_id: str | None = None
@@ -437,6 +513,7 @@ def main() -> None:
             username,
             password,
         )
+        require_customer_role_mapping(keycloak_url, admin_token, user_id)
 
         anonymous_status, _headers, _body = request_response(f"{api_url}/auth/me")
         if anonymous_status != 401:
