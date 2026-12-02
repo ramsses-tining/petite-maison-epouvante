@@ -55,6 +55,7 @@ jobs:
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
 
       - name: Aligner les chemins du rapport Cobertura
+        working-directory: .
         shell: bash
         run: |
           python - <<'PY'
