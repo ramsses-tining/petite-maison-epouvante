@@ -16,8 +16,9 @@ Le catalogue et la consultation des stocks restent publics en lecture. Les comma
 
 ## 2. Services Docker Compose
 
-Le fichier `compose.yaml` démarre désormais trois services :
+Le fichier `compose.yaml` démarre les services suivants :
 - `db` : PostgreSQL ;
+- `keycloak-data-permissions` : initialise les droits du volume persistant pour l'utilisateur non-root de Keycloak ;
 - `keycloak` : serveur d'identité Keycloak 26.8.2 en mode développement ;
 - `api` : FastAPI.
 
@@ -31,7 +32,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Le realm est importé depuis `infra/keycloak/realm-pme.json`. Les données Keycloak sont conservées dans le volume `keycloak_data` et les données PostgreSQL dans `postgres_data`.
+Le realm est importé depuis `infra/keycloak/realm-pme.json`. Les données Keycloak sont conservées dans le volume `keycloak_data` et les données PostgreSQL dans `postgres_data`. Avant le démarrage de Keycloak, le service ponctuel `keycloak-data-permissions` attribue le volume à l'UID/GID `1000:0` utilisé par l'image Keycloak. Cela évite les erreurs d'accès en écriture sur la base H2.
 
 Pour vérifier que le realm est disponible :
 
