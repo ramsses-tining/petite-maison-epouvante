@@ -172,6 +172,48 @@ jobs:
           docker compose logs db
           exit 1
 
+      - name: Vérifier la découverte OpenID Connect de Keycloak
+        shell: bash
+        run: |
+          discovery_url="http://127.0.0.1:8081/realms/pme/.well-known/openid-configuration"
+          discovery_file="/tmp/keycloak-discovery.json"
+
+          for attempt in {1..60}; do
+            if curl --fail --silent "$discovery_url" -o "$discovery_file"; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ ! -s "$discovery_file" ]; then
+            echo "Keycloak n'a pas publié le document de découverte OIDC."
+            docker compose logs keycloak
+            exit 1
+          fi
+
+          python - "$discovery_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          metadata = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          expected_issuer = "http://localhost:8081/realms/pme"
+
+          if metadata.get("issuer") != expected_issuer:
+              raise SystemExit(
+                  f"Émetteur Keycloak inattendu : {metadata.get('issuer')!r}"
+              )
+          for endpoint in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
+              if not metadata.get(endpoint, "").startswith(expected_issuer):
+                  raise SystemExit(f"Point de terminaison OIDC invalide : {endpoint}")
+
+          print("Realm PME disponible et découverte OIDC vérifiée.")
+          PY
+
+          curl --fail --silent --show-error \
+            http://127.0.0.1:8081/realms/pme/protocol/openid-connect/certs \
+            | python -c 'import json,sys; keys=json.load(sys.stdin).get("keys", []); assert keys, "Aucune clé JWKS publiée"; print(f"JWKS disponible : {len(keys)} clé(s).")'
+
       - name: Appliquer les migrations Alembic
         run: docker compose exec -T api alembic upgrade head
 
