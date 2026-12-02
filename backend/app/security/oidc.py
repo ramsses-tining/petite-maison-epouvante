@@ -1,8 +1,8 @@
 """Authentification OpenID Connect et contrôle des rôles du realm."""
 
+import logging
 from collections.abc import Callable
 from functools import lru_cache
-import logging
 from typing import Annotated, Any
 
 import jwt
