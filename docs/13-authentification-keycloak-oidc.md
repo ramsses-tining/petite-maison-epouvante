@@ -85,8 +85,10 @@ Si le fichier de realm change après son premier import, Keycloak ne remplace pa
 Le fichier d'import crée :
 - le realm `pme` ;
 - le client public `pme-web` ;
-- le client scope `pme-api`, ajouté par défaut aux jetons du client web ;
-- un mapper d'audience qui ajoute `pme-api` dans le claim `aud` des jetons d'accès.
+- le scope personnalisé `pme-api`, ajouté par défaut au client et chargé d'ajouter l'audience `pme-api` au claim `aud` ;
+- des protocol mappers dédiés sur `pme-web` pour produire le claim `sub`, le nom d'utilisateur `preferred_username`, l'adresse e-mail et les rôles du realm dans `realm_access.roles`.
+
+Les mappers `sub` et rôles sont déclarés directement sur le client. Le fichier d'import ne dépend donc pas de la présence implicite des scopes intégrés `basic` et `roles`, qui peuvent ne pas être importés lorsque la liste `clientScopes` du realm est explicitement fournie. L'API continue d'exiger le claim `sub` et l'audience `pme-api`.
 
 Le client public utilise le flux Authorization Code. L'attribut PKCE impose la méthode `S256`. Les flux implicite et Direct Access Grants sont désactivés : aucun mot de passe utilisateur n'est envoyé directement à l'API.
 
@@ -145,6 +147,16 @@ Ils vérifient notamment :
 - les décisions de la dépendance de contrôle des rôles.
 
 Le job Docker de la CI démarre également Keycloak et vérifie le document de découverte OpenID Connect ainsi que la publication d'au moins une clé JWKS.
+
+Il exécute ensuite `scripts/test_keycloak_auth_flow.py` pour valider le parcours réel de bout en bout :
+
+1. créer via l'API d'administration un compte de test temporaire et lui attribuer le rôle `customer` ;
+2. demander la page de connexion du client public `pme-web` avec un challenge PKCE `S256` ;
+3. soumettre le formulaire Keycloak, récupérer le code d'autorisation et l'échanger contre un jeton ;
+4. appeler `GET /auth/me` avec ce jeton et vérifier le sujet, le nom d'utilisateur et le rôle ;
+5. vérifier qu'un appel anonyme reçoit HTTP 401, puis supprimer le compte temporaire.
+
+Le test utilise le flux Authorization Code réellement configuré pour `pme-web`. Il ne réactive pas Direct Access Grants et ne versionne aucun compte ni mot de passe de démonstration. Le mot de passe généré pour le compte éphémère est transmis au formulaire de connexion Keycloak et le compte est supprimé à la fin du test.
 
 ## 8. Limites de l'environnement de développement
 

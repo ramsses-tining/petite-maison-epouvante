@@ -1,5 +1,6 @@
 """Authentification OpenID Connect et contrôle des rôles du realm."""
 
+import logging
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Annotated, Any
@@ -16,6 +17,9 @@ from app.core.config import (
     get_oidc_issuer_url,
     get_oidc_jwks_url,
 )
+
+logger = logging.getLogger(__name__)
+
 
 oauth2_scheme = OAuth2AuthorizationCodeBearer(
     authorizationUrl=f"{get_oidc_issuer_url()}/protocol/openid-connect/auth",
@@ -69,6 +73,11 @@ def decode_access_token(token: str) -> dict[str, Any]:
             options={"require": ["exp", "iat", "sub", "iss", "aud"]},
         )
     except (PyJWTError, PyJWKClientError, OSError, TimeoutError, ValueError) as exc:
+        logger.warning(
+            "Échec de validation du jeton OIDC (%s): %s",
+            type(exc).__name__,
+            exc,
+        )
         raise _unauthorized() from exc
 
     return claims
