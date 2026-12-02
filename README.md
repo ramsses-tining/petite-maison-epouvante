@@ -28,6 +28,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 - [Qualité et analyse SonarQube](docs/12-qualite-et-analyse-sonarqube.md)
 - [Authentification Keycloak et OpenID Connect](docs/13-authentification-keycloak-oidc.md)
 - [Sécurité CI et chaîne d'approvisionnement](docs/14-securite-ci-supply-chain.md)
+- [Démarrer dans Codespaces et tester Keycloak](docs/15-demarrage-codespaces-et-authentification.md)
 
 ## Principes de travail
 
@@ -42,4 +43,4 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
 
-Les instructions de démarrage du backend et de l'environnement local sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md) et [docs/13-authentification-keycloak-oidc.md](docs/13-authentification-keycloak-oidc.md).
+Les instructions de démarrage du backend et de l'environnement local sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md), [docs/13-authentification-keycloak-oidc.md](docs/13-authentification-keycloak-oidc.md) et [docs/15-demarrage-codespaces-et-authentification.md](docs/15-demarrage-codespaces-et-authentification.md).
