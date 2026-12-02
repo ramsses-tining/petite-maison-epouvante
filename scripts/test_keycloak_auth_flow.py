@@ -124,9 +124,7 @@ def encode_form(values: dict[str, str]) -> bytes:
 
 def create_admin_token(keycloak_url: str, username: str, password: str) -> str:
     """Obtenir un jeton temporaire d'administration depuis le realm master."""
-    token_url = (
-        f"{keycloak_url}/realms/master/protocol/openid-connect/token"
-    )
+    token_url = f"{keycloak_url}/realms/master/protocol/openid-connect/token"
     payload = request_json(
         token_url,
         data=encode_form(
@@ -177,8 +175,7 @@ def require_admin_success(
     if status_code not in expected_status:
         message = body.decode("utf-8", errors="replace")[:500]
         raise RuntimeError(
-            f"Échec de l'opération Keycloak « {operation} » "
-            f"(HTTP {status_code}): {message}"
+            f"Échec de l'opération Keycloak « {operation} » (HTTP {status_code}): {message}"
         )
     return body
 
@@ -303,9 +300,7 @@ def authorize_with_pkce(
         opener=browser,
     )
     if status_code != 200:
-        raise RuntimeError(
-            f"Keycloak n'a pas affiché la page de connexion (HTTP {status_code})."
-        )
+        raise RuntimeError(f"Keycloak n'a pas affiché la page de connexion (HTTP {status_code}).")
 
     login_html = login_page.decode("utf-8", errors="replace")
     login_action, fields = extract_login_form(login_html, authorization_url)
@@ -374,14 +369,10 @@ def main() -> None:
     if not admin_password:
         raise RuntimeError("La variable KEYCLOAK_ADMIN_PASSWORD est obligatoire.")
 
-    discovery = request_json(
-        f"{keycloak_url}/realms/{REALM}/.well-known/openid-configuration"
-    )
+    discovery = request_json(f"{keycloak_url}/realms/{REALM}/.well-known/openid-configuration")
     expected_issuer = f"{keycloak_url}/realms/{REALM}"
     if discovery.get("issuer") != expected_issuer:
-        raise RuntimeError(
-            f"Émetteur OIDC inattendu : {discovery.get('issuer')!r}."
-        )
+        raise RuntimeError(f"Émetteur OIDC inattendu : {discovery.get('issuer')!r}.")
 
     authorization_endpoint = discovery.get("authorization_endpoint")
     token_endpoint = discovery.get("token_endpoint")
@@ -420,8 +411,7 @@ def main() -> None:
         if authenticated_status != 200:
             message = authenticated_body.decode("utf-8", errors="replace")[:500]
             raise RuntimeError(
-                f"L'API a refusé le jeton Keycloak (HTTP {authenticated_status}): "
-                f"{message}"
+                f"L'API a refusé le jeton Keycloak (HTTP {authenticated_status}): {message}"
             )
 
         identity = json.loads(authenticated_body)
