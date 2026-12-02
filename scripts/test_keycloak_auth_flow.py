@@ -306,6 +306,15 @@ def authorize_with_pkce(
                 f"(HTTP {authorization_response.status_code}, Location: {location})."
             )
 
+        # Keycloak marque certains cookies de session Secure. Les navigateurs
+        # acceptent les cookies Secure sur localhost, mais le CookieJar utilisé
+        # par httpx ne reproduit pas cette exception pour une URL HTTP loopback.
+        # On assouplit donc uniquement cet attribut pour les cookies localhost
+        # du test d'intégration, jamais pour un domaine distant.
+        for cookie in browser.cookies.jar:
+            if cookie.domain.lstrip(".") in {"localhost", "localhost.local"}:
+                cookie.secure = False
+
         login_page_url = str(authorization_response.url)
         login_action, fields = extract_login_form(
             authorization_response.text,
