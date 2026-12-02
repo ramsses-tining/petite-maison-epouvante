@@ -321,6 +321,9 @@ jobs:
       - name: Vérifier la réponse de santé de l'API
         run: curl --fail --silent --show-error http://127.0.0.1:8000/health
 
+      - name: Installer le client HTTP du test OIDC
+        run: python -m pip install httpx==0.29.0
+
       - name: Tester une connexion Keycloak réelle avec Authorization Code + PKCE
         run: python scripts/test_keycloak_auth_flow.py
 
