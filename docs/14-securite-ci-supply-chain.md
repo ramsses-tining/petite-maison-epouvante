@@ -17,7 +17,7 @@ Le workflow `.github/workflows/security.yml` complète les tests fonctionnels et
 | Sécurité des workflows | zizmor | Risques dans les fichiers GitHub Actions |
 | Mises à jour | Dependabot | Dépendances Python, images et GitHub Actions obsolètes |
 
-Le scan Trivy bloque la CI lorsqu'il détecte une vulnérabilité ou une mauvaise configuration de sévérité HIGH ou CRITICAL. Le scan des secrets bloque lorsqu'un secret est détecté. Les résultats SARIF sont publiés dans l'onglet Security / Code scanning de GitHub lorsque la plateforme accepte le rapport.
+Le scan Trivy bloque la CI lorsqu'il détecte une vulnérabilité ou une mauvaise configuration de sévérité HIGH ou CRITICAL. Le scan des secrets bloque lorsqu'un secret est détecté. Une seule exception temporaire est documentée dans `.trivyignore.yaml` : elle cible un PURL Red Hat précis pour `CVE-2026-91403`, jusqu'au 2 janvier 2027. Elle ne masque pas les CVE de remplacement ni les autres paquets Java. Les résultats SARIF sont publiés dans l'onglet Security / Code scanning de GitHub lorsque la plateforme accepte le rapport.
 
 ## 2. Déclenchement
 
@@ -62,10 +62,10 @@ Trivy config analyse notamment le Dockerfile et le fichier Compose. Nous voulons
 - configurations de service ou de réseau trop permissives.
 
 Les images elles-mêmes sont également analysées avec les scanners de vulnérabilités, secrets et configuration d'image. Les images contrôlées correspondent à tous les services déclarés dans `compose.yaml` :
-- l'API construite depuis `backend/Dockerfile` ;
-- Keycloak, reconstruit localement depuis la distribution officielle Keycloak 26.8.2 ;
-- l'image PostgreSQL dérivée de l'image officielle `postgres:18.7-alpine3.23`, construite depuis `infra/postgres/Dockerfile` ;
-- BusyBox utilisé par le service ponctuel d'initialisation des droits du volume Keycloak.
+- l'API `petite-maison-epouvante-api:0.1.0`, construite depuis `backend/Dockerfile` ;
+- Keycloak `petite-maison-epouvante-keycloak:26.8.2-pme.2`, reconstruit depuis le tarball officiel Keycloak 26.8.2 ;
+- PostgreSQL `petite-maison-epouvante-postgres:18.7.0-pme.1`, dérivé de l'image officielle PostgreSQL 18.7 Alpine ;
+- BusyBox 1.37.0, utilisé par le service ponctuel d'initialisation des droits du volume Keycloak.
 
 Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération. PostgreSQL démarre directement sous l'utilisateur `postgres` ; l'image Alpine dérivée met à niveau les paquets et retire le binaire `gosu`, qui n'est pas nécessaire lorsque le conteneur ne démarre jamais en root. Keycloak est également reconstruit depuis le tarball officiel 26.8.2 dont le SHA-256 est épinglé dans le Dockerfile ; le builder UBI9 met à jour ses paquets avant de créer l'image minimale UBI9-micro à partir du script officiel Keycloak.
 
@@ -81,7 +81,7 @@ Une SBOM décrit ce que l'outil a pu identifier ; elle ne constitue ni une preuv
 
 ## 6. Seuils et traitement des alertes
 
-Les scans Trivy bloquent la CI en présence d'un finding HIGH ou CRITICAL. Le comportement est volontairement strict : nous n'ignorons pas automatiquement les vulnérabilités non corrigées.
+Les scans Trivy bloquent la CI en présence d'un finding HIGH ou CRITICAL. Le comportement est volontairement strict : les exceptions doivent être limitées à un paquet identifié, justifiées par une source éditeur, accompagnées d'une date d'expiration et réexaminées avant cette date. Une exception ne remplace jamais le scan du reste de l'image.
 
 Lorsqu'un scan bloque :
 1. ouvrir le rapport SARIF ou télécharger l'artefact du workflow ;
@@ -98,9 +98,11 @@ Les alertes CodeQL et zizmor sont publiées comme résultats de sécurité. Elle
 
 Le fichier `.github/dependabot.yml` surveille chaque semaine :
 - les dépendances Python de `backend` ;
-- les images référencées dans Compose ;
-- l'image Python de `backend/Dockerfile` ;
+- les images référencées dans Compose et les images de base des Dockerfiles ;
+- l'image du Dev Container et ses features ;
 - les actions GitHub référencées par les workflows.
+
+Un délai de cooldown de sept jours s'applique aux mises à jour proposées afin de laisser le temps aux correctifs et alertes de maturer avant adoption.
 
 Dependabot ouvre des Pull Requests de mise à jour. Elles doivent passer les tests, les scans Trivy, CodeQL et zizmor avant fusion. Une mise à jour proposée n'est pas considérée comme validée uniquement parce qu'elle vient de Dependabot.
 
@@ -147,4 +149,30 @@ Cette décision ne résout pas automatiquement les findings de Keycloak, dont l'
 
 La distribution Keycloak 26.8.2 est téléchargée depuis la publication officielle et son SHA-256 est vérifié lors du build. L'image finale est construite suivant l'approche multi-stage officielle Keycloak : la phase UBI9 actualise les paquets système, puis le script officiel `ubi-null.sh` crée l'image minimale UBI9-micro avec Java et ses dépendances. Les scans sont réalisés sur cette image reconstruite, pas sur l'image amont publiée.
 
-La bibliothèque Guava 33.6.0-jre reste fournie par la distribution officielle Keycloak 26.8.2. Une mise à jour corrective 33.7.2 existe pour CVE-2026-102554, mais elle n'est pas encore intégrée à cette distribution Keycloak. Nous ne remplaçons pas silencieusement le JAR : une modification de cette dépendance interne devra être vérifiée par signature ou somme de contrôle de l'artefact, puis par les tests de démarrage, OIDC et de connexion avant d'être considérée sûre.
+La distribution Keycloak 26.8.2 embarque Guava 33.6.0-jre. Le Dockerfile remplace ce JAR par Guava 33.8.0-jre, version amont publiée et contenant les correctifs de sécurité récents. Le téléchargement est vérifié par la somme SHA-256 publiée par Maven Central ; le build vérifie aussi la version interne du JAR et l'existence du fichier remplacé. Cette modification est donc contrôlée et vérifiable. Elle reste soumise aux tests de démarrage, de découverte OIDC, de JWKS et de connexion Keycloak.
+
+
+## 11. Versions et empreintes des images
+
+Aucune image externe ne doit utiliser un tag flottant tel que `latest`. Les références externes sont écrites avec un tag lisible et un digest SHA-256, qui fixe le contenu exact récupéré. Les images construites par le projet utilisent des tags internes explicites et versionnés.
+
+| Usage | Référence retenue |
+|---|---|
+| Dev Container Python | `mcr.microsoft.com/devcontainers/python:3-3.12-bookworm@sha256:5ff1ba19e3b9273b24ec101055172d0e75046bc9ec40780643c530d2df2c75e5` |
+| Feature Docker-in-Docker | `ghcr.io/devcontainers/features/docker-in-docker:4.1.3@sha256:fae40f3c8be5a7c3b0db344c1d30341bc2c91ba38d1d5b14cd2ad72e6d65d084` |
+| API | `python:3.12.16-alpine3.23@sha256:9a7b46da82fe49a9118e0aa7e35ac3b831aa53ad4f4ebf3e16654732bc958a62` |
+| PostgreSQL | `postgres:18.7-alpine3.23@sha256:f3ee138d5fce80ffaeb315b8bea7610f0c4f2304fb2aceb4ec8e457b92fc41a0` |
+| Keycloak – builder | `redhat/ubi9:9.9-1796086884@sha256:d23de56b875028e6e557a45a635792feecae22f74fe7794dba41198cae0cc16b` |
+| Keycloak – runtime | `redhat/ubi9-micro:9.9@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db` |
+| Initialisation du volume Keycloak | `busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e` |
+
+Les versions logicielles du Dev Container sont elles aussi explicites : Docker Engine 29.10.1, Buildx 0.37.1 et Docker Compose 2.40.3. Les jobs GitHub Actions utilisent le runner `ubuntu-24.04`, tandis que Python des tests est fixé à 3.12.16.
+
+Les noms d'images produits localement sont versionnés :
+- `petite-maison-epouvante-api:0.1.0) ;
+- `petite-maison-epouvante-keycloak:26.8.2-pme.2) ;
+- `petite-maison-epouvante-postgres:18.7.0-pme.1).
+
+Le script `scripts/check_image_pins.py` est exécuté par la CI. Il refuse les images externes sans digest, les références contenant `latest`, les variables d'image non résolues dans les Dockerfiles et les tags locaux qui ne correspondent pas aux versions déclarées. Une mise à jour d'image doit donc être explicite : tag, digest, vérification des changements, scans et tests avant fusion.
+
+Les images UBI sont construites à partir de bases épinglées ; les paquets du système sont actualisés depuis les dépôts Red Hat durant le build, puis les images résultantes sont scannées et leur SBOM archivée. Le digest du socle est fixe, mais le contenu final de l'image reconstruite peut évoluer à la suite d'une mise à jour des paquets. Le rapport SBOM et le digest de l'image construite doivent être conservés ensemble pour chaque livraison.
