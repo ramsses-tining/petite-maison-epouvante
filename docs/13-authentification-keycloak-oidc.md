@@ -85,12 +85,10 @@ Si le fichier de realm change après son premier import, Keycloak ne remplace pa
 Le fichier d'import crée :
 - le realm `pme` ;
 - le client public `pme-web` ;
-- le scope standard `basic`, conservé dans les scopes par défaut pour fournir notamment le claim `sub` dans les jetons d'accès ;
-- le scope `roles`, qui expose les rôles du realm dans le jeton ;
-- le client scope `pme-api`, ajouté par défaut aux jetons du client web ;
-- un mapper d'audience qui ajoute `pme-api` dans le claim `aud` des jetons d'accès.
+- le scope personnalisé `pme-api`, ajouté par défaut au client et chargé d'ajouter l'audience `pme-api` au claim `aud` ;
+- des protocol mappers dédiés sur `pme-web` pour produire le claim `sub`, le nom d'utilisateur `preferred_username`, l'adresse e-mail et les rôles du realm dans `realm_access.roles`.
 
-La liste `defaultClientScopes` du client `pme-web` est définie explicitement dans le fichier de realm. Elle doit donc conserver `basic` : sans le mapper Subject fourni par ce scope dans les versions récentes de Keycloak, le jeton d'accès peut ne pas contenir `sub`, et l'API le rejette volontairement.
+Les mappers `sub` et rôles sont déclarés directement sur le client. Le fichier d'import ne dépend donc pas de la présence implicite des scopes intégrés `basic` et `roles`, qui peuvent ne pas être importés lorsque la liste `clientScopes` du realm est explicitement fournie. L'API continue d'exiger le claim `sub` et l'audience `pme-api`.
 
 Le client public utilise le flux Authorization Code. L'attribut PKCE impose la méthode `S256`. Les flux implicite et Direct Access Grants sont désactivés : aucun mot de passe utilisateur n'est envoyé directement à l'API.
 
