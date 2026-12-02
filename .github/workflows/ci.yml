@@ -54,6 +54,50 @@ jobs:
       - name: Lancer les tests unitaires et API
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
 
+      - name: Aligner les chemins du rapport Cobertura
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report_path = Path("backend/coverage.xml")
+          source_directory = Path("backend/app").resolve()
+
+          if not report_path.is_file():
+              raise SystemExit(f"Rapport de couverture introuvable : {report_path}")
+
+          tree = ET.parse(report_path)
+          root = tree.getroot()
+          sources = root.find("sources")
+          if sources is None:
+              sources = ET.SubElement(root, "sources")
+
+          # Coverage.py est exécuté depuis backend ; Sonar analyse depuis la racine du dépôt.
+          # On donne donc au rapport Cobertura le chemin réel du dossier source.
+          for source in list(sources):
+              sources.remove(source)
+          ET.SubElement(sources, "source").text = str(source_directory)
+
+          class_nodes = root.findall(".//class")
+          missing = [
+              node.get("filename", "")
+              for node in class_nodes
+              if not (source_directory / node.get("filename", "")).is_file()
+          ]
+          if missing:
+              raise SystemExit(
+                  "Chemins Cobertura introuvables dans backend/app : "
+                  + ", ".join(missing)
+              )
+
+          tree.write(report_path, encoding="utf-8", xml_declaration=True)
+          print(
+              f"Rapport Cobertura normalisé : {len(class_nodes)} fichiers "
+              f"rattachés à {source_directory}"
+          )
+          PY
+
       # Le plan SonarQube Cloud Free analyse la branche principale et les PR vers celle-ci.
       - name: Analyser le code avec SonarQube Cloud
         if: >-
