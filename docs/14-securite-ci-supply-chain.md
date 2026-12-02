@@ -115,7 +115,7 @@ openssl rand -hex 32
 openssl rand -hex 32
 ```
 
-Copier la première valeur dans `POSTGRES_PASSWORD` et la seconde dans `KEYCLOAK_ADMIN_PASSWORD) du fichier local `.env). Le fichier `.env) est ignoré par Git. Ne jamais coller ces valeurs dans le dépôt ou dans un rapport de diagnostic.
+Copier la première valeur dans `POSTGRES_PASSWORD` et la seconde dans `KEYCLOAK_ADMIN_PASSWORD` du fichier local `.env`. Le fichier `.env` est ignoré par Git. Ne jamais coller ces valeurs dans le dépôt ou dans un rapport de diagnostic.
 
 Les ports de développement de l'API, de Keycloak et de PostgreSQL sont liés à `127.0.0.1) par défaut. Dans Codespaces, conserver les ports transférés en accès privé et ne pas les rendre publics pour faciliter un test.
 
