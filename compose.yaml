@@ -85,8 +85,12 @@ services:
       start_period: 10s
 
   db:
-    image: postgres:18
+    image: petite-maison-epouvante-postgres:ci
+    build:
+      context: ./infra/postgres
+      dockerfile: Dockerfile
     container_name: petite-maison-db
+    user: postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
@@ -98,6 +102,8 @@ services:
       - postgres_data:/var/lib/postgresql
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test:
         - CMD-SHELL
