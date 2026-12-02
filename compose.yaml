@@ -1,4 +1,40 @@
 services:
+  keycloak-data-permissions:
+    image: busybox:1.37.0
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - chown -R 1000:0 /keycloak-data
+    volumes:
+      - keycloak_data:/keycloak-data
+    restart: "no"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: petite-maison-keycloak
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-local-dev-only-change-this-password}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+      - keycloak_data:/opt/keycloak/data/h2
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      keycloak-data-permissions:
+        condition: service_completed_successfully
+
   api:
     build:
       context: ./backend
@@ -10,6 +46,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
       POSTGRES_USER: ${POSTGRES_USER:-pme_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-change-this-password}
+      OIDC_ISSUER_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/pme
+      OIDC_JWKS_URL: http://keycloak:8080/realms/pme/protocol/openid-connect/certs
+      OIDC_AUDIENCE: pme-api
+      OIDC_CLIENT_ID: pme-web
     ports:
       - "8000:8000"
     restart: unless-stopped
@@ -23,6 +63,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -59,3 +101,4 @@ services:
 
 volumes:
   postgres_data:
+  keycloak_data:
