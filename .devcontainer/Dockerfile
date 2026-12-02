@@ -8,3 +8,6 @@ RUN for source in /etc/apt/sources.list.d/*; do \
 
 # Le conteneur de développement utilise le compte non privilégié fourni par l'image.
 USER vscode
+
+# Le conteneur de développement utilise le compte non privilégié fourni par l'image.
+USER vscode
