@@ -1,4 +1,15 @@
 services:
+  keycloak-data-permissions:
+    image: busybox:1.37.0
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - chown -R 1000:0 /keycloak-data
+    volumes:
+      - keycloak_data:/keycloak-data
+    restart: "no"
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     container_name: petite-maison-keycloak
@@ -20,6 +31,9 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    depends_on:
+      keycloak-data-permissions:
+        condition: service_completed_successfully
 
   api:
     build:
