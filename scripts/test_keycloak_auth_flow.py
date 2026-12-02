@@ -191,9 +191,12 @@ def create_test_user(
     """Créer un compte éphémère et lui attribuer le rôle customer."""
     user_data = {
         "username": username,
+        "firstName": "PME",
+        "lastName": "Integration Test",
         "email": f"{username}@example.test",
         "emailVerified": True,
         "enabled": True,
+        "requiredActions": [],
     }
     result = admin_request(
         keycloak_url,
