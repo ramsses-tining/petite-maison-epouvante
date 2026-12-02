@@ -9,6 +9,13 @@ services:
     volumes:
       - keycloak_data:/keycloak-data
     restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
@@ -18,13 +25,13 @@ services:
       - --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-local-dev-only-change-this-password}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
       KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
       - keycloak_data:/opt/keycloak/data/h2
@@ -36,6 +43,7 @@ services:
         condition: service_completed_successfully
 
   api:
+    image: petite-maison-epouvante-api:ci
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -45,13 +53,13 @@ services:
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
       POSTGRES_USER: ${POSTGRES_USER:-pme_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-change-this-password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       OIDC_ISSUER_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/pme
       OIDC_JWKS_URL: http://keycloak:8080/realms/pme/protocol/openid-connect/certs
       OIDC_AUDIENCE: pme-api
       OIDC_CLIENT_ID: pme-web
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -83,7 +91,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
       POSTGRES_USER: ${POSTGRES_USER:-pme_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-change-this-password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
