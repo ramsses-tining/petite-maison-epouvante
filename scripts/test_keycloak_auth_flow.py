@@ -458,10 +458,11 @@ def main() -> None:
             message = authenticated_body.decode("utf-8", errors="replace")[:500]
             claims = decode_unverified_claims(access_token)
             diagnostic = {
+                "sub_present": bool(claims.get("sub")),
                 "iss": claims.get("iss"),
                 "aud": claims.get("aud"),
                 "azp": claims.get("azp"),
-                "alg": claims.get("alg"),
+                "scope": claims.get("scope"),
                 "exp": claims.get("exp"),
                 "iat": claims.get("iat"),
                 "realm_roles": (
