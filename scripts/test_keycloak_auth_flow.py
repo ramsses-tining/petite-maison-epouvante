@@ -124,6 +124,19 @@ def encode_form(values: dict[str, str]) -> bytes:
     return urlencode(values).encode("utf-8")
 
 
+def decode_unverified_claims(token: str) -> dict[str, Any]:
+    """Lire les claims non vérifiés pour diagnostiquer un refus JWT de l'API."""
+    segments = token.split(".")
+    if len(segments) != 3:
+        raise RuntimeError("Le jeton reçu n'a pas le format JWT attendu.")
+    payload = segments[1]
+    decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+    claims = json.loads(decoded)
+    if not isinstance(claims, dict):
+        raise RuntimeError("Le contenu du JWT n'est pas un objet JSON.")
+    return claims
+
+
 def create_admin_token(keycloak_url: str, username: str, password: str) -> str:
     """Obtenir un jeton temporaire d'administration depuis le realm master."""
     token_url = f"{keycloak_url}/realms/master/protocol/openid-connect/token"
@@ -443,8 +456,24 @@ def main() -> None:
         )
         if authenticated_status != 200:
             message = authenticated_body.decode("utf-8", errors="replace")[:500]
+            claims = decode_unverified_claims(access_token)
+            diagnostic = {
+                "iss": claims.get("iss"),
+                "aud": claims.get("aud"),
+                "azp": claims.get("azp"),
+                "alg": claims.get("alg"),
+                "exp": claims.get("exp"),
+                "iat": claims.get("iat"),
+                "realm_roles": (
+                    claims.get("realm_access", {}).get("roles")
+                    if isinstance(claims.get("realm_access"), dict)
+                    else None
+                ),
+            }
             raise RuntimeError(
-                f"L'API a refusé le jeton Keycloak (HTTP {authenticated_status}): {message}"
+                f"L'API a refusé le jeton Keycloak (HTTP {authenticated_status}): {message} "
+                f"Claims JWT non vérifiés={diagnostic!r}; "
+                f"issuer attendu={expected_issuer!r}; audience attendue='pme-api'."
             )
 
         identity = json.loads(authenticated_body)
