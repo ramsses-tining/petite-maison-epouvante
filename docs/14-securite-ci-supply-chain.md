@@ -64,14 +64,14 @@ Trivy config analyse notamment le Dockerfile et le fichier Compose. Nous voulons
 Les images elles-mêmes sont également analysées avec les scanners de vulnérabilités, secrets et configuration d'image. Les images contrôlées correspondent à tous les services déclarés dans `compose.yaml` :
 - l'API construite depuis `backend/Dockerfile` ;
 - Keycloak ;
-- PostgreSQL ;
+- l'image PostgreSQL dérivée de l'image officielle `postgres:18.7-bookworm`, construite depuis `infra/postgres/Dockerfile` ;
 - BusyBox utilisé par le service ponctuel d'initialisation des droits du volume Keycloak.
 
-Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération.
+Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération. PostgreSQL démarre directement sous l'utilisateur `postgres` : l'image dérivée retire `gosu`, qui n'est alors plus nécessaire, et la clé privée Debian `ssl-cert-snakeoil` qui ne doit pas être embarquée dans l'image.
 
 ## 5. Images construites, SBOM et publication
 
-La CI construit l'image API localement sur le runner, télécharge les images tierces utilisées par Compose, puis analyse chacune d'elles. Aucune commande `docker push`, publication GHCR ou étape de déploiement n'est présente.
+La CI construit localement les images API et PostgreSQL sur le runner, télécharge Keycloak et BusyBox, puis analyse chacune d'elles. Aucune commande `docker push`, publication GHCR ou étape de déploiement n'est présente.
 
 Une SBOM au format CycloneDX est générée pour chaque image. Elle décrit les composants inventoriés et sert de base à l'analyse de la chaîne d'approvisionnement, à la gestion des vulnérabilités et à la préparation d'une future livraison.
 
@@ -97,9 +97,9 @@ Les alertes CodeQL et zizmor sont publiées comme résultats de sécurité. Elle
 ## 7. Mises à jour automatisées
 
 Le fichier `.github/dependabot.yml` surveille chaque semaine :
-- les dépendances Python de `backend) ;
+- les dépendances Python de `backend` ;
 - les images référencées dans Compose ;
-- l'image Python de `backend/Dockerfile) ;
+- l'image Python de `backend/Dockerfile` ;
 - les actions GitHub référencées par les workflows.
 
 Dependabot ouvre des Pull Requests de mise à jour. Elles doivent passer les tests, les scans Trivy, CodeQL et zizmor avant fusion. Une mise à jour proposée n'est pas considérée comme validée uniquement parce qu'elle vient de Dependabot.
@@ -117,7 +117,7 @@ openssl rand -hex 32
 
 Copier la première valeur dans `POSTGRES_PASSWORD` et la seconde dans `KEYCLOAK_ADMIN_PASSWORD` du fichier local `.env`. Le fichier `.env` est ignoré par Git. Ne jamais coller ces valeurs dans le dépôt ou dans un rapport de diagnostic.
 
-Les ports de développement de l'API, de Keycloak et de PostgreSQL sont liés à `127.0.0.1) par défaut. Dans Codespaces, conserver les ports transférés en accès privé et ne pas les rendre publics pour faciliter un test.
+Les ports de développement de l'API, de Keycloak et de PostgreSQL sont liés à `127.0.0.1` par défaut. Dans Codespaces, conserver les ports transférés en accès privé et ne pas les rendre publics pour faciliter un test.
 
 ## 9. Évolutions de sécurité avant toute publication
 
