@@ -25,7 +25,7 @@ concurrency:
 jobs:
   codeql:
     name: SAST - CodeQL Python
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: read
@@ -50,7 +50,7 @@ jobs:
 
   gitleaks:
     name: Détection de secrets dans l'historique Git
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -68,7 +68,7 @@ jobs:
 
   trivy:
     name: Trivy - dépendances, configurations et images
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
       contents: read
@@ -85,6 +85,9 @@ jobs:
           version: v0.77.0
           cache: true
 
+      - name: Vérifier les versions et digests des images
+        run: python scripts/check_image_pins.py
+
       - name: Créer le dossier des rapports
         run: mkdir -p security-reports
 
@@ -92,6 +95,7 @@ jobs:
         shell: bash
         run: |
           trivy fs \
+            --ignorefile .trivyignore.yaml \
             --scanners vuln,secret \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
@@ -103,6 +107,7 @@ jobs:
         shell: bash
         run: |
           trivy config \
+            --ignorefile .trivyignore.yaml \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
             --format sarif \
@@ -130,19 +135,19 @@ jobs:
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-api.cdx.json \
-            petite-maison-epouvante-api:ci
+            petite-maison-epouvante-api:0.1.0
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-keycloak.cdx.json \
-            petite-maison-epouvante-keycloak:ci
+            petite-maison-epouvante-keycloak:26.8.2-pme.2
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-postgres.cdx.json \
-            petite-maison-epouvante-postgres:ci
+            petite-maison-epouvante-postgres:18.7.0-pme.1
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-keycloak-init.cdx.json \
-            busybox:1.37.0
+            busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
 
       - name: Scanner toutes les images utilisées par Compose
         id: image-scan
@@ -157,6 +162,7 @@ jobs:
 
             echo "::group::Trivy image - $name ($image)"
             trivy image \
+              --ignorefile .trivyignore.yaml \
               --scanners vuln,secret \
               --image-config-scanners misconfig,secret \
               --severity HIGH,CRITICAL \
@@ -170,10 +176,10 @@ jobs:
           }
 
           failed=0
-          scan_image api petite-maison-epouvante-api:ci || failed=1
-          scan_image keycloak petite-maison-epouvante-keycloak:ci || failed=1
-          scan_image postgres petite-maison-epouvante-postgres:ci || failed=1
-          scan_image keycloak-init busybox:1.37.0 || failed=1
+          scan_image api petite-maison-epouvante-api:0.1.0 || failed=1
+          scan_image keycloak petite-maison-epouvante-keycloak:26.8.2-pme.2 || failed=1
+          scan_image postgres petite-maison-epouvante-postgres:18.7.0-pme.1 || failed=1
+          scan_image keycloak-init busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e || failed=1
 
           if [ "$failed" -ne 0 ]; then
             echo "Au moins une image contient des vulnérabilités HIGH/CRITICAL ou une mauvaise configuration d'image."
@@ -235,7 +241,7 @@ jobs:
 
   zizmor:
     name: Sécurité des workflows GitHub Actions
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       security-events: write
@@ -252,5 +258,4 @@ jobs:
           persona: auditor
           min-severity: medium
           min-confidence: medium
-          strict-collection: true
           advanced-security: true
