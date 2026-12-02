@@ -236,6 +236,61 @@ def get_default_client_scopes(
     }
 
 
+def get_client_protocol_mappers(
+    keycloak_url: str,
+    admin_token: str,
+) -> list[dict[str, Any]]:
+    """Lire les protocol mappers réellement attachés au client pme-web."""
+    clients_body = require_admin_success(
+        admin_request(keycloak_url, admin_token, "clients?clientId=pme-web"),
+        {200},
+        "lecture du client pme-web",
+    )
+    clients = json.loads(clients_body)
+    client = next(
+        (item for item in clients if item.get("clientId") == CLIENT_ID),
+        None,
+    )
+    if not isinstance(client, dict) or not isinstance(client.get("id"), str):
+        raise RuntimeError("Le client pme-web est introuvable dans le realm.")
+
+    mappers_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            f"clients/{client['id']}/protocol-mappers/models",
+        ),
+        {200},
+        "lecture des protocol mappers de pme-web",
+    )
+    mappers = json.loads(mappers_body)
+    if not isinstance(mappers, list) or not all(isinstance(item, dict) for item in mappers):
+        raise RuntimeError("La liste des protocol mappers de pme-web est invalide.")
+    return mappers
+
+
+def require_client_protocol_mappers(
+    mappers: list[dict[str, Any]],
+) -> None:
+    """Vérifier la présence des mappers dédiés exigés par l'API."""
+    expected = {
+        "oidc-sub-mapper",
+        "oidc-usermodel-property-mapper",
+        "oidc-usermodel-realm-role-mapper",
+    }
+    present = {
+        mapper.get("protocolMapper")
+        for mapper in mappers
+        if isinstance(mapper.get("protocolMapper"), str)
+    }
+    print(f"Protocol mappers Keycloak présents : {sorted(present)}")
+    missing = expected - present
+    if missing:
+        raise RuntimeError(
+            f"Protocol mappers OIDC obligatoires manquants sur pme-web : {sorted(missing)}"
+        )
+
+
 def require_customer_role_mapping(
     keycloak_url: str,
     admin_token: str,
@@ -495,12 +550,10 @@ def main() -> None:
     admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
     default_scopes = get_default_client_scopes(keycloak_url, admin_token)
     print(f"Scopes par défaut réellement attachés à pme-web : {sorted(default_scopes)}")
-    required_scopes = {"basic", "roles", "pme-api"}
-    missing_scopes = required_scopes - default_scopes
-    if missing_scopes:
-        raise RuntimeError(
-            f"Scopes OIDC obligatoires manquants sur pme-web : {sorted(missing_scopes)}"
-        )
+    if "pme-api" not in default_scopes:
+        raise RuntimeError("Le scope pme-api n'est pas attaché par défaut à pme-web.")
+    client_mappers = get_client_protocol_mappers(keycloak_url, admin_token)
+    require_client_protocol_mappers(client_mappers)
 
     username = f"pme-e2e-{secrets.token_hex(6)}"
     password = secrets.token_urlsafe(32)
