@@ -55,8 +55,8 @@ class LoginFormParser(HTMLParser):
             self._current = None
 
 
-class NoRedirectHandler(HTTPRedirectHandler):
-    """Ne pas suivre la redirection OAuth vers l'URI de callback locale."""
+class StopAtOAuthCallbackHandler(HTTPRedirectHandler):
+    """Suivre Keycloak mais s'arrêter sur la redirection OAuth finale."""
 
     def redirect_request(
         self,
@@ -66,8 +66,16 @@ class NoRedirectHandler(HTTPRedirectHandler):
         msg: str,
         headers: Message,
         new_url: str,
-    ) -> None:
-        return None
+    ) -> Request | None:
+        target = urlsplit(new_url)
+        callback = urlsplit(REDIRECT_URI)
+        if (target.scheme, target.netloc, target.path) == (
+            callback.scheme,
+            callback.netloc,
+            callback.path,
+        ):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, new_url)
 
 
 def request_response(
@@ -293,7 +301,7 @@ def authorize_with_pkce(
 
     browser = build_opener(
         HTTPCookieProcessor(CookieJar()),
-        NoRedirectHandler(),
+        StopAtOAuthCallbackHandler(),
     )
     status_code, _headers, login_page = request_response(
         authorization_url,
