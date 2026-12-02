@@ -51,6 +51,14 @@ KEYCLOAK_PUBLIC_URL=https://URL-TRANSFEREE-DU-PORT-8081
 
 Ne pas recopier littéralement le texte d'exemple : utiliser l'URL réellement fournie par Codespaces. Le port 8081 doit rester privé. Le port 8000 doit également rester privé pendant le développement.
 
+Il faut aussi autoriser le callback OAuth exact du port 8000 dans Keycloak. Dans la console d'administration, sélectionner le realm `pme`, ouvrir **Clients** → `pme-web` → **Settings**, puis ajouter dans **Valid Redirect URIs** l'URL suivante, en remplaçant l'hôte par celui du port 8000 transféré :
+
+```text
+https://URL-TRANSFEREE-DU-PORT-8000/docs/oauth2-redirect
+```
+
+Enregistrer les modifications. Cette URI doit correspondre exactement à l'adresse utilisée pour ouvrir Swagger UI. Les jokers sur le nom d'hôte ne sont pas utilisés ; cela évite d'autoriser les redirections vers d'autres espaces Codespaces.
+
 Après avoir modifié `.env`, recréer les deux conteneurs qui utilisent cette URL :
 
 ```bash
