@@ -20,17 +20,31 @@ RUN tar -xzf /tmp/keycloak/keycloak-26.8.2.tar.gz -C /tmp/keycloak \
     && mkdir -p /opt/keycloak/data \
     && chmod -R g+rwX /opt/keycloak
 
-# Guava 33.8.0-jre corrige CVE-2026-102554 et inclut le durcissement
+# Guava 33.8.0-jre corrige CVE-2026-102554 et intègre le durcissement
 # contre le hash flooding de CVE-2026-118042.
-# Le SHA-256 publié par Maven Central est vérifié avant de remplacer le JAR.
+# Téléchargement par miroirs Maven Central avec vérification SHA-256.
 RUN set -eux; \
-    guava_url="https://repo.maven.apache.org/maven2/com/google/guava/guava/${GUAVA_VERSION}/guava-${GUAVA_VERSION}.jar"; \
-    curl --fail --location --retry 5 --retry-all-errors "${guava_url}" --output /tmp/guava.jar; \
-    curl --fail --location --retry 5 --retry-all-errors "${guava_url}.sha256" --output /tmp/guava.jar.sha256; \
-    expected_sha256="$(awk 'NF { print $1; exit }' /tmp/guava.jar.sha256)"; \
-    actual_sha256="$(sha256sum /tmp/guava.jar | awk '{ print $1 }')"; \
-    test -n "${expected_sha256}"; \
-    test "${actual_sha256}" = "${expected_sha256}"; \
+    artifact_path="com/google/guava/guava/${GUAVA_VERSION}/guava-${GUAVA_VERSION}.jar"; \
+    downloaded=false; \
+    for mirror in \
+      "https://maven-central-eu.storage-download.googleapis.com/maven2" \
+      "https://maven-central.storage-download.googleapis.com/maven2" \
+      "https://repo.maven.apache.org/maven2"; do \
+      rm -f /tmp/guava.jar /tmp/guava.jar.sha256; \
+      echo "Tentative de téléchargement Guava depuis ${mirror}"; \
+      if curl --fail --silent --show-error --location --retry 2 --retry-all-errors "${mirror}/${artifact_path}" --output /tmp/guava.jar \
+        && curl --fail --silent --show-error --location --retry 2 --retry-all-errors "${mirror}/${artifact_path}.sha256" --output /tmp/guava.jar.sha256; then \
+        expected_sha256="$(grep -Eo '^[[:xdigit:]]{64}' /tmp/guava.jar.sha256 | head -n 1)"; \
+        actual_sha256="$(sha256sum /tmp/guava.jar | awk '{ print $1 }')"; \
+        if [ -n "${expected_sha256}" ] && [ "${actual_sha256}" = "${expected_sha256}" ]; then \
+          echo "Guava ${GUAVA_VERSION} vérifiée : SHA-256 ${actual_sha256}"; \
+          downloaded=true; \
+          break; \
+        fi; \
+        echo "Checksum Guava invalide depuis ${mirror}"; \
+      fi; \
+    done; \
+    test "${downloaded}" = true; \
     guava_target="/opt/keycloak/lib/lib/main/com.google.guava.guava-33.6.0-jre.jar"; \
     test -f "${guava_target}"; \
     unzip -p /tmp/guava.jar META-INF/maven/com.google.guava/guava/pom.properties | grep -Fx "version=${GUAVA_VERSION}"; \
