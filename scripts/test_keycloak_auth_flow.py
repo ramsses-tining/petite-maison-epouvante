@@ -308,7 +308,12 @@ def authorize_with_pkce(
         opener=browser,
     )
     if status_code != 200:
-        raise RuntimeError(f"Keycloak n'a pas affiché la page de connexion (HTTP {status_code}).")
+        location = _headers.get("Location", "aucune")
+        body_excerpt = login_page.decode("utf-8", errors="replace")[:300]
+        raise RuntimeError(
+            f"Keycloak n'a pas affiché la page de connexion (HTTP {status_code}, "
+            f"Location: {location}). Réponse: {body_excerpt}"
+        )
 
     login_html = login_page.decode("utf-8", errors="replace")
     login_action, fields = extract_login_form(login_html, authorization_url)
