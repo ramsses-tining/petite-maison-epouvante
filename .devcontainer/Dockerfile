@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/python:3-3.12-bookworm@sha256:5ff1ba19e3b9273b24ec101055172d0e75046bc9ec40780643c530d2df2c75e5
+FROM mcr.microsoft.com/devcontainers/python:3.15-bookworm@sha256:b8311f1315c58c26a06e05fb44fe3f649e1df1ecceb86646d8b9f6a95c94ad07
 
 RUN for source in /etc/apt/sources.list.d/*; do \
         if [ -f "$source" ] && grep -qF 'dl.yarnpkg.com' "$source"; then \
