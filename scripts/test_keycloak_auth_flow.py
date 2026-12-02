@@ -355,7 +355,13 @@ def authorize_with_pkce(
     returned_state = callback_query.get("state", [None])[0]
     authorization_code = callback_query.get("code", [None])[0]
     if returned_state != expected_state:
-        raise RuntimeError("Le paramètre state du flux OAuth ne correspond pas.")
+        callback_parts = urlsplit(callback_url)
+        raise RuntimeError(
+            "Le paramètre state du flux OAuth ne correspond pas : "
+            f"attendu={expected_state!r}, reçu={returned_state!r}, "
+            f"callback={callback_parts.scheme}://{callback_parts.netloc}{callback_parts.path}, "
+            f"paramètres={sorted(callback_query)}."
+        )
     if not authorization_code:
         oauth_error = callback_query.get("error", ["inconnu"])[0]
         raise RuntimeError(f"Keycloak n'a pas fourni de code d'autorisation : {oauth_error}.")
