@@ -1,6 +1,6 @@
 # Keycloak 26.8.2 reconstruit avec les paquets UBI9 mis à jour.
 # Les deux images Red Hat sont épinglées par version et digest OCI.
-FROM redhat/ubi9:9.9-1796086884@sha256:d23de56b875028e6e557a45a635792feecae22f74fe7794dba41198cae0cc16b AS ubi-micro-build
+FROM redhat/ubi9:1795197592@sha256:6636b79fba9e5044360366f189333c30b5ce528efd92c40c68b074592b971fcd AS ubi-micro-build
 
 ARG KEYCLOAK_VERSION=26.8.2
 ARG GUAVA_VERSION=33.8.0-jre
