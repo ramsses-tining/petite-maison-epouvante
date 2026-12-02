@@ -149,6 +149,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          set +e
 
           scan_image() {
             local name="$1"
