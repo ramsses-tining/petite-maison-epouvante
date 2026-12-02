@@ -27,6 +27,8 @@ tmp/
 temp/
 
 # Couverture et rapports générés
+**/coverage.xml
+.scannerwork/
 .coverage
 htmlcov/
 coverage/
