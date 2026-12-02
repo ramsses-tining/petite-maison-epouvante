@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le socle technique est en place : FastAPI, tests automatisés, Codespaces, PostgreSQL, SQLAlchemy, migrations Alembic et Keycloak. L'API permet de consulter les produits, les magasins et les quantités disponibles par magasin. Le point d'entrée `/auth/me` vérifie les jetons d'accès OIDC et expose l'identité authentifiée avec ses rôles. Les commandes et les écritures de stock restent à développer.
+Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'API permet de consulter les produits, les magasins et les stocks. Le point d'entrée `/auth/me` vérifie les jetons d'accès OIDC et expose l'identité authentifiée. La chaîne CI contrôle progressivement le code, les dépendances, les configurations et les images Docker avant toute publication. Les commandes et les écritures de stock restent à développer.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -27,6 +27,7 @@ Le socle technique est en place : FastAPI, tests automatisés, Codespaces, Postg
 - [Données de démonstration](docs/11-donnees-de-demonstration.md)
 - [Qualité et analyse SonarQube](docs/12-qualite-et-analyse-sonarqube.md)
 - [Authentification Keycloak et OpenID Connect](docs/13-authentification-keycloak-oidc.md)
+- [Sécurité CI et chaîne d'approvisionnement](docs/14-securite-ci-supply-chain.md)
 
 ## Principes de travail
 

@@ -1,0 +1,13 @@
+vulnerabilities:
+  - id: CVE-2026-91403
+    purls:
+      - "pkg:rpm/redhat/java-21-openjdk-headless@21.0.13.1.2-1.2.el9?arch=x86_64&distro=redhat-9.9&epoch=1"
+    expired_at: 2027-01-02
+    statement: >-
+      Exception temporaire et strictement limitée à ce PURL Red Hat.
+      Red Hat indique que CVE-2026-91403 n'est pas corrigé sous cet identifiant
+      et renvoie vers le correctif du magasin de certificats CVE-2026-114406.
+      La SBOM de l'image Keycloak doit continuer à contenir
+      ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 ou une version ultérieure.
+      Réexaminer cette exception avant son expiration et ne pas ignorer
+      CVE-2026-114406.

@@ -148,11 +148,11 @@ Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 ## 10. Limites connues
 
 - L'API ne contient pas encore de catalogue ni de commandes.
-- FastAPI est connecté à PostgreSQL et la première table `products` est créée par Alembic. Les routes CRUD du catalogue ne sont pas encore développées. Keycloak n'est pas intégré.
+- FastAPI est connecté à PostgreSQL ; le catalogue et les magasins sont consultables. Keycloak est intégré avec OpenID Connect : l'API vérifie les JWT et expose `GET /auth/me`. La validation interactive avec un compte de démonstration est décrite dans `docs/13-authentification-keycloak-oidc.md`.
 - La route `/health` vérifie uniquement le processus API ; `/ready` vérifie aussi l'accès à PostgreSQL.
 - Le pipeline vérifie les tests Python, le démarrage des services, la migration initiale et l'accès de l'API à PostgreSQL. Les parcours métier et les transactions de stock restent à couvrir.
-- SonarQube, Trivy, Kafka, Prometheus et le déploiement ne sont pas encore configurés.
-- Les dépendances de développement sont encadrées par des plages de versions ; un verrouillage complet des dépendances sera étudié avant les étapes suivantes.
+- SonarQube Cloud analyse le code sur `main` et les Pull Requests qui ciblent `main`. Les workflows de sécurité ajoutent CodeQL, Gitleaks, Trivy (fichiers, configurations et images) et zizmor. Kafka, Prometheus et le déploiement ne sont pas encore intégrés.
+- Les dépendances Python sont encadrées par des plages de versions. Trivy analyse les composants présents dans l'image construite ; un fichier de verrouillage des dépendances sera ajouté pour rendre les installations plus reproductibles.
 - Le 1er décembre 2026, `docker compose ps` a confirmé que les deux conteneurs étaient sains et que `/health` répondait HTTP 200 depuis l'API conteneurisée.
 
 ## 11. Références techniques
@@ -160,3 +160,16 @@ Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 - [Notes de version FastAPI](https://fastapi.tiangolo.com/release-notes/)
 - [Documentation GitHub Actions pour Python](https://docs.github.com/fr/actions/tutorials/build-and-test-code/python)
 - [Dev Container Specification](https://containers.dev/)
+
+
+## 12. Mise à jour du dispositif de sécurité – 2 décembre 2026
+
+Le périmètre a évolué depuis la première version de ce document :
+
+- Keycloak démarre avec un realm de démonstration importé ; le smoke test CI vérifie son document OIDC et ses clés JWKS.
+- Le job backend vérifie les jetons RS256, leur émetteur, leur audience, leur expiration et les rôles.
+- Les conteneurs API et Keycloak sont liés à la boucle locale par défaut. Les mots de passe PostgreSQL et Keycloak doivent être fournis dans le fichier local .env ; aucune valeur secrète de repli n'est prévue dans Compose.
+- Les images sont construites et testées localement dans la CI. Aucun push vers un registre et aucun déploiement ne sont déclenchés.
+- Les workflows de sécurité produisent des analyses CodeQL, Gitleaks, Trivy et zizmor. Les rapports et les SBOM sont archivés et les alertes SARIF sont publiées dans GitHub Code Scanning lorsque possible.
+
+Les vérifications de démarrage Keycloak ont réussi dans GitHub Actions le 2 décembre 2026 : le realm pme était disponible et le endpoint JWKS publiait deux clés. Cela prouve le démarrage du realm dans l'environnement CI, mais la connexion interactive depuis le navigateur Codespaces doit également être réalisée et vérifiée avec un compte de démonstration.
