@@ -38,3 +38,7 @@ sonar-report/
 # Données locales et sauvegardes
 data/local/
 backups/
+
+# Rapports de sécurité et nomenclatures générés
+security-reports/
+*.cdx.json
