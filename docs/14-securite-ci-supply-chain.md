@@ -63,15 +63,15 @@ Trivy config analyse notamment le Dockerfile et le fichier Compose. Nous voulons
 
 Les images elles-mêmes sont également analysées avec les scanners de vulnérabilités, secrets et configuration d'image. Les images contrôlées correspondent à tous les services déclarés dans `compose.yaml` :
 - l'API construite depuis `backend/Dockerfile` ;
-- Keycloak ;
+- Keycloak, reconstruit localement depuis la distribution officielle Keycloak 26.8.2 ;
 - l'image PostgreSQL dérivée de l'image officielle `postgres:18.7-alpine3.23`, construite depuis `infra/postgres/Dockerfile` ;
 - BusyBox utilisé par le service ponctuel d'initialisation des droits du volume Keycloak.
 
-Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération. PostgreSQL démarre directement sous l'utilisateur `postgres` ; l'image Alpine dérivée met à niveau les paquets et retire le binaire `gosu`, qui n'est pas nécessaire lorsque le conteneur ne démarre jamais en root.
+Le service d'initialisation tourne avec UID 0 uniquement parce que `chown` nécessite ce privilège. Il n'a pas de capacité générale : toutes les capacités sont retirées, puis la seule capacité `CHOWN` est réajoutée. Ce choix ponctuel doit rester limité à cette opération. PostgreSQL démarre directement sous l'utilisateur `postgres` ; l'image Alpine dérivée met à niveau les paquets et retire le binaire `gosu`, qui n'est pas nécessaire lorsque le conteneur ne démarre jamais en root. Keycloak est également reconstruit depuis le tarball officiel 26.8.2 dont le SHA-256 est épinglé dans le Dockerfile ; le builder UBI9 met à jour ses paquets avant de créer l'image minimale UBI9-micro à partir du script officiel Keycloak.
 
 ## 5. Images construites, SBOM et publication
 
-La CI construit localement les images API et PostgreSQL sur le runner, télécharge Keycloak et BusyBox, puis analyse chacune d'elles. Aucune commande `docker push`, publication GHCR ou étape de déploiement n'est présente.
+La CI construit localement les images API, PostgreSQL et Keycloak sur le runner, télécharge uniquement BusyBox, puis analyse chacune d'elles. Aucune commande `docker push`, publication GHCR ou étape de déploiement n'est présente.
 
 Une SBOM au format CycloneDX est générée pour chaque image. Elle décrit les composants inventoriés et sert de base à l'analyse de la chaîne d'approvisionnement, à la gestion des vulnérabilités et à la préparation d'une future livraison.
 
@@ -141,3 +141,10 @@ Les premiers scans ont montré que les images Debian Bookworm embarquaient plusi
 L'image API utilise désormais `python:3.12.16-alpine3.23) et l'image PostgreSQL `postgres:18.7-alpine3.23). Les paquets Alpine sont mis à niveau au build. Cette migration change la libc et le gestionnaire de paquets ; elle est donc acceptée uniquement si les tests des dépendances Python, le démarrage de PostgreSQL, les migrations et le scan Trivy passent. Les images Alpine ne sont pas déclarées sûres par nature : elles doivent être rescannées à chaque mise à jour.
 
 Cette décision ne résout pas automatiquement les findings de Keycloak, dont l'image amont est maintenue par le projet Keycloak. Les alertes qui n'ont pas encore de version corrigée doivent être suivies séparément et documentées jusqu'à la disponibilité d'une version amont corrigée ou à une atténuation validée.
+
+
+### Image Keycloak reconstruite et dépendances amont
+
+La distribution Keycloak 26.8.2 est téléchargée depuis la publication officielle et son SHA-256 est vérifié lors du build. L'image finale est construite suivant l'approche multi-stage officielle Keycloak : la phase UBI9 actualise les paquets système, puis le script officiel `ubi-null.sh` crée l'image minimale UBI9-micro avec Java et ses dépendances. Les scans sont réalisés sur cette image reconstruite, pas sur l'image amont publiée.
+
+La bibliothèque Guava 33.6.0-jre reste fournie par la distribution officielle Keycloak 26.8.2. Une mise à jour corrective 33.7.2 existe pour CVE-2026-102554, mais elle n'est pas encore intégrée à cette distribution Keycloak. Nous ne remplaçons pas silencieusement le JAR : une modification de cette dépendance interne devra être vérifiée par signature ou somme de contrôle de l'artefact, puis par les tests de démarrage, OIDC et de connexion avant d'être considérée sûre.
