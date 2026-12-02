@@ -120,8 +120,8 @@ jobs:
         shell: bash
         run: |
           docker compose config --quiet
-          docker compose build api db
-          docker compose pull keycloak keycloak-data-permissions
+          docker compose build api db keycloak
+          docker compose pull keycloak-data-permissions
 
       - name: Générer les SBOM CycloneDX des images
         shell: bash
@@ -134,7 +134,7 @@ jobs:
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-keycloak.cdx.json \
-            quay.io/keycloak/keycloak:26.8.2
+            petite-maison-epouvante-keycloak:ci
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-postgres.cdx.json \
