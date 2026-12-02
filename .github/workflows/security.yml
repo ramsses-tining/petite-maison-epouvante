@@ -120,8 +120,8 @@ jobs:
         shell: bash
         run: |
           docker compose config --quiet
-          docker compose build api
-          docker compose pull keycloak db keycloak-data-permissions
+          docker compose build api db
+          docker compose pull keycloak keycloak-data-permissions
 
       - name: Générer les SBOM CycloneDX des images
         shell: bash
@@ -138,7 +138,7 @@ jobs:
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-postgres.cdx.json \
-            postgres:18
+            petite-maison-epouvante-postgres:ci
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-keycloak-init.cdx.json \
@@ -172,7 +172,7 @@ jobs:
           failed=0
           scan_image api petite-maison-epouvante-api:ci || failed=1
           scan_image keycloak quay.io/keycloak/keycloak:26.8.2 || failed=1
-          scan_image postgres postgres:18 || failed=1
+          scan_image postgres petite-maison-epouvante-postgres:ci || failed=1
           scan_image keycloak-init busybox:1.37.0 || failed=1
 
           if [ "$failed" -ne 0 ]; then
