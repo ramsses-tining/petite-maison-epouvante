@@ -7,8 +7,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import router as auth_router
 from app.api.routes.products import router as products_router
 from app.api.routes.stores import router as stores_router
+from app.core.config import get_oidc_client_id
 from app.db.session import get_db
 from app.services.health import build_health_payload
 
@@ -16,8 +18,13 @@ app = FastAPI(
     title="La Petite Maison de l'Épouvante - API",
     description="API du prototype de plateforme e-commerce.",
     version="0.1.0",
+    swagger_ui_init_oauth={
+        "clientId": get_oidc_client_id(),
+        "usePkceWithAuthorizationCodeGrant": True,
+    },
 )
 
+app.include_router(auth_router)
 app.include_router(products_router)
 app.include_router(stores_router)
 
