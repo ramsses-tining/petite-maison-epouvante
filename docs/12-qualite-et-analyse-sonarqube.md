@@ -20,6 +20,17 @@ Le fichier `sonar-project.properties`, placé à la racine du dépôt, déclare 
 
 Le rapport de couverture est généré par pytest-cov avant l'étape d'analyse. Comme les tests sont exécutés depuis `backend` tandis que Sonar analyse depuis la racine du dépôt, une étape CI normalise l'élément `<source>` du rapport Cobertura vers le chemin réel `backend/app`. Elle vérifie aussi que chaque fichier référencé existe avant de lancer le scanner. L'option `relative_files = true` de Coverage.py rend les chemins du rapport moins dépendants du runner.
 
+
+## 3 bis. Résultats d'exécution des tests
+
+La couverture et l'exécution des tests sont deux rapports distincts :
+- Cobertura (`backend/coverage.xml`) indique quelles lignes du code ont été exécutées ;
+- JUnit XML (`backend/test-results/junit.xml`) indique combien de tests ont été exécutés, réussis, échoués ou ignorés.
+
+Pytest génère le rapport JUnit avec son option native `--junitxml`. SonarQube Cloud le lit via `sonar.python.xunit.reportPath`. Le paramètre `sonar.python.xunit.skipDetails=true` demande une remontée des statistiques au niveau du projet sans détailler les chemins individuels des tests.
+
+**Limite SonarQube Cloud :** les rapports d'exécution des tests sont pris en charge pour les analyses de branches longues (dont `main`), mais pas pour les Pull Requests ni les branches courtes. La couverture, elle, peut toujours apparaître sur une Pull Request. Les statistiques d'exécution seront donc attendues sur l'analyse de la branche `main` après fusion.
+
 ## 3. Intégration GitHub Actions
 
 Le workflow `.github/workflows/ci.yml` lance l'action officielle `SonarSource/sonarqube-scan-action` après les tests Python.

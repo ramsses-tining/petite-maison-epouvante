@@ -28,6 +28,7 @@ temp/
 
 # Couverture et rapports générés
 **/coverage.xml
+**/test-results/
 .scannerwork/
 .coverage
 htmlcov/
