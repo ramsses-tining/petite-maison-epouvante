@@ -369,14 +369,32 @@ def require_admin_console_origin(
         },
         method="POST",
     )
-    allowed_origin = response_headers.get("Access-Control-Allow-Origin")
-    if status_code == 403 or b"Invalid origin" in body or allowed_origin != origin:
+    if status_code == 403 or b"Invalid origin" in body:
         raise RuntimeError(
-            "Keycloak refuse encore l'origine CORS de la console d'administration "
+            "Keycloak refuse encore l'origine de la console d'administration "
             f"(HTTP {status_code}, origine attendue : {origin})."
         )
+    if status_code != 400:
+        raise RuntimeError(
+            "Le token endpoint n'a pas atteint la validation OAuth attendue pour "
+            f"le code volontairement invalide (HTTP {status_code})."
+        )
+    try:
+        token_error = json.loads(body)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            "Le token endpoint a retourné une réponse non JSON pour le code invalide."
+        ) from error
+    if token_error.get("error") != "invalid_grant":
+        raise RuntimeError(
+            "Le token endpoint n'a pas retourné invalid_grant après validation de "
+            f"l'origine : {token_error!r}."
+        )
 
-    print(f"Origine CORS de security-admin-console vérifiée par le token endpoint : {origin}.")
+    print(
+        "Origine de security-admin-console acceptée ; Keycloak atteint le contrôle "
+        f"OAuth du code invalide : {origin}."
+    )
 
 
 def get_client_protocol_mappers(
