@@ -2,7 +2,8 @@
 
 from app.models.order import Order, OrderItem
 from app.models.product import Product
+from app.models.stock_movement import StockMovement
 from app.models.store import Store
 from app.models.store_stock import StoreStock
 
-__all__ = ["Order", "OrderItem", "Product", "Store", "StoreStock"]
+__all__ = ["Order", "OrderItem", "Product", "StockMovement", "Store", "StoreStock"]
