@@ -164,14 +164,7 @@ services:
       - observability
     entrypoint:
       - /bin/sh
-      - -ec
-    command:
-      - >
-        test -n "$POSTGRES_EXPORTER_PASSWORD"
-        && PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1
-        -v exporter_password="$POSTGRES_EXPORTER_PASSWORD"
-        -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-        -f /scripts/create-exporter-role.sql
+      - /scripts/create-exporter-role.sh
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
       POSTGRES_USER: ${POSTGRES_USER:-pme_app}
@@ -179,6 +172,7 @@ services:
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:-}
     volumes:
       - ./infra/observability/postgres/create-exporter-role.sql:/scripts/create-exporter-role.sql:ro
+      - ./infra/observability/postgres/create-exporter-role.sh:/scripts/create-exporter-role.sh:ro
     depends_on:
       db:
         condition: service_healthy
@@ -244,11 +238,7 @@ services:
       - observability
     entrypoint:
       - /bin/sh
-      - -ec
-    command:
-      - >
-        test -n "$GRAFANA_ADMIN_PASSWORD"
-        && exec /run.sh
+      - /etc/grafana/entrypoint.sh
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
@@ -259,6 +249,7 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/entrypoint.sh:/etc/grafana/entrypoint.sh:ro
       - ./infra/observability/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     restart: unless-stopped
