@@ -15,7 +15,7 @@ Cette architecture ne transforme pas le prototype en plateforme prête pour des 
 
 ## Schémas d'architecture — actuel et cible
 
-Les vues ci-dessous séparent les flux actuellement observés dans Codespaces de l'architecture cible. Caddy/Traefik et la PKI/mTLS restent des éléments de conception. La première pile Prometheus/Grafana est désormais implémentée dans un profil Compose optionnel `observability`.
+Les vues ci-dessous séparent les flux actuellement observés dans Codespaces de l'architecture cible. Pour une démonstration hébergée, la piste privilégiée est une VM mono-hôte avec Docker Compose et un reverse proxy. Caddy/Traefik et la configuration TLS publique restent à décider après choix de l'hébergeur. La PKI interne et le mTLS sont facultatifs et ne seront ajoutés que si un besoin précis le justifie. La première pile Prometheus/Grafana est désormais implémentée dans un profil Compose optionnel `observability`.
 
 ### 1. État actuel dans Codespaces
 
@@ -41,7 +41,7 @@ flowchart LR
     class prometheus,grafana monitoring;
 ```
 
-### 2. Cible HTTPS public et mTLS interne
+### 2. Cible HTTPS public et réseau interne Compose
 
 ```mermaid
 flowchart LR
@@ -51,7 +51,7 @@ flowchart LR
     proxy -->|"/api · routage"| api["🛡️ API FastAPI"]
     browser <-->|"Redirection et session OIDC"| keycloak
     api -->|"JWKS · TLS vérifié"| keycloak
-    api <-->|"mTLS · certificat serveur + client"| db[("🗄️ PostgreSQL")]
+    api <-->|"Connexion privée · TLS selon besoin"| db[("🗄️ PostgreSQL")]
     classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     classDef edge fill:#FFF7E6,stroke:#D97706,color:#78350F;
     classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
@@ -62,7 +62,7 @@ flowchart LR
     class db data;
 ```
 
-**Lecture du schéma :** le certificat public protège le trajet navigateur–reverse proxy. Le mTLS est réservé au flux technique API–PostgreSQL ; le navigateur n'a pas de certificat client individuel. L'API vérifie aussi le certificat TLS de Keycloak lors de la récupération des JWKS.
+**Lecture du schéma :** le certificat public protège le trajet navigateur–reverse proxy. Les communications entre conteneurs restent sur des réseaux privés Compose. TLS avec vérification du certificat serveur pourra être configuré pour PostgreSQL/Keycloak si l'hébergeur ou le modèle de menace le demande. Le mTLS client n'est pas une exigence de la V1.
 
 ### 3. Cible de supervision
 
@@ -147,42 +147,27 @@ Une fois le HTTPS public validé, la configuration pourra ajouter HSTS avec une 
 
 ## 4. PKI interne et mTLS
 
-### 4.1 Règle de conception
+### 4.1 Décision de périmètre
 
-Le mTLS ne sera pas appliqué indistinctement à tous les composants. Il est utile lorsque les deux extrémités d'un flux technique doivent prouver leur identité au niveau TLS.
+Le mTLS ajoute une identité cryptographique au niveau TLS pour les deux extrémités d'un flux. Il ne remplace ni les rôles Keycloak, ni les autorisations métier, ni la validation de l'audience OIDC.
 
-Il ne remplace ni les rôles Keycloak, ni les autorisations métier, ni la validation de l'audience OIDC. Il s'ajoute à ces contrôles.
+Pour le prototype actuel, le trafic interne circule dans le réseau privé Docker Compose sur une seule machine : un mTLS systématique apporterait une complexité de certificats, de rotation et de diagnostic sans besoin démontré. Il n'est donc pas requis.
 
-Le navigateur des clients n'a pas vocation à recevoir un certificat client individuel : cela compliquerait l'accès à la boutique et ne correspond pas au parcours d'authentification prévu.
+Le navigateur des clients n'a pas vocation à recevoir un certificat client individuel. Le parcours de connexion reste fondé sur OpenID Connect et les rôles applicatifs.
 
-### 4.2 Flux à sécuriser en priorité
+### 4.2 TLS serveur pour les flux techniques
 
-**API vers PostgreSQL**
+Si la future cible d'hébergement ou sa politique de sécurité l'exige, les connexions API–PostgreSQL et API–Keycloak pourront utiliser TLS avec vérification de la chaîne de confiance et du nom du serveur.
 
-Le cas d'usage le plus pertinent pour un mTLS de démonstration est la connexion de l'API à PostgreSQL :
-- PostgreSQL présente un certificat serveur dont le SAN correspond au nom de service Docker db ;
-- l'API vérifie la chaîne de confiance et le nom du serveur avec sslmode=verify-full ;
-- l'API présente son propre certificat client ;
-- PostgreSQL exige un certificat client signé par la CA interne sur la règle hostssl utilisée par l'application.
-
-Le test doit prouver qu'une connexion valide fonctionne et qu'une connexion sans certificat client ou avec un certificat non approuvé est refusée.
+Le mTLS client ne sera envisagé que si un besoin précis le justifie : communications inter-hôtes sur un réseau non maîtrisé, exigence de sécurité du client, ou contrainte réglementaire. Il faudra alors prouver qu'un certificat client valide est accepté et qu'un certificat absent ou non approuvé est refusé.
 
 **API vers Keycloak**
 
 Les appels serveur-à-serveur vers Keycloak devront utiliser TLS avec vérification du certificat serveur lorsqu'une terminaison TLS interne sera mise en place. Le fait de consulter un document JWKS ne justifie pas à lui seul d'imposer mTLS à toutes les routes OIDC. Un éventuel mTLS côté Keycloak devra être évalué en fonction du point de terminaison et du mécanisme de client réellement utilisé.
 
-### 4.3 Autorité de certification interne
+### 4.3 PKI interne : uniquement si le besoin apparaît
 
-Une CA privée de développement sera distincte de toute CA de production. Elle émettra des certificats individuels pour les services, avec :
-- des SAN correspondant aux noms DNS internes réellement utilisés ;
-- les usages serveur et/ou client adaptés ;
-- une durée de validité limitée ;
-- une procédure de renouvellement et de rotation ;
-- une procédure de révocation ou de remplacement en cas de compromission.
-
-Les clés privées ne seront ni stockées dans Git, ni intégrées dans les images. Elles seront montées à l'exécution via des fichiers locaux ignorés par Git ou des secrets fournis par la plateforme d'hébergement. Les permissions de lecture seront limitées au compte du service concerné.
-
-La CA de production et ses clés de signature ne seront jamais stockées dans le dépôt. La gestion de cette CA devra être confiée à un service de secrets/PKI adapté à l'hébergement retenu.
+Aucune CA privée n'est à créer pour le prototype courant. Si une future architecture requiert du mTLS, une PKI dédiée devra prévoir des SAN exacts, des usages serveur/client adaptés, des durées de validité limitées, la rotation et la révocation. Les clés privées resteront hors de Git et hors des images. Une CA de production devra être gérée par un service adapté à l'hébergeur, jamais par un fichier commité dans le dépôt.
 
 ### 4.4 Segmentation réseau
 
@@ -268,12 +253,12 @@ Prometheus (9090) et Grafana (3000) sont liés à `127.0.0.1` dans Compose et tr
 - vérifier le renouvellement avant expiration ;
 - vérifier la redirection HTTP vers HTTPS et les callbacks Keycloak.
 
-### mTLS PostgreSQL
-- vérifier la connexion depuis l'API avec le certificat client valide ;
-- vérifier la validation du certificat serveur et du SAN ;
-- vérifier le refus d'une connexion sans certificat client ;
-- vérifier le refus d'un certificat signé par une CA différente ;
-- vérifier le renouvellement sans publier les clés privées dans les logs.
+### TLS PostgreSQL (si activé)
+- vérifier la chaîne de confiance et le SAN du certificat serveur ;
+- vérifier le refus d'un certificat serveur non approuvé ;
+- vérifier la rotation du certificat serveur sans interruption non maîtrisée.
+
+Les tests de certificat client mTLS ne seront ajoutés que si une décision d'architecture les rend nécessaires.
 
 ### Supervision
 - vérifier que chaque cible Prometheus attendue est UP ;
@@ -289,8 +274,8 @@ Ces contrôles seront intégrés progressivement dans les smoke tests et les con
 1. **Supervision locale V1 : réalisée** : profil Compose observability, Prometheus, Grafana, postgres_exporter et métriques API/Keycloak.
 2. **Compléments d'observabilité** : rétention et tableaux de bord après premiers scénarios, puis Alertmanager si des notifications sont nécessaires.
 3. **TLS public** : reverse proxy, domaine réel et certificat de confiance publique pour un environnement hébergé.
-4. **PKI interne et mTLS** : commencer par API–PostgreSQL, puis étendre uniquement aux flux justifiés.
-5. **Exploitation** : renouvellement, rotation, sauvegardes et procédures de diagnostic.
+4. **mTLS/PKI interne** : hors périmètre initial ; réévaluer uniquement si une exigence ou le modèle de menace le justifie.
+5. **Exploitation** : sauvegardes/restaurations, gestion des secrets, procédures de diagnostic et notifications utiles.
 
 Chaque étape fera l'objet d'une branche dédiée créée depuis develop, d'une documentation, de tests et d'une Pull Request vers develop. Aucune configuration de production ne sera prétendue opérationnelle tant que la cible d'hébergement et le domaine ne seront pas confirmés et testés.
 
