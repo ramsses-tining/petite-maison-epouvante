@@ -525,6 +525,35 @@ jobs:
             exit 1
           fi
 
+          rules_file="/tmp/pme-prometheus-rules.json"
+          curl --fail --silent --show-error "$prometheus_url/api/v1/rules" -o "$rules_file"
+          python - "$rules_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          groups = payload.get("data", {}).get("groups", [])
+          names = {
+              rule.get("name")
+              for group in groups
+              for rule in group.get("rules", [])
+              if rule.get("type") == "alerting"
+          }
+          expected = {
+              "PmeScrapeTargetDown",
+              "PmeApiServerErrors",
+              "PmeApiLatencyP95High",
+              "PmePostgresUnavailable",
+              "PmeKeycloakLoginFailuresHigh",
+              "PmePrometheusConfigReloadFailed",
+          }
+          missing = expected - names
+          if missing:
+              raise SystemExit(f"Règles Prometheus manquantes : {sorted(missing)}")
+          print(f"{len(expected)} règles d'alerte Prometheus vérifiées.")
+          PY
+
           dashboard_file="/tmp/pme-grafana-dashboard.json"
           curl --fail --silent --show-error --user "admin:$GRAFANA_ADMIN_PASSWORD" \
             "$grafana_url/api/dashboards/uid/pme-overview" -o "$dashboard_file"
@@ -534,10 +563,24 @@ jobs:
           from pathlib import Path
 
           payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-          title = payload.get("dashboard", {}).get("title")
-          if title != "PME - Vue générale":
-              raise SystemExit(f"Dashboard Grafana inattendu : {title!r}")
-          print("Dashboard PME - Vue générale provisionné et accessible.")
+          dashboard = payload.get("dashboard", {})
+          if dashboard.get("title") != "PME - Vue générale":
+              raise SystemExit(f"Dashboard Grafana inattendu : {dashboard.get('title')!r}")
+          panels = dashboard.get("panels", [])
+          panel_titles = {panel.get("title") for panel in panels}
+          expected = {
+              "Latence API p50 / p95 / p99",
+              "Requêtes API par classe HTTP",
+              "Routes API les plus sollicitées",
+              "Transactions PostgreSQL",
+              "Alertes actives",
+          }
+          missing = expected - panel_titles
+          if missing:
+              raise SystemExit(f"Panneaux Grafana manquants : {sorted(missing)}")
+          if dashboard.get("editable") is not True:
+              raise SystemExit("Le dashboard PME devrait être modifiable dans Grafana.")
+          print(f"Dashboard PME accessible avec {len(panels)} panneaux vérifiés.")
           PY
       - name: Arrêter les conteneurs
         if: always()
