@@ -104,7 +104,7 @@ def _request_json(
     form: dict[str, str] | None = None,
     payload: dict[str, Any] | None = None,
     access_token: str | None = None,
-    expected_status: set[int] = {200},
+    expected_status: tuple[int, ...] = (200,),
 ) -> Any:
     status_code, body = _request(
         url,
@@ -220,7 +220,7 @@ def configure_client(
         method="PUT",
         payload=representation,
         access_token=token,
-        expected_status={204},
+        expected_status=(204,),
     )
 
     print(f"Client {CLIENT_ID} configuré avec des redirections exactes :")
