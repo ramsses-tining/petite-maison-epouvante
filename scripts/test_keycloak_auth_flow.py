@@ -255,7 +255,7 @@ def require_client_redirect_configuration(
     if not isinstance(client, dict) or not isinstance(client.get("id"), str):
         raise RuntimeError("Le client pme-web est introuvable pour vérifier ses redirections.")
 
-    representation = require_admin_success(
+    representation_body = require_admin_success(
         admin_request(
             keycloak_url,
             admin_token,
@@ -264,6 +264,7 @@ def require_client_redirect_configuration(
         {200},
         "lecture de la configuration du client pme-web",
     )
+    representation = json.loads(representation_body)
     expected_redirects = {
         "http://localhost:5173/",
         "http://127.0.0.1:5173/",
