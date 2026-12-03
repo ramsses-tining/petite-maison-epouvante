@@ -14,6 +14,7 @@ DOCKERFILES = (
     Path("infra/postgres/Dockerfile"),
     Path("infra/keycloak/Dockerfile"),
     Path("frontend/Dockerfile"),
+    Path("infra/observability/grafana/Dockerfile"),
 )
 
 COMPOSE_FILE = Path("compose.yaml")
@@ -26,6 +27,7 @@ LOCAL_IMAGES = {
     "petite-maison-epouvante-keycloak:26.8.2-pme.2",
     "petite-maison-epouvante-postgres:18.7.0-pme.1",
     "petite-maison-epouvante-frontend:0.1.0",
+    "petite-maison-epouvante-grafana:13.3.2-pme.1",
 }
 
 

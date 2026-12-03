@@ -27,12 +27,12 @@ flowchart LR
 | Composant | Version | Rôle |
 |---|---|---|
 | Prometheus | `v3.17.0-rc.0-distroless` (préversion temporaire) | Collecte, stockage local et règles d'alerte |
-| Grafana OSS | `13.3.2-distroless` | Tableau de bord provisionné |
+| Grafana PME | `13.3.2-pme.1` (base distroless) | Tableau de bord provisionné |
 | postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
 | Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
 | Client Prometheus Python | `0.26.0` | Exposition des métriques |
 
-Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` pour bénéficier du correctif `golang.org/x/net` ; repasser sur une version stable corrigée dès la sortie de la 3.17.0 finale. Grafana utilise la variante distroless 13.3.2 ; elle n'embarque pas de shell. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
+Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` pour bénéficier du correctif `golang.org/x/net` ; repasser sur une version stable corrigée dès la sortie de la 3.17.0 finale. Grafana utilise une image PME `13.3.2-pme.1`, construite depuis l'image officielle distroless 13.3.2, avec suppression des plugins tiers préinstallés non utilisés ; le moteur Grafana et les panneaux natifs restent. L'image finale n'embarque pas de shell. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
 
 ## 2. Métriques collectées
 
@@ -53,7 +53,7 @@ Les labels HTTP utilisent les routes normalisées. Aucun identifiant client, jet
 | Keycloak management | 9000 | Réseau Docker uniquement |
 | FastAPI /metrics | 8000 | Accessible à Prometheus sur le réseau Docker ; le port API reste privé |
 
-Grafana exige un mot de passe administrateur local. Un service BusyBox séparé vérifie que le secret est renseigné avant le démarrage de Grafana, car l'image distroless ne possède pas de shell. L'accès anonyme et l'inscription publique sont désactivés. Le moteur expérimental Zanzana/OpenFGA est explicitement désactivé. PostgreSQL Exporter n'utilise pas le compte applicatif. Le port de management de Keycloak n'est pas publié sur l'hôte.
+Grafana exige un mot de passe administrateur local. Un service BusyBox séparé vérifie que le secret est renseigné avant le démarrage de Grafana, car l'image finale distroless ne possède pas de shell. L'accès anonyme et l'inscription publique sont désactivés. Le moteur expérimental Zanzana/OpenFGA est explicitement désactivé. PostgreSQL Exporter n'utilise pas le compte applicatif. Le port de management de Keycloak n'est pas publié sur l'hôte.
 
 ## 4. Données et alertes
 

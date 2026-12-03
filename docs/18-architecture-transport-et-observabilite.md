@@ -203,12 +203,12 @@ La pile est disponible à la demande via le profil Compose `observability`. Sans
 | Composant | Version épinglée | Rôle |
 |---|---|---|
 | Prometheus | `v3.17.0-rc.0-distroless` (préversion temporaire) | Collecte et règles d'alerte |
-| Grafana OSS | `13.3.2-distroless` | Tableau de bord provisionné |
+| Grafana PME | `13.3.2-pme.1` (base distroless officielle, sans plugins tiers embarqués) | Tableau de bord provisionné |
 | postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
 | Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
 | Client Prometheus Python | `0.26.0` | Exposition des métriques |
 
-Les trois images de conteneur sont épinglées par SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` afin d'intégrer le correctif de `golang.org/x/net` absent de la stable 3.16.0 ; repasser sur une version stable corrigée dès que la 3.17.0 finale est publiée. Grafana utilise l'image distroless 13.3.2, sans shell ni gestionnaire de paquets ; le contrôle du mot de passe administrateur est effectué par un service BusyBox séparé. Le compte PostgreSQL `pme_exporter` est créé par un service d'initialisation ponctuel et reçoit le rôle `pg_monitor`. Il ne réutilise pas les identifiants applicatifs pour la collecte.
+Les trois images de conteneur sont épinglées par SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` afin d'intégrer le correctif de `golang.org/x/net` absent de la stable 3.16.0 ; repasser sur une version stable corrigée dès que la 3.17.0 finale est publiée. Grafana utilise une image personnalisée `13.3.2-pme.1` construite depuis la base officielle distroless 13.3.2, en retirant les plugins tiers optionnels non utilisés (Tempo, Loki et autres). Le serveur Grafana, ses ressources cœur et les panneaux natifs restent présents. L'image finale ne contient pas de shell ; le contrôle du mot de passe administrateur est effectué par un service BusyBox séparé. Le compte PostgreSQL `pme_exporter` est créé par un service d'initialisation ponctuel et reçoit le rôle `pg_monitor`. Il ne réutilise pas les identifiants applicatifs pour la collecte.
 
 | Composant | Rôle |
 |---|---|
