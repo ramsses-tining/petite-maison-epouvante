@@ -31,6 +31,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 - [Démarrer dans Codespaces et tester Keycloak](docs/15-demarrage-codespaces-et-authentification.md)
 - [Première interface web React](docs/16-interface-web-react.md)
 - [API de commandes client et réservation du stock](docs/17-commandes-client.md)
+- [Architecture HTTPS, PKI interne, mTLS et supervision](docs/18-architecture-transport-et-observabilite.md)
 
 ## Principes de travail
 

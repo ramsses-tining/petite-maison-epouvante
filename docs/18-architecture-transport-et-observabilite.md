@@ -1,0 +1,217 @@
+# Architecture de transport sécurisé et de supervision
+
+## 1. Objectif et périmètre
+
+Ce document décrit la cible technique pour sécuriser les communications et superviser la plateforme. Il distingue le développement dans GitHub Codespaces, un éventuel environnement de démonstration hébergé et une future production.
+
+Les objectifs sont :
+- chiffrer les échanges entre le navigateur et le point d'entrée public ;
+- authentifier les services techniques qui communiquent entre eux lorsque le risque le justifie ;
+- gérer les certificats, les clés privées, leur renouvellement et leur révocation sans les versionner ;
+- suivre la disponibilité et les performances de l'API, de PostgreSQL, de Keycloak et des conteneurs ;
+- conserver des configurations reproductibles, avec des versions d'images et des digests explicites.
+
+Cette architecture ne transforme pas le prototype en plateforme prête pour des clients réels. La mise en production nécessitera également une cible d'hébergement, un domaine, des sauvegardes, une gestion opérationnelle des secrets et une procédure de réponse aux incidents.
+
+## 2. État constaté dans le dépôt au 3 décembre 2026
+
+### 2.1 Accès navigateur dans Codespaces
+
+Les ports 5173 (React), 8000 (FastAPI) et 8081 (Keycloak) sont transférés automatiquement par le Dev Container et configurés en visibilité private.
+
+Lorsque l'utilisateur ouvre l'URL HTTPS fournie par Codespaces, la connexion publique entre son navigateur et l'infrastructure de transfert GitHub est protégée par TLS. Le certificat présenté au navigateur est celui du service de transfert GitHub, et non un certificat autosigné créé par le dépôt.
+
+Cela ne signifie pas que chaque liaison interne du Codespace ou de Docker utilise TLS.
+
+### 2.2 Communications entre services
+
+Dans le Compose actuel :
+- le navigateur contacte Keycloak via l'URL publique configurée pour le port 8081 ;
+- le frontend relaie /api vers http://api:8000 ;
+- l'API récupère les clés JWKS via http://keycloak:8080 ;
+- l'API se connecte à PostgreSQL sur db:5432 avec le protocole PostgreSQL, sans configuration TLS explicite dans le projet ;
+- les ports hôte de la boutique, de l'API, de Keycloak et de PostgreSQL sont liés à 127.0.0.1.
+
+Les services partagent actuellement le réseau par défaut de Compose. La segmentation réseau et l'authentification mutuelle des services ne sont pas encore configurées.
+
+### 2.3 Certificats et supervision
+
+À ce stade, le dépôt ne fournit pas de PKI interne, de certificats clients pour mTLS, de reverse proxy TLS géré par le projet, de métriques Prometheus ni de tableaux de bord Grafana.
+
+Keycloak fonctionne avec start-dev et une base H2 locale. Le frontend reste servi par le serveur de développement Vite. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
+
+## 3. Modèle de confiance HTTPS
+
+### 3.1 Codespaces
+
+Pour le développement distant, conserver l'HTTPS fourni par les URL de ports Codespaces. Les ports doivent rester privés. Il n'est pas nécessaire d'ajouter un certificat autosigné au navigateur pour bénéficier de cette terminaison TLS publique.
+
+Les liaisons internes restent un sujet distinct : elles doivent être considérées comme des communications de réseau privé, pas comme des flux automatiquement chiffrés de bout en bout.
+
+### 3.2 Développement local
+
+Le développement local peut continuer à utiliser HTTP sur la boucle locale lorsque cela ne présente pas de risque d'exposition au réseau.
+
+Lorsqu'un test nécessite explicitement HTTPS sur localhost, une autorité de certification locale dédiée (par exemple avec mkcert) peut émettre un certificat de développement. Le certificat racine doit être installé dans le magasin de confiance de la machine de développement pour que le navigateur le reconnaisse.
+
+La clé privée de cette autorité locale ne doit jamais être committée, copiée dans une image ou partagée avec les membres du projet. Elle ne doit pas servir pour une URL publique.
+
+Un simple certificat autosigné non approuvé par le navigateur provoque un avertissement et ne doit pas être présenté comme une solution de confiance pour les utilisateurs.
+
+### 3.3 Démonstration hébergée et production
+
+Une URL publique HTTPS reconnue nécessite :
+1. un nom de domaine contrôlé par le projet ;
+2. un enregistrement DNS dirigé vers le point d'entrée hébergé ;
+3. une validation du domaine par une autorité publique ;
+4. un certificat contenant le nom DNS exact dans ses SAN ;
+5. le renouvellement automatique avant l'expiration.
+
+Le point d'entrée sera un reverse proxy dédié (Caddy ou Traefik, choix à confirmer lors de l'implémentation). Il terminera TLS et transmettra les requêtes vers les services internes. Un certificat ACME/Let's Encrypt ou un certificat géré par l'hébergeur sera utilisé selon les contraintes de la cible.
+
+Le domaine et l'hébergement ne sont pas encore définis. Il serait donc prématuré de générer ou de promettre un certificat public maintenant : aucun certificat public valide ne peut être émis sans contrôle du domaine et validation du challenge correspondant.
+
+Une fois le HTTPS public validé, la configuration pourra ajouter HSTS avec une politique progressive. Les redirections HTTP vers HTTPS, les cookies, les URL de callback OIDC et les URL post-déconnexion devront être vérifiés ensemble.
+
+## 4. PKI interne et mTLS
+
+### 4.1 Règle de conception
+
+Le mTLS ne sera pas appliqué indistinctement à tous les composants. Il est utile lorsque les deux extrémités d'un flux technique doivent prouver leur identité au niveau TLS.
+
+Il ne remplace ni les rôles Keycloak, ni les autorisations métier, ni la validation de l'audience OIDC. Il s'ajoute à ces contrôles.
+
+Le navigateur des clients n'a pas vocation à recevoir un certificat client individuel : cela compliquerait l'accès à la boutique et ne correspond pas au parcours d'authentification prévu.
+
+### 4.2 Flux à sécuriser en priorité
+
+**API vers PostgreSQL**
+
+Le cas d'usage le plus pertinent pour un mTLS de démonstration est la connexion de l'API à PostgreSQL :
+- PostgreSQL présente un certificat serveur dont le SAN correspond au nom de service Docker db ;
+- l'API vérifie la chaîne de confiance et le nom du serveur avec sslmode=verify-full ;
+- l'API présente son propre certificat client ;
+- PostgreSQL exige un certificat client signé par la CA interne sur la règle hostssl utilisée par l'application.
+
+Le test doit prouver qu'une connexion valide fonctionne et qu'une connexion sans certificat client ou avec un certificat non approuvé est refusée.
+
+**API vers Keycloak**
+
+Les appels serveur-à-serveur vers Keycloak devront utiliser TLS avec vérification du certificat serveur lorsqu'une terminaison TLS interne sera mise en place. Le fait de consulter un document JWKS ne justifie pas à lui seul d'imposer mTLS à toutes les routes OIDC. Un éventuel mTLS côté Keycloak devra être évalué en fonction du point de terminaison et du mécanisme de client réellement utilisé.
+
+### 4.3 Autorité de certification interne
+
+Une CA privée de développement sera distincte de toute CA de production. Elle émettra des certificats individuels pour les services, avec :
+- des SAN correspondant aux noms DNS internes réellement utilisés ;
+- les usages serveur et/ou client adaptés ;
+- une durée de validité limitée ;
+- une procédure de renouvellement et de rotation ;
+- une procédure de révocation ou de remplacement en cas de compromission.
+
+Les clés privées ne seront ni stockées dans Git, ni intégrées dans les images. Elles seront montées à l'exécution via des fichiers locaux ignorés par Git ou des secrets fournis par la plateforme d'hébergement. Les permissions de lecture seront limitées au compte du service concerné.
+
+La CA de production et ses clés de signature ne seront jamais stockées dans le dépôt. La gestion de cette CA devra être confiée à un service de secrets/PKI adapté à l'hébergement retenu.
+
+### 4.4 Segmentation réseau
+
+Le Compose cible séparera au minimum :
+- le réseau d'entrée, accessible au reverse proxy et au frontend ;
+- le réseau applicatif, entre le proxy et l'API ;
+- le réseau de données, entre l'API et PostgreSQL ;
+- les accès nécessaires à Keycloak, limités aux composants qui en ont besoin.
+
+PostgreSQL ne sera pas directement publié sur une interface réseau publique. Les ports d'administration et de supervision resteront privés.
+
+## 5. Supervision et observabilité
+
+### 5.1 Pile envisagée
+
+La première pile de supervision sera activable à la demande via un profil Compose observability, afin de ne pas consommer les ressources Codespaces lorsque l'on développe uniquement le parcours utilisateur.
+
+| Composant | Rôle |
+|---|---|
+| Prometheus | Collecter les métriques et évaluer les règles d'alerte |
+| Grafana | Afficher les tableaux de bord |
+| postgres_exporter | Exposer les métriques de PostgreSQL |
+| Métriques FastAPI | Suivre les requêtes, statuts HTTP et latences |
+| Métriques Keycloak | Suivre la santé et les indicateurs disponibles du serveur d'identité |
+| Exporter de conteneurs | Suivre CPU, mémoire et redémarrages des conteneurs |
+
+Les versions et les digests des images seront déterminés au moment de l'implémentation et enregistrés dans Compose et les contrôles de pinning. Aucun tag flottant latest ne sera utilisé.
+
+### 5.2 Indicateurs applicatifs
+
+Le tableau de bord API suivra au minimum :
+- le nombre de requêtes par route et méthode ;
+- la répartition des statuts HTTP, notamment 4xx et 5xx ;
+- les latences p50, p95 et p99 ;
+- les erreurs et indisponibilités de dépendances ;
+- le temps de réponse de PostgreSQL.
+
+Les métriques ne doivent pas contenir d'identifiant utilisateur, d'adresse e-mail, de jeton, de SKU arbitraire ou de valeur issue d'une saisie libre comme label Prometheus. Cela évite de collecter des données personnelles et de créer une cardinalité incontrôlée.
+
+PostgreSQL sera suivi via postgres_exporter. Keycloak expose déjà un endpoint de santé dans le Compose actuel ; les métriques détaillées devront être activées et vérifiées avant d'ajouter la cible Prometheus.
+
+### 5.3 Tableaux de bord et alertes
+
+Les premiers tableaux de bord couvriront :
+1. **Vue globale** : disponibilité des services, erreurs et latence ;
+2. **API** : volume, taux d'erreurs, temps de réponse et route en difficulté ;
+3. **PostgreSQL** : connexions, transactions, verrous, taille et ressources ;
+4. **Keycloak** : disponibilité et métriques activées ;
+5. **Conteneurs** : CPU, mémoire, redémarrages et état des healthchecks.
+
+Les premières alertes porteront sur l'indisponibilité d'un service, un taux d'erreurs soutenu, une latence anormale, une base inaccessible et une saturation de ressources.
+
+Les seuils définitifs seront fixés après observation d'un scénario nominal. Ils ne seront pas choisis au hasard avant de disposer d'une mesure de référence.
+
+### 5.4 Journaux
+
+Les logs doivent rester exploitables, avec date, niveau, composant et identifiant de corrélation lorsque c'est utile. Ils ne doivent pas contenir de mot de passe, de jeton Bearer, de clé privée, ni de données personnelles inutiles.
+
+Une agrégation centralisée des journaux pourra être étudiée après la première pile métriques/tableaux de bord. Elle ne sera pas ajoutée dès le départ si elle rend la démonstration trop lourde.
+
+Prometheus et Grafana resteront accessibles uniquement depuis un port privé ou derrière une authentification. Ils ne seront pas exposés publiquement par défaut.
+
+## 6. Tests de sécurité et d'exploitation attendus
+
+### TLS public
+- vérifier le nom DNS dans les SAN ;
+- vérifier la chaîne de confiance depuis un navigateur standard ;
+- vérifier les dates d'émission et d'expiration ;
+- vérifier le renouvellement avant expiration ;
+- vérifier la redirection HTTP vers HTTPS et les callbacks Keycloak.
+
+### mTLS PostgreSQL
+- vérifier la connexion depuis l'API avec le certificat client valide ;
+- vérifier la validation du certificat serveur et du SAN ;
+- vérifier le refus d'une connexion sans certificat client ;
+- vérifier le refus d'un certificat signé par une CA différente ;
+- vérifier le renouvellement sans publier les clés privées dans les logs.
+
+### Supervision
+- vérifier que chaque cible Prometheus attendue est UP ;
+- vérifier que les métriques API et PostgreSQL évoluent avec les requêtes de test ;
+- vérifier que les tableaux de bord se chargent avec les données de démonstration ;
+- déclencher une indisponibilité contrôlée pour valider les alertes ;
+- vérifier que les ports et interfaces de supervision ne sont pas publics par défaut.
+
+Ces contrôles seront intégrés progressivement dans les smoke tests et les contrôles de sécurité.
+
+## 7. Ordre de réalisation
+
+1. **Documenter et valider les flux** : frontières de confiance, domaine, réseaux, CA, secrets et indicateurs.
+2. **Supervision locale** : profil Compose observability, Prometheus, Grafana, postgres_exporter et métriques applicatives.
+3. **TLS public** : reverse proxy, domaine réel et certificat de confiance publique pour un environnement hébergé.
+4. **PKI interne et mTLS** : commencer par API–PostgreSQL, puis étendre uniquement aux flux justifiés.
+5. **Exploitation** : renouvellement, rotation, alertes, sauvegardes et procédures de diagnostic.
+
+Chaque étape fera l'objet d'une branche dédiée créée depuis develop, d'une documentation, de tests et d'une Pull Request vers develop. Aucune configuration de production ne sera prétendue opérationnelle tant que la cible d'hébergement et le domaine ne seront pas confirmés et testés.
+
+## 8. Références du projet
+
+- [Configuration Docker Compose](../compose.yaml)
+- [Dev Container et ports Codespaces](../.devcontainer/devcontainer.json)
+- [Authentification Keycloak et OpenID Connect](13-authentification-keycloak-oidc.md)
+- [Sécurité CI et chaîne d'approvisionnement](14-securite-ci-supply-chain.md)
+- [Flux Git et environnements](05-flux-git-et-environnements.md)
