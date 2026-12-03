@@ -107,6 +107,7 @@ def test_configure_client_provisions_both_clients(monkeypatch) -> None:
     def fake_request_json(url, **kwargs):
         calls.append((url, kwargs))
         return responses.pop(0)
+
     monkeypatch.setattr(config, "wait_for_keycloak", lambda _url: None)
     monkeypatch.setattr(config, "_admin_token", lambda *_args: "admin-token")
     monkeypatch.setattr(config, "_request_json", fake_request_json)
