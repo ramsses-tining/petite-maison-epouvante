@@ -136,6 +136,8 @@ Keycloak 26.8 valide les requêtes OIDC portant un en-tête `Origin` contre les 
 
 La validation de la configuration du client par l'API d'administration ne suffit donc pas, à elle seule, à prouver que le navigateur et le serveur voient la même origine. Le passage par le proxy de Codespaces doit également être vérifié.
 
+La vérification OIDC déjà exécutée par la CI utilise `KEYCLOAK_PUBLIC_URL=http://localhost:8081` dans le réseau Docker local. Elle valide le fonctionnement du token endpoint et du client avec cette origine locale, mais elle ne traverse pas le tunnel HTTPS public de Codespaces. Le script de diagnostic de ce guide complète ce contrôle en interrogeant l'URL publique du port 8081 depuis le Codespace.
+
 Références : [Keycloak PR #48469](https://github.com/keycloak/keycloak/pull/48469) et [configuration du hostname/proxy Keycloak](https://www.keycloak.org/server/hostname).
 
 ### Vérifier le token endpoint à travers le domaine public
