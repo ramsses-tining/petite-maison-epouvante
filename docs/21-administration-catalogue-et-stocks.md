@@ -116,6 +116,26 @@ docker compose exec -T api alembic current
 
 Les tests API isolés couvrent les rôles 401/403, la création et la désactivation d'un produit, l'unicité du SKU, l'initialisation du stock, l'ajustement atomique, le refus d'une quantité négative et la traçabilité du sujet OIDC.
 
-## 6. Limites de cette tranche
+## 6. Interface React d'administration
 
-Cette première étape fournit le modèle de données et les routes backend. L'interface React d'administration sera développée ensuite. Aucun paiement, remboursement, approvisionnement fournisseur ou accès global pour `store_manager` n'est ajouté.
+L'espace d'administration est intégré à la boutique dans le composant `frontend/src/components/AdminPanel.jsx`. Le lien **Administration** et le panneau correspondant sont affichés uniquement lorsque `GET /auth/me` retourne le rôle `admin`.
+
+L'interface permet de :
+- consulter tous les produits, y compris les produits inactifs ;
+- créer un produit avec SKU, nom, description, prix et devise ;
+- modifier un produit et activer/désactiver sa visibilité publique ;
+- choisir un magasin et consulter ses quantités ;
+- sélectionner un produit, ajouter ou retirer des unités et fournir un motif ;
+- consulter les 30 derniers mouvements du produit sélectionné, avec date, variation, quantités avant/après, motif et identifiant abrégé de l'acteur.
+
+Après une modification du catalogue, le frontend recharge le catalogue public afin que les produits activés/désactivés soient immédiatement reflétés dans la boutique. Après un ajustement de stock, il recharge les quantités et le journal.
+
+L'interface appelle les routes protégées avec un jeton Bearer renouvelé depuis l'adaptateur Keycloak. Elle ne stocke pas de jeton dans le navigateur. Le contrôle de rôle côté React sert seulement à l'affichage ; FastAPI continue à appliquer le contrôle `admin` sur chaque requête.
+
+## 7. Limites restantes
+
+- Le rôle `store_manager` n'a pas encore de périmètre magasin-utilisateur et n'est donc pas autorisé.
+- Les magasins ne sont pas encore créés/modifiés depuis cette interface.
+- Le journal des mouvements est consultable mais immuable ; aucune suppression ni correction rétroactive n'est exposée.
+- Aucun paiement, remboursement, annulation ou approvisionnement fournisseur n'est inclus.
+- Les vérifications CI de compilation sont complétées par une recette navigateur à effectuer avec un compte Keycloak réellement muni du rôle `admin`.
