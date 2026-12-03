@@ -464,4 +464,4 @@ jobs:
           PY
       - name: Arrêter les conteneurs
         if: always()
-        run: docker compose down --volumes
+        run: docker compose --profile observability down --volumes
