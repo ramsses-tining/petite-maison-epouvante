@@ -41,10 +41,14 @@ if actual != expected:
         f"attendu {expected}, reçu {actual}"
     )
 
-plugin = pathlib.Path("/usr/local/lib/docker/cli-plugins/docker-compose")
+plugin = pathlib.Path("/usr/local/libexec/docker/cli-plugins/docker-compose")
 plugin.parent.mkdir(parents=True, exist_ok=True)
 plugin.write_bytes(binary)
 plugin.chmod(0o755)
+legacy_command = pathlib.Path("/usr/local/bin/docker-compose")
+if legacy_command.exists() or legacy_command.is_symlink():
+    legacy_command.unlink()
+legacy_command.symlink_to(plugin)
 print(f"Docker Compose {version} installé et vérifié : sha256:{actual}")
 PY
 
