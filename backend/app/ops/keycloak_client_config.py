@@ -188,11 +188,7 @@ def configure_client(
         access_token=token,
     )
     client = next(
-        (
-            item
-            for item in clients
-            if isinstance(item, dict) and item.get("clientId") == CLIENT_ID
-        ),
+        (item for item in clients if isinstance(item, dict) and item.get("clientId") == CLIENT_ID),
         None,
     )
     if not isinstance(client, dict) or not isinstance(client.get("id"), str):
@@ -235,14 +231,10 @@ def main() -> int:
     try:
         configure_client(
             internal_url=os.environ.get("KEYCLOAK_INTERNAL_URL", "http://keycloak:8080"),
-            management_url=os.environ.get(
-                "KEYCLOAK_MANAGEMENT_URL", "http://keycloak:9000"
-            ),
+            management_url=os.environ.get("KEYCLOAK_MANAGEMENT_URL", "http://keycloak:9000"),
             admin_username=os.environ.get("KEYCLOAK_ADMIN_USERNAME", "admin"),
             admin_password=os.environ["KEYCLOAK_ADMIN_PASSWORD"],
-            frontend_url=os.environ.get(
-                "FRONTEND_PUBLIC_URL", "http://localhost:5173"
-            ),
+            frontend_url=os.environ.get("FRONTEND_PUBLIC_URL", "http://localhost:5173"),
             api_url=os.environ.get("API_PUBLIC_URL", "http://localhost:8000"),
         )
     except KeyError as error:
