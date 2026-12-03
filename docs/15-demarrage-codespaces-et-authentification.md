@@ -102,9 +102,29 @@ La connexion à la console se fait dans le realm **master**, avec le compte d'ad
 - identifiant : `KEYCLOAK_ADMIN_USERNAME` (par défaut `admin`) ;
 - mot de passe : `KEYCLOAK_ADMIN_PASSWORD` dans le fichier local `.env`.
 
-Ce compte admin est différent d'un compte client de la boutique. Après connexion, sélectionner le realm **pme** dans le sélecteur de realm pour gérer les utilisateurs de la boutique.
+Ce compte administrateur du realm `master` est différent d'un compte client ou administrateur métier de la boutique. Après connexion, sélectionner le realm **pme** dans le sélecteur de realm pour gérer les utilisateurs de la boutique.
 
 Ne partage jamais le mot de passe administrateur.
+
+### Remplacer le compte bootstrap temporaire sans casser le provisionnement
+
+Keycloak peut afficher un avertissement indiquant que tu utilises le compte bootstrap temporaire et qu'il faut créer un compte permanent. Ne supprime pas immédiatement ce compte.
+
+Le service `keycloak-client-config` utilise les variables locales `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD` du fichier `.env` pour configurer les clients `pme-web` et `security-admin-console` à chaque démarrage. Si tu supprimes l'utilisateur encore référencé par ces variables, le provisionnement OIDC échouera au prochain lancement.
+
+Procédure sûre :
+
+1. Créer un compte administrateur permanent dans le realm `master` et lui attribuer les droits d'administration nécessaires pour gérer les clients du realm `master` et du realm `pme`.
+2. Ouvrir une nouvelle session privée/navigateur et vérifier que ce nouveau compte peut bien se connecter à la console et gérer les clients.
+3. Mettre à jour localement `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD` dans `.env` avec ce compte. Ne colle pas ces valeurs dans GitHub et ne les communique pas.
+4. Depuis la racine du dépôt, exécuter `bash scripts/dev-up.sh` puis vérifier que `keycloak-client-config` se termine avec le code 0 :
+   ```bash
+   docker compose ps -a keycloak-client-config
+   docker compose logs --no-log-prefix keycloak-client-config
+   ```
+5. Seulement après cette vérification, supprimer le compte bootstrap temporaire depuis la console Keycloak.
+
+Le rôle métier `admin` du realm `pme` est séparé : il autorise les opérations sur le catalogue et les stocks de la boutique, mais ne remplace pas un administrateur technique du realm `master`.
 
 ## 5. Créer ton propre compte client
 
