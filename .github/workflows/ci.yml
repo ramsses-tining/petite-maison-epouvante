@@ -421,8 +421,32 @@ jobs:
 
           curl --fail --silent --show-error "$prometheus_url/api/v1/query?query=pg_up" \
             | python -c 'import json,sys; p=json.load(sys.stdin); r=p.get("data",{}).get("result",[]); assert r and r[0]["value"][1] == "1", "pg_up absent ou différent de 1"; print("Métrique pg_up vérifiée.")'
-          curl --fail --silent --show-error "$prometheus_url/api/v1/query?query=http_requests_total" \
-            | python -c 'import json,sys; p=json.load(sys.stdin); assert p.get("data",{}).get("result"), "Aucune métrique HTTP API"; print("Métriques HTTP FastAPI vérifiées.")'
+          http_metrics_file="/tmp/pme-http-metrics.json"
+          metrics_ready=0
+          for attempt in {1..20}; do
+            if curl --fail --silent --show-error "$prometheus_url/api/v1/query?query=http_requests_total" -o "$http_metrics_file"; then
+              if python - "$http_metrics_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if not payload.get("data", {}).get("result"):
+              raise SystemExit(1)
+          print("Métriques HTTP FastAPI vérifiées.")
+          PY
+              then
+                metrics_ready=1
+                break
+              fi
+            fi
+            sleep 3
+          done
+          if [ "$metrics_ready" -ne 1 ]; then
+            echo "Les métriques HTTP FastAPI ne sont pas encore disponibles."
+            docker compose logs api prometheus
+            exit 1
+          fi
 
           dashboard_file="/tmp/pme-grafana-dashboard.json"
           curl --fail --silent --show-error --user "admin:$GRAFANA_ADMIN_PASSWORD" \
