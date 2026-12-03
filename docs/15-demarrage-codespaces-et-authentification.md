@@ -145,7 +145,7 @@ Le compte et le mot de passe restent dans la base Keycloak de ton environnement.
 5. Keycloak affiche son formulaire de connexion. Saisir le compte créé précédemment.
 6. Après le retour vers la boutique, le nom d'utilisateur et les rôles validés par l'API sont affichés dans l'espace prévu à cet effet.
 
-La consultation du catalogue reste publique. L'authentification est déjà branchée, mais le panier, les commandes et l'historique client ne sont pas encore développés. Aucun paiement réel n'est présent.
+La consultation du catalogue et des stocks reste publique en lecture. Les routes backend de commandes sont protégées par le rôle customer : POST /orders crée une commande, GET /orders liste les commandes du compte connecté et GET /orders/{order_id} consulte l'une de ses commandes. Le panier et l'historique dans l'interface React seront raccordés dans une étape suivante. Aucun paiement réel n'est présent. Voir docs/17-commandes-client.md.
 
 Tu peux vérifier séparément l'API depuis Swagger sur le port 8000 : GET /products, GET /stores et GET /auth/me après avoir cliqué sur Authorize.
 

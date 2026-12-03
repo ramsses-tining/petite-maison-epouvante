@@ -86,3 +86,11 @@ flowchart LR
 | P2 | US-05 – Administration | Facilite la préparation et les démonstrations |
 
 La première tranche livrable portera sur le catalogue, la disponibilité et la création d'une commande. L'authentification et le contrôle d'accès seront traités comme des exigences transverses, pas comme une option ajoutée à la fin.
+
+
+## État d'avancement au 3 décembre 2026
+
+- **US-01 et US-02 :** catalogue, magasins et disponibilités disponibles dans l'API et dans la première interface React.
+- **US-03 :** routes backend de création de commandes, calcul serveur des prix et réservation transactionnelle du stock. Le panier et la confirmation de commande dans React restent à intégrer.
+- **US-04 :** routes backend de liste et de détail limitées au sujet OIDC du client connecté. L'affichage dans l'espace client React reste à intégrer.
+- **US-05 :** administration du catalogue et des stocks à planifier après le parcours client.
