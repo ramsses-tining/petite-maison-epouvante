@@ -47,6 +47,7 @@ Le panier peut être préparé avant la connexion. La commande et l'historique r
 | Vite | 8.4.0 |
 | Plugin React pour Vite | 6.3.0 |
 | Adaptateur JavaScript Keycloak | 26.2.5 |
+| Three.js | 0.187.0 |
 | Image Node | `node:26.14.0-trixie-slim`, épinglée par digest SHA-256 |
 
 Les versions directes sont déclarées sans plage flottante dans `frontend/package.json`. Le Dockerfile n'utilise pas de tag `latest`.
@@ -83,6 +84,8 @@ L'API filtre les commandes par le claim OIDC `sub`. Le frontend n'envoie aucun i
 
 ## 5. Données et visuels
 
+L'accueil dispose d'une scène WebGL 2 construite avec Three.js 0.187.0. Elle représente un cabinet ancien avec une porte entrouverte, des étagères, des livres, un cristal et des lumières. La scène est chargée dynamiquement après le montage React ; elle ne bloque pas les appels du catalogue. Le fonctionnement et les limites sont décrits dans [la documentation de la scène 3D](22-scene-3d-et-performance.md).
+
 Les visuels locaux sont des illustrations de démonstration associées aux SKU :
 - PME-DEMO-001 : Le Grimoire des ombres ;
 - PME-DEMO-002 : La Nuit des corbeaux ;
@@ -111,7 +114,8 @@ Les fichiers compilés sont produits dans `frontend/dist`. Le conteneur d'exécu
 
 ## 7. Limites
 
-- Les images sont des illustrations locales, pas des médias administrables.
+- Les images de produits restent des illustrations locales, pas des médias administrables.
+- La scène 3D concerne uniquement l'accueil ; le catalogue et les écrans métier restent utilisables sans WebGL.
 - Le panier n'est pas conservé après fermeture ou rechargement de l'onglet.
 - Aucun paiement, remboursement ou annulation n'est implémenté.
 - Une commande créée réserve le stock et reçoit le statut `PENDING_PAYMENT` ; aucun débit bancaire n'est réalisé.
