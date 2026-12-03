@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 640" role="img" aria-labelledby="title desc">
+  <title id="title">Une demeure mystérieuse sous la lune</title>
+  <desc id="desc">Illustration décorative d'une maison ancienne, de ses fenêtres éclairées et d'une lune pâle.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#29212a"/><stop offset=".58" stop-color="#211920"/><stop offset="1" stop-color="#111014"/>
+    </linearGradient>
+    <linearGradient id="house" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#55404a"/><stop offset="1" stop-color="#1b151d"/>
+    </linearGradient>
+    <radialGradient id="moon"><stop offset="0" stop-color="#f6e5bb"/><stop offset="1" stop-color="#b99a66"/></radialGradient>
+    <linearGradient id="window" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#e6c58e"/><stop offset="1" stop-color="#8f4d47"/>
+    </linearGradient>
+  </defs>
+  <rect x="34" y="24" width="692" height="576" rx="3" fill="url(#sky)" stroke="#816748" stroke-opacity=".5"/>
+  <circle cx="550" cy="145" r="77" fill="url(#moon)" opacity=".88"/>
+  <circle cx="578" cy="126" r="75" fill="#29212a"/>
+  <g fill="#c6a878" opacity=".8">
+    <circle cx="142" cy="130" r="2"/><circle cx="237" cy="81" r="2.5"/><circle cx="348" cy="170" r="1.8"/>
+    <circle cx="663" cy="260" r="2"/><circle cx="96" cy="280" r="1.8"/><circle cx="463" cy="78" r="1.7"/>
+  </g>
+  <path d="M66 482 L120 430 L158 446 L214 392 L278 432 L334 380 L389 433 L465 388 L534 436 L605 390 L693 461 V565 H66Z" fill="#17131a"/>
+  <path d="M198 520 V306 L295 231 L389 305 V520Z" fill="url(#house)" stroke="#9e8060" stroke-opacity=".72" stroke-width="3"/>
+  <path d="M177 311 L295 218 L408 312 L390 329 L295 255 L195 332Z" fill="#33232e" stroke="#ad8c63" stroke-width="3"/>
+  <path d="M278 520 V391 Q295 357 312 391 V520Z" fill="#151118" stroke="#9b7a59" stroke-width="3"/>
+  <path d="M221 357 H263 V419 H221Z M326 357 H368 V419 H326Z" fill="url(#window)" stroke="#c5a475" stroke-width="4"/>
+  <path d="M242 357 V419 M221 387 H263 M347 357 V419 M326 387 H368" stroke="#3b2932" stroke-width="4"/>
+  <path d="M430 520 V248 L526 181 L625 248 V520Z" fill="#211923" stroke="#927454" stroke-width="3"/>
+  <path d="M409 255 L526 165 L648 255 L628 271 L526 202 L430 274Z" fill="#36232f" stroke="#a8865e" stroke-width="3"/>
+  <path d="M474 305 H515 V367 H474Z M542 305 H583 V367 H542Z" fill="url(#window)" stroke="#c5a475" stroke-width="4"/>
+  <path d="M494 305 V367 M474 336 H515 M562 305 V367 M542 336 H583" stroke="#3b2932" stroke-width="4"/>
+  <path d="M516 520 V406 Q526 386 536 406 V520Z" fill="#131016" stroke="#947554" stroke-width="3"/>
+  <path d="M64 520 H697" stroke="#b99a66" stroke-opacity=".7" stroke-width="2"/>
+  <path d="M82 520 Q130 473 178 520 M600 520 Q650 460 699 520" fill="none" stroke="#78614e" stroke-width="3"/>
+  <g fill="#0c0b0e">
+    <path d="M124 209 Q139 182 158 208 Q176 181 195 210 Q167 198 158 221 Q149 198 124 209Z"/>
+    <path d="M572 354 Q584 337 599 354 Q614 336 629 355 Q607 346 599 368 Q591 347 572 354Z"/>
+  </g>
+  <rect x="34" y="24" width="692" height="576" rx="3" fill="none" stroke="#b99a66" stroke-opacity=".35" stroke-width="8"/>
+</svg>

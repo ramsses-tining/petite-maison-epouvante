@@ -87,6 +87,46 @@ services:
       retries: 3
       start_period: 10s
 
+  frontend:
+    image: petite-maison-epouvante-frontend:0.1.0
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: petite-maison-frontend
+    environment:
+      VITE_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}
+      VITE_API_BASE_URL: /api
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend/src:/app/src:ro
+      - ./frontend/public:/app/public:ro
+      - ./frontend/index.html:/app/index.html:ro
+      - ./frontend/vite.config.js:/app/vite.config.js:ro
+      - frontend_node_modules:/app/node_modules
+      - frontend_dist:/app/dist
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   db:
     image: petite-maison-epouvante-postgres:18.7.0-pme.1
     build:
@@ -119,3 +159,5 @@ services:
 volumes:
   postgres_data:
   keycloak_data:
+  frontend_node_modules:
+  frontend_dist:
