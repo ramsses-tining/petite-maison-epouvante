@@ -236,7 +236,7 @@ jobs:
       - name: Vérifier la création des tables métier
         shell: bash
         run: |
-          for expected_table in products stores store_stocks; do
+          for expected_table in products stores store_stocks orders order_items; do
             table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.${expected_table}');" | tr -d '\r')"
 
             if [ "$table_name" != "$expected_table" ]; then

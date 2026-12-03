@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from html.parser import HTMLParser
 from typing import Any
@@ -526,6 +527,81 @@ def authorize_with_pkce(
     return access_token
 
 
+def verify_concurrent_order_reservation(api_url: str, access_token: str) -> None:
+    """Vérifier sur PostgreSQL que deux commandes concurrentes ne vendent pas le même stock."""
+    stores = request_json(f"{api_url}/stores")
+    products = request_json(f"{api_url}/products")
+    store = next((item for item in stores if item.get("code") == "DEMO-PARIS"), None)
+    product = next((item for item in products if item.get("sku") == "PME-DEMO-001"), None)
+    if not isinstance(store, dict) or not isinstance(product, dict):
+        raise RuntimeError("Les données nécessaires au test de commande sont absentes.")
+
+    store_id = store["id"]
+    product_id = product["id"]
+    availability_url = f"{api_url}/stores/{store_id}/products/{product_id}/availability"
+    initial_stock = request_json(availability_url)["quantity"]
+    requested_quantity = 5
+    if initial_stock != 8:
+        raise RuntimeError(
+            f"Le stock initial du scénario concurrent est inattendu : {initial_stock} au lieu de 8."
+        )
+
+    payload = json.dumps(
+        {
+            "store_id": store_id,
+            "items": [{"product_id": product_id, "quantity": requested_quantity}],
+        }
+    ).encode("utf-8")
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }
+
+    def submit_order() -> tuple[int, Message, bytes]:
+        return request_response(
+            f"{api_url}/orders",
+            data=payload,
+            headers=headers,
+            method="POST",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _index: submit_order(), range(2)))
+
+    status_codes = sorted(result[0] for result in results)
+    if status_codes != [201, 409]:
+        descriptions = [
+            (status_code, body.decode("utf-8", errors="replace")[:300])
+            for status_code, _headers, body in results
+        ]
+        raise RuntimeError(
+            "Le scénario de commandes concurrentes devait produire une réussite "
+            f"et un conflit (HTTP 201 et 409). Résultats : {descriptions!r}"
+        )
+
+    created_response = next(result for result in results if result[0] == 201)
+    created_order = json.loads(created_response[2])
+    if created_order.get("status") != "PENDING_PAYMENT":
+        raise RuntimeError("Le statut de la commande de démonstration est inattendu.")
+
+    remaining_stock = request_json(availability_url)["quantity"]
+    expected_stock = initial_stock - requested_quantity
+    if remaining_stock != expected_stock:
+        raise RuntimeError(
+            f"Le stock restant devrait être {expected_stock}, reçu {remaining_stock}."
+        )
+
+    history = request_json(
+        f"{api_url}/orders",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    if len(history) != 1 or history[0].get("id") != created_order.get("id"):
+        raise RuntimeError("L'historique ne contient pas uniquement la commande créée.")
+
+    print("Deux commandes concurrentes : une seule réservation acceptée (HTTP 201/409).")
+    print("Le stock PostgreSQL n'est pas négatif et l'historique client est cohérent.")
+
+
 def main() -> None:
     keycloak_url = os.environ.get(
         "KEYCLOAK_PUBLIC_URL",
@@ -619,6 +695,7 @@ def main() -> None:
         print("Échange du code et validation JWT via les JWKS : OK.")
         print("GET /auth/me : utilisateur reconnu avec le rôle customer.")
         print("GET /auth/me sans jeton : HTTP 401 comme attendu.")
+        verify_concurrent_order_reservation(api_url, access_token)
     finally:
         if user_id:
             cleanup = admin_request(
