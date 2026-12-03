@@ -56,6 +56,12 @@ def main() -> int:
             if not match:
                 continue
             reference = match.group(1)
+            # "scratch" est une image virtuelle réservée par Docker, sans registre
+            # ni couches distantes à épingler. Toutes les vraies images restent
+            # soumises à l'exigence tag + digest SHA-256 ci-dessous.
+            if reference.lower() == "scratch":
+                checked += 1
+                continue
             if reference.startswith("$"):
                 errors.append(
                     f"{dockerfile}:{line_number}: FROM utilise une variable : {reference}"
