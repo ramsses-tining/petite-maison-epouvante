@@ -61,9 +61,20 @@ Grafana exige un mot de passe administrateur local. Un service BusyBox séparé 
 
 ## 4. Données et alertes
 
-Prometheus conserve sept jours de métriques, dans une limite de stockage de 512 Mo. Les règles fournies détectent les cibles indisponibles et un taux d'erreurs HTTP serveur soutenu.
+Prometheus conserve sept jours de métriques, dans une limite de stockage de 512 Mo. Les règles suivantes sont provisionnées dans `infra/observability/prometheus/alerts.yml` :
 
-Les règles sont visibles dans l'interface Prometheus. Cette première version n'inclut pas Alertmanager : aucune notification e-mail, Slack ou Teams n'est envoyée.
+| Alerte | Condition | Délai | Sévérité |
+|---|---|---:|---|
+| `PmeScrapeTargetDown` | Une cible surveillée est indisponible | 1 min | warning |
+| `PmeApiServerErrors` | Plus de 5 % de réponses 5xx avec un trafic supérieur à 0,05 requête/s (environ 3/min) | 2 min | warning |
+| `PmeApiLatencyP95High` | Latence p95 supérieure à 1,5 s avec un trafic significatif | 5 min | warning |
+| `PmePostgresUnavailable` | L'exporter répond, mais `pg_up` vaut 0 | 1 min | critical |
+| `PmeKeycloakLoginFailuresHigh` | Plus de 0,05 échec de login/s (environ 3/min) sur un realm | 5 min | warning |
+| `PmePrometheusConfigReloadFailed` | Le dernier rechargement de configuration Prometheus a échoué | 1 min | warning |
+
+Le taux d'erreurs utilise le ratio réel erreurs/requêtes et une garde de trafic minimale. Cela évite de masquer un taux supérieur à 5 % lorsque le trafic est inférieur à une requête par seconde, tout en évitant les divisions par zéro et les alertes sur une API inactive.
+
+Les règles sont visibles dans Prometheus → **Alerts**. Le tableau Grafana affiche un compteur des alertes à l'état `firing`. Cette version n'inclut toujours pas Alertmanager : aucune notification e-mail, Slack ou Teams n'est envoyée. Une alerte active est donc visible dans les interfaces, mais ne déclenche pas encore de notification externe.
 
 Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par une exception Trivy limitée au PURL concerné et expirant le 2 janvier 2027. Zanzana est forcé à `false` et son cache est désactivé ; le finding reste visible dans SARIF. L'exception devra disparaître lors de la mise à jour d'OpenFGA vers 1.23.0 ou ultérieure.
 
@@ -73,5 +84,7 @@ Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par un
 - Les journaux ne sont pas centralisés.
 - Les tableaux de bord sont destinés à la démonstration et au développement, pas à l'exploitation d'une production.
 - Une fois le profil démarré, Prometheus et Grafana consomment des ressources jusqu'à leur arrêt.
+
+Pour rendre une modification du dashboard durable, exporter son JSON depuis Grafana puis mettre à jour `infra/observability/grafana/dashboards/pme-overview.json` dans une PR. Le fournisseur surveille le fichier toutes les 30 secondes ; la configuration reste versionnée et Grafana peut écraser les changements faits uniquement dans l'interface.
 
 Pour les commandes de démarrage, d'accès et d'arrêt, consulter [le guide Codespaces](15-demarrage-codespaces-et-authentification.md).
