@@ -43,6 +43,20 @@ ensure_secret() {
   echo "Secret local créé : $key"
 }
 
+set_env_value() {
+  local key="$1"
+  local value="$2"
+  local temporary
+  temporary="$(mktemp)"
+  awk -v key="$key" -v value="$value" '
+    BEGIN { FS = OFS = "=" }
+    $1 == key { print key, value; replaced = 1; next }
+    { print }
+    END { if (!replaced) print key, value }
+  ' .env > "$temporary"
+  mv "$temporary" .env
+  chmod 600 .env
+}
 ensure_secret POSTGRES_PASSWORD
 ensure_secret KEYCLOAK_ADMIN_PASSWORD
 ensure_secret POSTGRES_EXPORTER_PASSWORD
@@ -61,6 +75,9 @@ if [[ "${CODESPACES:-false}" == "true" ]]; then
   export KEYCLOAK_PUBLIC_URL="https://$CODESPACE_NAME-8081.$domain"
   export FRONTEND_PUBLIC_URL="https://$CODESPACE_NAME-5173.$domain"
   export API_PUBLIC_URL="https://$CODESPACE_NAME-8000.$domain"
+  set_env_value KEYCLOAK_PUBLIC_URL "$KEYCLOAK_PUBLIC_URL"
+  set_env_value FRONTEND_PUBLIC_URL "$FRONTEND_PUBLIC_URL"
+  set_env_value API_PUBLIC_URL "$API_PUBLIC_URL"
 
   echo "URL publiques calculées pour ce Codespace :"
   printf '  Boutique : %s\n' "$FRONTEND_PUBLIC_URL"
