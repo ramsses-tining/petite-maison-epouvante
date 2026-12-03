@@ -91,6 +91,6 @@ La première tranche livrable portera sur le catalogue, la disponibilité et la 
 ## État d'avancement au 3 décembre 2026
 
 - **US-01 et US-02 :** catalogue, magasins et disponibilités disponibles dans l'API et dans la première interface React.
-- **US-03 :** routes backend de création de commandes, calcul serveur des prix et réservation transactionnelle du stock. Le panier et la confirmation de commande dans React restent à intégrer.
-- **US-04 :** routes backend de liste et de détail limitées au sujet OIDC du client connecté. L'affichage dans l'espace client React reste à intégrer.
+- **US-03 :** routes backend, calcul serveur des prix et réservation transactionnelle du stock. Le panier React, la confirmation et l'envoi de la commande à l'API sont intégrés dans le parcours web.
+- **US-04 :** routes backend filtrées par le sujet OIDC du client et affichage de l'historique dans l'espace client React.
 - **US-05 :** administration du catalogue et des stocks à planifier après le parcours client.
