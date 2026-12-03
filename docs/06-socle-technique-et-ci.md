@@ -8,7 +8,7 @@ Cette première tranche met en place une base exécutable pour le backend. Elle 
 
 Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue pour GitHub Codespaces. Elle utilise un environnement Python 3.12 et ajoute Docker-in-Docker pour les travaux qui nécessitent de lancer des conteneurs depuis le Codespace. Le Dockerfile du devcontainer retire la source APT Yarn inutilisée de l'image de base : sa clé de signature absente empêchait l'installation de Docker-in-Docker.
 
-À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Le port 8000 est transféré pour permettre l'accès à l'API depuis le navigateur.
+À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Les ports 8000 (API et Swagger UI) et 8081 (Keycloak) sont transférés automatiquement et configurés en visibilité privée. Le guide [docs/15-demarrage-codespaces-et-authentification.md](15-demarrage-codespaces-et-authentification.md) décrit la génération des secrets locaux, le démarrage de Compose et le parcours de connexion avec un compte de démonstration.
 
 Lors de la validation du 1er décembre 2026, le Codespace a été reconstruit avec cette configuration. Les vérifications du terminal ont confirmé Python 3.12.11, pip 26.3, Docker 29.10.1 et Docker Compose 2.40.3. Les trois tests Pytest ont réussi, de même que les contrôles Ruff et la vérification du formatage. Le même jour, un appel depuis le terminal du Codespace à `http://127.0.0.1:8000/health` a renvoyé HTTP 200 et le JSON attendu. La sortie de `docker compose ps` était toutefois vide à ce moment-là : ce contrôle confirme que l'API répond, mais ne prouve pas encore qu'elle tournait dans le conteneur Compose.
 
