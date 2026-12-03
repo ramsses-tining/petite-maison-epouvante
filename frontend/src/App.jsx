@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import AdminPanel from "./components/AdminPanel.jsx";
 
 import {
   addProductToCart,
@@ -62,6 +63,7 @@ function Header({ auth, profile, cartCount, onLogin, onLogout }) {
         <a href="#catalogue">La boutique</a>
         <a href="#panier">Mon panier <span className="nav-count">{cartCount}</span></a>
         <a href="#espace-client">Mes commandes</a>
+        {profile?.roles?.includes("admin") && <a href="#administration">Administration</a>}
       </nav>
 
       <div className="header-account">
@@ -467,6 +469,7 @@ export default function App() {
   const [selectedStoreId, setSelectedStoreId] = useState("");
   const [availability, setAvailability] = useState({});
   const [catalogueLoading, setCatalogueLoading] = useState(true);
+  const [catalogueRefreshKey, setCatalogueRefreshKey] = useState(0);
   const [stockLoading, setStockLoading] = useState(false);
   const [stockRefreshKey, setStockRefreshKey] = useState(0);
   const [catalogueError, setCatalogueError] = useState("");
@@ -509,7 +512,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [catalogueRefreshKey]);
 
   useEffect(() => {
     if (!selectedStoreId || products.length === 0) {
@@ -823,6 +826,14 @@ export default function App() {
           onCheckout={handleCheckout}
           onLogin={handleLogin}
         />
+
+        {profile?.roles?.includes("admin") && (
+          <AdminPanel
+            auth={auth}
+            stores={stores}
+            onCatalogueChanged={() => setCatalogueRefreshKey((value) => value + 1)}
+          />
+        )}
 
         <section className="account-panel" id="espace-client">
           <div className="account-symbol" aria-hidden="true">✧</div>

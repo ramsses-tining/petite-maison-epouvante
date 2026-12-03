@@ -34,6 +34,8 @@ flowchart LR
 - Exiger une session Keycloak avec le rôle `customer` pour valider la commande.
 - Envoyer la commande à `POST /orders` et afficher la confirmation renvoyée par l'API.
 - Afficher les commandes du compte connecté via `GET /orders`.
+- Afficher le lien et le panneau d'administration pour les comptes ayant le rôle `admin` du realm `pme`.
+- Gérer le catalogue (création, modification, activation/désactivation), les stocks et le journal des mouvements depuis l'espace d'administration.
 
 Le panier peut être préparé avant la connexion. La commande et l'historique restent protégés par le backend.
 
@@ -59,6 +61,8 @@ Le navigateur appelle les chemins `/api/...` sur la même origine que le fronten
 Keycloak est contacté directement par le navigateur via `VITE_KEYCLOAK_URL`. Le client `pme-web` est public et utilise Authorization Code avec PKCE S256. Aucun secret client n'est embarqué dans React.
 
 L'adaptateur Keycloak conserve le jeton en mémoire. Le frontend ne l'écrit pas dans `localStorage`. Le jeton est rafraîchi avant les appels protégés puis transmis dans l'en-tête `Authorization: Bearer`.
+
+Les actions d'administration utilisent les mêmes appels protégés. Le panneau React n'est affiché que si le rôle `admin` apparaît dans `/auth/me`, mais cette condition visuelle ne remplace jamais le contrôle effectué par FastAPI sur chaque route `/admin`. Le détail des opérations et des contraintes est documenté dans [Administration du catalogue et des stocks](21-administration-catalogue-et-stocks.md).
 
 Pour créer une commande, le navigateur envoie uniquement :
 
@@ -119,5 +123,5 @@ Les fichiers compilés sont produits dans `frontend/dist`. Le conteneur d'exécu
 - Le panier n'est pas conservé après fermeture ou rechargement de l'onglet.
 - Aucun paiement, remboursement ou annulation n'est implémenté.
 - Une commande créée réserve le stock et reçoit le statut `PENDING_PAYMENT` ; aucun débit bancaire n'est réalisé.
-- L'espace d'administration reste à développer.
+- La première interface d'administration ne gère pas encore la création des magasins ni les droits limités par magasin pour `store_manager`.
 - Avant une livraison, il faudra préparer une image de production séparée du serveur Vite de développement et ajouter un verrouillage reproductible des dépendances npm.

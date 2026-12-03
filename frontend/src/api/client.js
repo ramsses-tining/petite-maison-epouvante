@@ -55,3 +55,8 @@ export function postProtectedJson(path, token, body) {
   if (!token) throw new Error("Une session authentifiée est nécessaire.");
   return requestJson(path, token, { method: "POST", body });
 }
+
+export function putProtectedJson(path, token, body) {
+  if (!token) throw new Error("Une session authentifiée est nécessaire.");
+  return requestJson(path, token, { method: "PUT", body });
+}
