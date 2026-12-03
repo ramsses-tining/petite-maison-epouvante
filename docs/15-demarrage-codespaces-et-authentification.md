@@ -34,11 +34,11 @@ Le script :
 - génère les secrets manquants pour PostgreSQL, Keycloak, l'exporter et Grafana avec le module standard `secrets` de Python (aucune dépendance à la commande OpenSSL) ;
 - détecte automatiquement `CODESPACE_NAME` et `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` ;
 - calcule les URL HTTPS transférées des ports 5173, 8000 et 8081 ;
-- transmet ces URL à Docker Compose sans écrire le domaine temporaire dans `.env` ;
+- met à jour dans `.env` les trois URL publiques du Codespace courant, sans modifier les secrets déjà générés ;
 - démarre la boutique et la supervision ;
 - attend le provisionnement du client OIDC avant de démarrer l'API puis le frontend.
 
-Le fichier `.env` reste local et ignoré par Git. Ne le commite jamais et ne communique aucun de ses mots de passe. Lors d'un nouveau Codespace, le domaine public est recalculé : ne réutilise pas manuellement l'URL transférée d'un ancien environnement.
+Le fichier `.env` reste local et ignoré par Git. Le script actualise uniquement les variables d'URL (`KEYCLOAK_PUBLIC_URL`, `FRONTEND_PUBLIC_URL`, `API_PUBLIC_URL`) à chaque démarrage dans Codespaces ; les mots de passe déjà présents sont conservés. Ne le commite jamais et ne communique aucun de ses secrets. Lors d'un nouveau Codespace, le domaine public est recalculé automatiquement.
 
 ## 3. Vérifier le démarrage et Keycloak
 
@@ -50,11 +50,12 @@ docker compose ps -a keycloak-client-config
 docker compose logs --no-log-prefix keycloak-client-config
 ```
 
-Le service ponctuel `keycloak-client-config` doit se terminer avec le code 0. Il vérifie que Keycloak est prêt puis met à jour, par l'API d'administration, le client public `pme-web` :
+Le service ponctuel `keycloak-client-config` doit se terminer avec le code 0. Il vérifie que Keycloak est prêt puis met à jour, par l'API d'administration, le client public `pme-web` et le client intégré `security-admin-console` du realm `master` :
 - la redirection vers la boutique sur le port 5173 ;
 - le callback Swagger `/docs/oauth2-redirect` sur le port 8000 ;
 - les origines CORS exactes correspondantes ;
-- le maintien du flux Authorization Code avec PKCE S256.
+- le maintien du flux Authorization Code avec PKCE S256 ;
+- l'ajout de l'origine HTTPS exacte du port 8081 au client de la console d'administration, sans joker.
 
 Les URL sont enregistrées explicitement. Aucun joker global sur `app.github.dev` n'est utilisé. Ce provisionnement est exécuté même si le realm `pme` existait déjà dans le volume H2 : Keycloak ignore volontairement les fichiers d'import d'un realm déjà présent.
 
@@ -136,7 +137,7 @@ docker compose logs --tail=150 keycloak
 
 Vérifier aussi que le champ `issuer` de la découverte OIDC correspond au domaine du port 8081 et que le compte client possède le rôle `customer`.
 
-Si l'écran d'administration affiche encore « service actuellement instable », ouvrir les outils développeur du navigateur (**F12 → Network**), recharger la page et relever la première requête en échec (URL et statut HTTP) vers le port 8081. Ne pas copier de cookie, de jeton ou d'en-tête `Authorization` dans un message. Cette erreur de console doit être distinguée d'un refus de redirection du client `pme-web`.
+Si l'écran d'administration affiche encore « service actuellement instable », ouvrir les outils développeur du navigateur (**F12 → Network**), recharger la page et relever la première requête en échec (URL et statut HTTP) vers le port 8081. Ne pas copier de cookie, de jeton ou d'en-tête `Authorization` dans un message. Le provisionneur ajoute aussi l'origine exacte `KEYCLOAK_PUBLIC_URL` au client `security-admin-console` du realm `master`, sans wildcard. Les avertissements du navigateur sur les iframes `allow-scripts` et `allow-same-origin` proviennent du mécanisme de session/SSO de Keycloak ; ils ne prouvent pas à eux seuls une faille exploitable et ne sont pas la cause du HTTP 403. Si le 403 persiste, relever dans **F12 → Network → requête en échec → Request Headers** la valeur `Origin` (uniquement cette valeur) et le corps de réponse. Ne pas copier de cookie, de jeton, de code d'autorisation ni d'en-tête `Authorization`.
 
 ## 7. Ce que la supervision observe réellement
 
