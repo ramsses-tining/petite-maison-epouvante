@@ -62,7 +62,7 @@ Le script réalise les opérations suivantes, dans cet ordre :
    - `KEYCLOAK_PUBLIC_URL`
 6. Valide la configuration Compose avec `docker compose config --quiet`.
 7. Démarre Keycloak.
-8. Reconstruit et recrée systématiquement le service ponctuel `keycloak-client-config`. Celui-ci configure le client public `pme-web` (redirections exactes, Web Origins et PKCE S256) puis ajoute l'origine publique exacte au client `security-admin-console` dans le realm `master`. Aucune origine globale `*` n'est ajoutée.
+8. Reconstruit et recrée systématiquement le service ponctuel `keycloak-client-config`. Celui-ci configure le client public `pme-web` (redirections exactes, Web Origins et PKCE S256) puis ajoute au client `security-admin-console` l'origine publique exacte et, uniquement dans Codespaces, l'origine de transfert locale exacte `http://localhost:8081`. Aucune origine globale `*` n'est ajoutée.
 9. Attend la fin du conteneur de provisionnement. Si son état n'est pas `exited` avec le code de sortie `0`, le script affiche ses journaux et arrête le démarrage.
 10. Démarre le reste de la pile, avec le profil `observability`.
 
@@ -134,7 +134,9 @@ La console Keycloak s'ouvre à l'adresse du port 8081 suivie de `/admin/`. Le co
 
 Keycloak 26.8 valide les requêtes OIDC portant un en-tête `Origin` contre les Web Origins configurées pour le client concerné. Si la valeur reçue ne correspond pas, le token endpoint peut répondre HTTP 403 avec `{"error":"Invalid origin"}` avant même de traiter le code OAuth.
 
-La validation de la configuration du client par l'API d'administration ne suffit donc pas, à elle seule, à prouver que le navigateur et le serveur voient la même origine. Le passage par le proxy de Codespaces doit également être vérifié.
+La validation de la configuration du client par l'API d'administration ne suffit donc pas, à elle seule, à prouver que le navigateur et le serveur voient la même origine. Le passage par le proxy de Codespaces doit également être pris en compte.
+
+Un comportement a été signalé dans le proxy de transfert Codespaces : l'en-tête `Origin` reçu par l'application peut être réécrit en une origine locale de type `http://localhost:PORT`, alors que `Host` et `Referer` restent sur le domaine `app.github.dev` ([discussion GitHub Community](https://github.com/orgs/community/discussions/147513)). Cette observation communautaire n'est pas une spécification contractuelle de GitHub, mais elle correspond au contraste observé ici entre le test direct et le test qui traverse le transfert. Le provisionneur ajoute donc, uniquement lorsque `CODESPACES=true`, l'origine précise `http://localhost:8081` au client `security-admin-console`, en conservant l'origine HTTPS publique. Aucun wildcard n'est utilisé.
 
 La vérification OIDC déjà exécutée par la CI utilise `KEYCLOAK_PUBLIC_URL=http://localhost:8081` dans le réseau Docker local. Elle valide le fonctionnement du token endpoint et du client avec cette origine locale, mais elle ne traverse pas le tunnel HTTPS de Codespaces. Le script de diagnostic de ce guide complète ce contrôle en interrogeant l'URL transférée du port 8081.
 

@@ -68,6 +68,7 @@ services:
       KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}
       FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}
       API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8000}
+      CODESPACES: ${CODESPACES:-false}
     depends_on:
       keycloak:
         condition: service_started

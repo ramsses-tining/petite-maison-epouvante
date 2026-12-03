@@ -20,6 +20,7 @@ REALM = "pme"
 CLIENT_ID = "pme-web"
 ADMIN_REALM = "master"
 ADMIN_CONSOLE_CLIENT_ID = "security-admin-console"
+CODESPACES_PROXY_ORIGIN = "http://localhost:8081"
 TIMEOUT_SECONDS = 10
 READY_TIMEOUT_SECONDS = 180
 RETRY_INTERVAL_SECONDS = 2
@@ -100,8 +101,18 @@ def configure_admin_console_origin(
     origins = representation.get("webOrigins")
     if not isinstance(origins, list):
         origins = []
-    if origin not in origins:
-        origins.append(origin)
+
+    # The Codespaces forwarding proxy can rewrite the browser Origin to the
+    # local target origin before forwarding the request to Keycloak. Keep the
+    # public browser origin as well, but explicitly allow only this exact
+    # loopback origin for the forwarded Keycloak port (never a wildcard).
+    required_origins = [origin]
+    if os.environ.get("CODESPACES", "").lower() == "true":
+        required_origins.append(CODESPACES_PROXY_ORIGIN)
+
+    for required_origin in required_origins:
+        if required_origin not in origins:
+            origins.append(required_origin)
     representation["webOrigins"] = origins
     _request_json(
         f"{admin_base}/clients/{client_id}",
@@ -118,13 +129,16 @@ def configure_admin_console_origin(
         access_token=access_token,
     )
     persisted_origins = persisted.get("webOrigins")
-    if not isinstance(persisted_origins, list) or origin not in persisted_origins:
+    if not isinstance(persisted_origins, list) or not all(
+        required_origin in persisted_origins for required_origin in required_origins
+    ):
         raise RuntimeError(
-            "Keycloak n'a pas persisté l'origine CORS attendue pour "
-            f"{ADMIN_CONSOLE_CLIENT_ID} : {origin}."
+            "Keycloak n'a pas persisté toutes les origines CORS attendues pour "
+            f"{ADMIN_CONSOLE_CLIENT_ID} : {required_origins!r}."
         )
 
-    print(f"Origine exacte de la console Keycloak vérifiée après écriture : {origin}")
+    for required_origin in required_origins:
+        print(f"Origine de la console Keycloak vérifiée après écriture : {required_origin}")
     return persisted_origins
 
 

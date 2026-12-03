@@ -63,6 +63,9 @@ ensure_secret POSTGRES_EXPORTER_PASSWORD
 ensure_secret GRAFANA_ADMIN_PASSWORD
 
 if [[ "${CODESPACES:-false}" == "true" || -n "${CODESPACE_NAME:-}" ]]; then
+  # Ensure Compose passes the Codespaces context to the Keycloak client provisioner,
+  # including environments where CODESPACE_NAME is set but CODESPACES is not.
+  export CODESPACES=true
   : "${CODESPACE_NAME:?La variable CODESPACE_NAME est absente. Lance ce script depuis un Codespace.}"
   : "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:?Le domaine de transfert Codespaces est absent.}"
 
