@@ -136,9 +136,11 @@ Keycloak 26.8 valide les requêtes OIDC portant un en-tête `Origin` contre les 
 
 La validation de la configuration du client par l'API d'administration ne suffit donc pas, à elle seule, à prouver que le navigateur et le serveur voient la même origine. Le passage par le proxy de Codespaces doit également être vérifié.
 
-La vérification OIDC déjà exécutée par la CI utilise `KEYCLOAK_PUBLIC_URL=http://localhost:8081` dans le réseau Docker local. Elle valide le fonctionnement du token endpoint et du client avec cette origine locale, mais elle ne traverse pas le tunnel HTTPS public de Codespaces. Le script de diagnostic de ce guide complète ce contrôle en interrogeant l'URL publique du port 8081 depuis le Codespace.
+La vérification OIDC déjà exécutée par la CI utilise `KEYCLOAK_PUBLIC_URL=http://localhost:8081` dans le réseau Docker local. Elle valide le fonctionnement du token endpoint et du client avec cette origine locale, mais elle ne traverse pas le tunnel HTTPS de Codespaces. Le script de diagnostic de ce guide complète ce contrôle en interrogeant l'URL transférée du port 8081.
 
-Références : [Keycloak PR #48469](https://github.com/keycloak/keycloak/pull/48469) et [configuration du hostname/proxy Keycloak](https://www.keycloak.org/server/hostname).
+**Important : le port 8081 reste privé.** GitHub Codespaces exige l'en-tête HTTP `X-Github-Token` pour qu'un client comme Python ou curl accède à un port transféré privé depuis son URL distante. Le Codespace fournit automatiquement la variable d'environnement `GITHUB_TOKEN`. Le script utilise cette variable uniquement dans l'en-tête requis, ne l'affiche jamais, ne l'enregistre pas et bloque les redirections afin de ne pas transmettre cet en-tête à un autre hôte. Il ne faut ni afficher `GITHUB_TOKEN`, ni rendre le port 8081 public. Voir la [documentation GitHub sur l'accès aux ports privés depuis les clients HTTP](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-command-line-tools-and-rest-clients-to-access-ports).
+
+Références Keycloak : [PR #48469](https://github.com/keycloak/keycloak/pull/48469) et [configuration du hostname/proxy](https://www.keycloak.org/server/hostname).
 
 ### Vérifier le token endpoint à travers le domaine public
 
@@ -149,15 +151,19 @@ python3 scripts/diagnose_keycloak_origin.py
 ```
 
 Le script :
-- lit uniquement `KEYCLOAK_PUBLIC_URL` depuis l'environnement ou `.env` ;
+- lit `KEYCLOAK_PUBLIC_URL` depuis l'environnement ou `.env` ;
+- dans Codespaces, vérifie que l'URL correspond au port 8081 du Codespace courant et utilise `GITHUB_TOKEN` dans l'en-tête `X-Github-Token` exigé par les ports privés ;
+- ne montre, ne sauvegarde et ne transmet jamais ce jeton à une autre adresse ; les redirections HTTP sont volontairement bloquées ;
 - vérifie l'issuer OIDC du realm `master` ;
 - affiche le diagnostic hostname si celui-ci est temporairement activé ;
-- envoie une requête au token endpoint public avec le client `security-admin-console`, l'origine HTTPS calculée et un code d'autorisation volontairement invalide ;
-- n'utilise aucun mot de passe, cookie, jeton ni vrai code OAuth.
+- envoie une requête au token endpoint avec le client `security-admin-console`, l'origine HTTPS calculée et un code d'autorisation fictif invalide ;
+- n'utilise aucun mot de passe, cookie, jeton Keycloak ni vrai code OAuth.
 
 Résultat attendu : **HTTP 400 / `invalid_grant`**. Cela signifie que Keycloak a accepté l'origine et a poursuivi jusqu'à la validation du code fictif.
 
-Résultat en échec : **HTTP 403 / `Invalid origin`**. Cela signifie que l'origine envoyée par le test n'est pas acceptée par le token endpoint à travers le tunnel public. Le script affiche également les en-têtes de réponse utiles.
+Résultat en échec : **HTTP 403 / `Invalid origin`**. Cela signifie que l'origine envoyée par le test n'est pas acceptée par le token endpoint à travers le tunnel.
+
+Une réponse HTML au lieu du JSON OIDC signale généralement que le point d'accès GitHub a renvoyé sa page d'authentification au lieu de transmettre la requête à Keycloak. Vérifie que le script tourne dans le Codespace, que `GITHUB_TOKEN` est présent dans son environnement et que tu utilises la dernière version du script. Le diagnostic affiche le statut HTTP et le type de contenu sans imprimer la page reçue.
 
 ### Activer temporairement le diagnostic du proxy
 
