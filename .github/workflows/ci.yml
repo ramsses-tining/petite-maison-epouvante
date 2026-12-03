@@ -249,6 +249,37 @@ jobs:
 
       - name: Préparer les données de démonstration
         run: docker compose exec -T api python -m app.seed_demo
+      - name: Compiler la boutique React
+        run: docker compose exec -T frontend npm run build
+
+      - name: Vérifier la page web et son accès au catalogue
+        shell: bash
+        run: |
+          frontend_response=""
+          for attempt in {1..30}; do
+            if frontend_response="$(curl --fail --silent http://127.0.0.1:5173/ 2>/dev/null)"; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "$frontend_response" ]; then
+            echo "La boutique React ne répond pas sur le port 5173."
+            docker compose logs frontend
+            exit 1
+          fi
+
+          printf '%s' "$frontend_response" | grep -q "La Petite Maison de l'Épouvante"
+          products_response="$(curl --fail --silent --show-error http://127.0.0.1:5173/api/products)"
+          printf '%s' "$products_response" | python -c '
+          import json
+          import sys
+
+          products = json.load(sys.stdin)
+          if len(products) != 3 or not any(p["sku"] == "PME-DEMO-001" for p in products):
+              raise SystemExit(f"Réponse catalogue via le frontend inattendue : {products!r}")
+          print("Boutique accessible et proxy API du frontend vérifié.")
+          '
 
       - name: Vérifier la lecture du catalogue, des magasins et des stocks
         shell: bash

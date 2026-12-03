@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 500" role="img" aria-labelledby="title">
+  <title id="title">Couverture illustrée des Archives interdites</title>
+  <defs>
+    <linearGradient id="paper" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#d3bd93"/><stop offset="1" stop-color="#806345"/></linearGradient>
+    <linearGradient id="shadow" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#35262a"/><stop offset="1" stop-color="#171319"/></linearGradient>
+  </defs>
+  <ellipse cx="209" cy="455" rx="142" ry="18" fill="#000" opacity=".28"/>
+  <g transform="rotate(-3 210 250)">
+    <rect x="69" y="25" width="281" height="425" fill="#0c0b0e" stroke="#b99a66" stroke-width="5"/>
+    <rect x="86" y="41" width="247" height="393" fill="url(#paper)" stroke="#e1c99a" stroke-width="2"/>
+    <rect x="101" y="56" width="217" height="363" fill="none" stroke="#4c382d" stroke-opacity=".7" stroke-width="2"/>
+    <path d="M122 114 H296 M122 126 H285 M122 337 H296 M122 349 H280" stroke="#574435" stroke-opacity=".35" stroke-width="2"/>
+    <circle cx="210" cy="230" r="87" fill="none" stroke="#4d352b" stroke-width="5"/>
+    <circle cx="210" cy="230" r="69" fill="none" stroke="#4d352b" stroke-width="2"/>
+    <path d="M210 164 C178 164 161 188 161 214 C161 245 184 265 210 265 C236 265 259 245 259 214 C259 188 242 164 210 164Z" fill="url(#shadow)" stroke="#52382c" stroke-width="4"/>
+    <path d="M189 236 V215 C189 186 231 186 231 215 V236" fill="none" stroke="#d9bd8f" stroke-width="8"/>
+    <rect x="178" y="230" width="64" height="54" rx="9" fill="#24191b" stroke="#c6a574" stroke-width="4"/>
+    <circle cx="210" cy="252" r="6" fill="#d2b887"/>
+    <path d="M210 257 V268" stroke="#d2b887" stroke-width="4"/>
+    <g fill="#33251f" font-family="Georgia,serif" text-anchor="middle">
+      <text x="210" y="91" font-size="12" letter-spacing="4">DOSSIERS CLASSÉS</text>
+      <text x="210" y="322" font-size="25" letter-spacing="1">LES ARCHIVES</text>
+      <text x="210" y="350" font-size="25" letter-spacing="3">INTERDITES</text>
+      <text x="210" y="386" font-size="10" letter-spacing="3">ACCÈS RESTREINT</text>
+    </g>
+  </g>
+</svg>
