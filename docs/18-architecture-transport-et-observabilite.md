@@ -15,7 +15,7 @@ Cette architecture ne transforme pas le prototype en plateforme prête pour des 
 
 ## Schémas d'architecture — actuel et cible
 
-Les trois vues ci-dessous séparent les flux actuellement observés dans Codespaces de la cible envisagée. Les composants Caddy/Traefik, la PKI/mTLS et la pile Prometheus/Grafana sont des **éléments de conception**, pas des services déjà déployés dans le Compose actuel.
+Les vues ci-dessous séparent les flux actuellement observés dans Codespaces de l'architecture cible. Caddy/Traefik et la PKI/mTLS restent des éléments de conception. La première pile Prometheus/Grafana est désormais implémentée dans un profil Compose optionnel `observability`.
 
 ### 1. État actuel dans Codespaces
 
@@ -27,12 +27,18 @@ flowchart LR
     react -->|"/api · HTTP interne"| api["🛡️ FastAPI"]
     api -->|"JWKS · HTTP interne"| keycloak
     api -->|"PostgreSQL · pas de TLS explicite"| db[("🗄️ PostgreSQL")]
+    api -.->|"Profil optionnel : /metrics"| prometheus["📈 Prometheus"]
+    db -.->|"postgres_exporter"| prometheus
+    keycloak -.->|"Management /metrics · réseau interne"| prometheus
+    prometheus --> grafana["📊 Grafana · port privé 3000"]
     classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
     classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    classDef monitoring fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     class browser client;
     class forward,react,keycloak,api app;
     class db data;
+    class prometheus,grafana monitoring;
 ```
 
 ### 2. Cible HTTPS public et mTLS interne
@@ -83,7 +89,7 @@ La supervision sera activable via un profil Compose dédié. Prometheus et Grafa
 
 ### 2.1 Accès navigateur dans Codespaces
 
-Les ports 5173 (React), 8000 (FastAPI) et 8081 (Keycloak) sont transférés automatiquement par le Dev Container et configurés en visibilité private.
+Les ports 5173 (React), 8000 (FastAPI) et 8081 (Keycloak) sont transférés automatiquement par le Dev Container et configurés en visibilité private. Les ports 3000 (Grafana) et 9090 (Prometheus) sont également déclarés privés ; les services correspondants ne démarrent que lorsque le profil Compose `observability` est activé.
 
 Lorsque l'utilisateur ouvre l'URL HTTPS fournie par Codespaces, la connexion publique entre son navigateur et l'infrastructure de transfert GitHub est protégée par TLS. Le certificat présenté au navigateur est celui du service de transfert GitHub, et non un certificat autosigné créé par le dépôt.
 
@@ -102,7 +108,7 @@ Les services partagent actuellement le réseau par défaut de Compose. La segmen
 
 ### 2.3 Certificats et supervision
 
-À ce stade, le dépôt ne fournit pas de PKI interne, de certificats clients pour mTLS, de reverse proxy TLS géré par le projet, de métriques Prometheus ni de tableaux de bord Grafana.
+Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. En revanche, le dépôt ne fournit toujours pas de PKI interne, de certificats clients pour mTLS ni de reverse proxy TLS géré par le projet.
 
 Keycloak fonctionne avec start-dev et une base H2 locale. Le frontend reste servi par le serveur de développement Vite. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
 
@@ -190,9 +196,19 @@ PostgreSQL ne sera pas directement publié sur une interface réseau publique. L
 
 ## 5. Supervision et observabilité
 
-### 5.1 Pile envisagée
+### 5.1 Première pile locale implémentée
 
-La première pile de supervision sera activable à la demande via un profil Compose observability, afin de ne pas consommer les ressources Codespaces lorsque l'on développe uniquement le parcours utilisateur.
+La pile est disponible à la demande via le profil Compose `observability`. Sans ce profil, aucun conteneur Prometheus, Grafana ou exporter n'est démarré.
+
+| Composant | Version épinglée | Rôle |
+|---|---|---|
+| Prometheus | `v3.17.0-rc.0-distroless` (préversion temporaire) | Collecte et règles d'alerte |
+| Grafana PME | `13.3.2-pme.1` (base distroless officielle, sans plugins tiers embarqués) | Tableau de bord provisionné |
+| postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
+| Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
+| Client Prometheus Python | `0.26.0` | Exposition des métriques |
+
+Les trois images de conteneur sont épinglées par SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` afin d'intégrer le correctif de `golang.org/x/net` absent de la stable 3.16.0 ; repasser sur une version stable corrigée dès que la 3.17.0 finale est publiée. Grafana utilise une image personnalisée `13.3.2-pme.1` construite depuis la base officielle distroless 13.3.2, en retirant les plugins tiers optionnels non utilisés (Tempo, Loki et autres). Le serveur Grafana, ses ressources cœur et les panneaux natifs restent présents. L'image finale ne contient pas de shell ; le contrôle du mot de passe administrateur est effectué par un service BusyBox séparé. Le compte PostgreSQL `pme_exporter` est créé par un service d'initialisation ponctuel et reçoit le rôle `pg_monitor`. Il ne réutilise pas les identifiants applicatifs pour la collecte.
 
 | Composant | Rôle |
 |---|---|
@@ -205,6 +221,10 @@ La première pile de supervision sera activable à la demande via un profil Comp
 
 Les versions et les digests des images seront déterminés au moment de l'implémentation et enregistrés dans Compose et les contrôles de pinning. Aucun tag flottant latest ne sera utilisé.
 
+
+
+Une exception Trivy très ciblée subsiste pour `CVE-2026-137181`, lié à OpenFGA 1.18.3 embarqué dans Grafana 13.3.2. Le feature toggle Zanzana est forcé à `false` et son cache de vérification est désactivé. Cette décision de mitigation est documentée avec expiration au 2 janvier 2027 dans `.trivyignore.yaml` ; le finding reste présent dans le rapport SARIF. Cette exception devra être supprimée dès que l'image Grafana embarquera OpenFGA 1.23.0 ou ultérieur, et avant toute activation de Zanzana.
+
 ### 5.2 Indicateurs applicatifs
 
 Le tableau de bord API suivra au minimum :
@@ -216,11 +236,11 @@ Le tableau de bord API suivra au minimum :
 
 Les métriques ne doivent pas contenir d'identifiant utilisateur, d'adresse e-mail, de jeton, de SKU arbitraire ou de valeur issue d'une saisie libre comme label Prometheus. Cela évite de collecter des données personnelles et de créer une cardinalité incontrôlée.
 
-PostgreSQL sera suivi via postgres_exporter. Keycloak expose déjà un endpoint de santé dans le Compose actuel ; les métriques détaillées devront être activées et vérifiées avant d'ajouter la cible Prometheus.
+PostgreSQL est suivi via `postgres_exporter` avec le compte `pme_exporter` limité à `pg_monitor`. Keycloak expose ses métriques sur le port de management 9000, uniquement sur le réseau Docker ; ce port n'est pas publié sur l'hôte. Les labels de l'API utilisent les routes normalisées et ne contiennent ni identité client, ni jeton, ni SKU.
 
 ### 5.3 Tableaux de bord et alertes
 
-Les premiers tableaux de bord couvriront :
+Le tableau de bord provisionné **PME - Vue générale** présente les cibles disponibles, le débit HTTP, la part de réponses 5xx, la latence p95, les connexions PostgreSQL et les états de PostgreSQL/Keycloak. Les règles Prometheus détectent une cible indisponible et un taux d'erreurs API soutenu. Les premiers tableaux de bord couvrent :
 1. **Vue globale** : disponibilité des services, erreurs et latence ;
 2. **API** : volume, taux d'erreurs, temps de réponse et route en difficulté ;
 3. **PostgreSQL** : connexions, transactions, verrous, taille et ressources ;
@@ -237,7 +257,7 @@ Les logs doivent rester exploitables, avec date, niveau, composant et identifian
 
 Une agrégation centralisée des journaux pourra être étudiée après la première pile métriques/tableaux de bord. Elle ne sera pas ajoutée dès le départ si elle rend la démonstration trop lourde.
 
-Prometheus et Grafana resteront accessibles uniquement depuis un port privé ou derrière une authentification. Ils ne seront pas exposés publiquement par défaut.
+Prometheus (9090) et Grafana (3000) sont liés à `127.0.0.1` dans Compose et transférés en visibilité Private dans Codespaces. Grafana exige un mot de passe administrateur local ; l'accès anonyme et l'inscription publique sont désactivés. Aucun port d'exporter ni le port de management Keycloak 9000 n'est publié. Aucun Alertmanager ni canal de notification externe n'est encore configuré : les règles sont visibles dans Prometheus, mais ne déclenchent pas d'e-mail ou de notification.
 
 ## 6. Tests de sécurité et d'exploitation attendus
 
@@ -266,11 +286,11 @@ Ces contrôles seront intégrés progressivement dans les smoke tests et les con
 
 ## 7. Ordre de réalisation
 
-1. **Documenter et valider les flux** : frontières de confiance, domaine, réseaux, CA, secrets et indicateurs.
-2. **Supervision locale** : profil Compose observability, Prometheus, Grafana, postgres_exporter et métriques applicatives.
+1. **Supervision locale V1 : réalisée** : profil Compose observability, Prometheus, Grafana, postgres_exporter et métriques API/Keycloak.
+2. **Compléments d'observabilité** : rétention et tableaux de bord après premiers scénarios, puis Alertmanager si des notifications sont nécessaires.
 3. **TLS public** : reverse proxy, domaine réel et certificat de confiance publique pour un environnement hébergé.
 4. **PKI interne et mTLS** : commencer par API–PostgreSQL, puis étendre uniquement aux flux justifiés.
-5. **Exploitation** : renouvellement, rotation, alertes, sauvegardes et procédures de diagnostic.
+5. **Exploitation** : renouvellement, rotation, sauvegardes et procédures de diagnostic.
 
 Chaque étape fera l'objet d'une branche dédiée créée depuis develop, d'une documentation, de tests et d'une Pull Request vers develop. Aucune configuration de production ne sera prétendue opérationnelle tant que la cible d'hébergement et le domaine ne seront pas confirmés et testés.
 

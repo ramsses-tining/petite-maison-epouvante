@@ -24,9 +24,16 @@
   "forwardPorts": [
     8000,
     8081,
-    5173
+    5173,
+    3000,
+    9090
   ],
   "portsAttributes": {
+    "3000": {
+      "label": "Grafana - supervision",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
     "5173": {
       "label": "Boutique React",
       "onAutoForward": "notify",
@@ -39,6 +46,11 @@
     },
     "8081": {
       "label": "Keycloak - realm PME",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "9090": {
+      "label": "Prometheus - métriques",
       "onAutoForward": "notify",
       "visibility": "private"
     }

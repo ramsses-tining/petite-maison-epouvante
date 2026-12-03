@@ -168,6 +168,8 @@ jobs:
         run: |
           echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "POSTGRES_EXPORTER_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
 
       - name: Construire et démarrer les services
@@ -366,6 +368,100 @@ jobs:
             exit 1
           fi
 
+      - name: Démarrer la pile de supervision optionnelle
+        run: docker compose --profile observability up --detach
+
+      - name: Vérifier les cibles Prometheus et le tableau Grafana
+        shell: bash
+        run: |
+          prometheus_url="http://127.0.0.1:9090"
+          grafana_url="http://127.0.0.1:3000"
+
+          for attempt in {1..40}; do
+            if curl --fail --silent "$prometheus_url/-/ready" >/dev/null; then break; fi
+            sleep 2
+          done
+          for attempt in {1..40}; do
+            if curl --fail --silent "$grafana_url/api/health" >/dev/null; then break; fi
+            sleep 2
+          done
+
+          curl --fail --silent --show-error http://127.0.0.1:8000/products >/dev/null
+          targets_file="/tmp/pme-prometheus-targets.json"
+          targets_ready=0
+          for attempt in {1..45}; do
+            if curl --fail --silent "$prometheus_url/api/v1/targets" -o "$targets_file"; then
+              if python - "$targets_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          active = payload.get("data", {}).get("activeTargets", [])
+          expected = {"fastapi", "postgres", "keycloak", "prometheus"}
+          healthy = {target.get("labels", {}).get("job") for target in active if target.get("health") == "up"}
+          missing = expected - healthy
+          if missing:
+              print(f"Cibles Prometheus encore indisponibles : {sorted(missing)}")
+              raise SystemExit(1)
+          print("Toutes les cibles Prometheus attendues sont UP.")
+          PY
+              then
+                targets_ready=1
+                break
+              fi
+            fi
+            sleep 2
+          done
+          if [ "$targets_ready" -ne 1 ]; then
+            echo "Les cibles Prometheus ne sont pas toutes disponibles."
+            docker compose --profile observability logs prometheus postgres-exporter keycloak
+            exit 1
+          fi
+
+          curl --fail --silent --show-error "$prometheus_url/api/v1/query?query=pg_up" \
+            | python -c 'import json,sys; p=json.load(sys.stdin); r=p.get("data",{}).get("result",[]); assert r and r[0]["value"][1] == "1", "pg_up absent ou différent de 1"; print("Métrique pg_up vérifiée.")'
+          http_metrics_file="/tmp/pme-http-metrics.json"
+          metrics_ready=0
+          for attempt in {1..20}; do
+            if curl --fail --silent --show-error "$prometheus_url/api/v1/query?query=http_requests_total" -o "$http_metrics_file"; then
+              if python - "$http_metrics_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if not payload.get("data", {}).get("result"):
+              raise SystemExit(1)
+          print("Métriques HTTP FastAPI vérifiées.")
+          PY
+              then
+                metrics_ready=1
+                break
+              fi
+            fi
+            sleep 3
+          done
+          if [ "$metrics_ready" -ne 1 ]; then
+            echo "Les métriques HTTP FastAPI ne sont pas encore disponibles."
+            docker compose logs api prometheus
+            exit 1
+          fi
+
+          dashboard_file="/tmp/pme-grafana-dashboard.json"
+          curl --fail --silent --show-error --user "admin:$GRAFANA_ADMIN_PASSWORD" \
+            "$grafana_url/api/dashboards/uid/pme-overview" -o "$dashboard_file"
+          python - "$dashboard_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          title = payload.get("dashboard", {}).get("title")
+          if title != "PME - Vue générale":
+              raise SystemExit(f"Dashboard Grafana inattendu : {title!r}")
+          print("Dashboard PME - Vue générale provisionné et accessible.")
+          PY
       - name: Arrêter les conteneurs
         if: always()
-        run: docker compose down --volumes
+        run: docker compose --profile observability down --volumes
