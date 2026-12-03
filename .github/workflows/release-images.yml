@@ -1,0 +1,213 @@
+name: CD - Publication des images versionnées
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-release:
+    name: Valider le tag et les contrôles de la release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Récupérer le dépôt et l'historique
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Vérifier le format du tag et son appartenance à main
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Tag refusé : utiliser le format stable vX.Y.Z (exemple : v0.1.0)."
+            exit 1
+          fi
+
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" refs/remotes/origin/main; then
+            echo "Le tag doit pointer sur un commit déjà intégré dans main."
+            exit 1
+          fi
+
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Le tag $RELEASE_TAG pointe sur un commit de main."
+
+      - name: Vérifier la cohérence des versions applicatives
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import tomllib
+          from pathlib import Path
+
+          expected = os.environ["RELEASE_VERSION"]
+          with Path("backend/pyproject.toml").open("rb") as stream:
+              backend_version = tomllib.load(stream)["project"]["version"]
+          frontend_version = json.loads(
+              Path("frontend/package.json").read_text(encoding="utf-8")
+          )["version"]
+
+          versions = {
+              "backend/pyproject.toml": backend_version,
+              "frontend/package.json": frontend_version,
+          }
+          mismatches = {
+              path: version
+              for path, version in versions.items()
+              if version != expected
+          }
+          if mismatches:
+              details = ", ".join(
+                  f"{path}={version}" for path, version in mismatches.items()
+              )
+              raise SystemExit(
+                  f"Le tag v{expected} ne correspond pas aux versions applicatives : {details}"
+              )
+          print(f"Version applicative cohérente : {expected}")
+          PY
+
+      - name: Vérifier que la CI et la sécurité de main sont vertes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100"             > /tmp/release-workflow-runs.json
+
+          python - <<'PY'
+          import json
+          from datetime import datetime
+          from pathlib import Path
+
+          payload = json.loads(
+              Path("/tmp/release-workflow-runs.json").read_text(encoding="utf-8")
+          )
+          required = {
+              "CI - vérifications backend",
+              "Security - SAST, secrets, IaC et images",
+          }
+          runs = [
+              run
+              for run in payload.get("workflow_runs", [])
+              if run.get("event") == "push"
+              and run.get("head_branch") == "main"
+              and run.get("name") in required
+          ]
+
+          for workflow_name in sorted(required):
+              candidates = [
+                  run for run in runs if run.get("name") == workflow_name
+              ]
+              if not candidates:
+                  raise SystemExit(
+                      f"Aucune exécution push de main trouvée pour : {workflow_name}"
+                  )
+              latest = max(
+                  candidates,
+                  key=lambda run: run.get("created_at", ""),
+              )
+              if (
+                  latest.get("status") != "completed"
+                  or latest.get("conclusion") != "success"
+              ):
+                  raise SystemExit(
+                      f"Release bloquée : {workflow_name} "
+                      f"(status={latest.get('status')}, "
+                      f"conclusion={latest.get('conclusion')})."
+                  )
+              print(f"Contrôle validé : {workflow_name}")
+          PY
+
+  publish-images:
+    name: Construire et publier ${{ matrix.component }}
+    needs: validate-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: api
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+          - component: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+          - component: postgres
+            context: ./infra/postgres
+            dockerfile: ./infra/postgres/Dockerfile
+          - component: keycloak
+            context: ./infra/keycloak
+            dockerfile: ./infra/keycloak/Dockerfile
+          - component: grafana
+            context: ./infra/observability/grafana
+            dockerfile: ./infra/observability/grafana/Dockerfile
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Activer QEMU pour les builds multi-architecture
+        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Se connecter à GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et publier l'image OCI
+        id: build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.validate-release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=release-${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.component }}
+
+      - name: Attester la provenance de l'image publiée
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
