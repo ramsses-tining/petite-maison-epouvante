@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
+Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. Le script `scripts/dev-up.sh` configure OIDC, démarre la pile, attend la disponibilité de l'API, applique les migrations et charge les données de démonstration sans écraser les stocks existants. Dans Codespaces, le HTTPS et le certificat sont gérés par GitHub. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
