@@ -138,10 +138,7 @@ def configure_admin_console_origin(
         )
 
     for required_origin in required_origins:
-        print(
-            "Origine de la console Keycloak vérifiée après écriture : "
-            f"{required_origin}"
-        )
+        print(f"Origine de la console Keycloak vérifiée après écriture : {required_origin}")
     return persisted_origins
 
 
