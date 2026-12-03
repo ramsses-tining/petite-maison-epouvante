@@ -10,7 +10,10 @@ from app.ops.keycloak_client_config import build_client_settings
 
 
 def test_origin_normalizes_root_url() -> None:
-    assert config._origin(" https://keycloak.example.test/ ", "URL") == "https://keycloak.example.test"
+    assert (
+        config._origin(" https://keycloak.example.test/ ", "URL")
+        == "https://keycloak.example.test"
+    )
 
 
 @pytest.mark.parametrize(
