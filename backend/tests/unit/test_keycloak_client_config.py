@@ -10,7 +10,9 @@ from app.ops.keycloak_client_config import build_client_settings
 
 
 def test_origin_normalizes_root_url() -> None:
-    assert config._origin(" https://keycloak.example.test/ ", "URL") == "https://keycloak.example.test"
+    assert (
+        config._origin(" https://keycloak.example.test/ ", "URL") == "https://keycloak.example.test"
+    )
 
 
 @pytest.mark.parametrize(
@@ -146,9 +148,9 @@ def test_configure_admin_console_origin_replaces_invalid_web_origins_type(
         return responses.pop(0)
 
     monkeypatch.setattr(config, "_request_json", fake_request_json)
-    assert config.configure_admin_console_origin(
-        "http://keycloak:8080", "token", origin
-    ) == [origin]
+    assert config.configure_admin_console_origin("http://keycloak:8080", "token", origin) == [
+        origin
+    ]
     assert calls[-2][1]["payload"]["redirectUris"] == ["https://keep.test/*"]
 
 
@@ -353,19 +355,25 @@ def test_configure_client_rejects_missing_pme_client(monkeypatch) -> None:
 
 
 def test_configure_client_rejects_confidential_client(monkeypatch) -> None:
-    _patch_client_bootstrap(monkeypatch, [
-        [{"clientId": "pme-web", "id": "pme-id"}],
-        {"id": "pme-id", "publicClient": False, "standardFlowEnabled": True},
-    ])
+    _patch_client_bootstrap(
+        monkeypatch,
+        [
+            [{"clientId": "pme-web", "id": "pme-id"}],
+            {"id": "pme-id", "publicClient": False, "standardFlowEnabled": True},
+        ],
+    )
     with pytest.raises(RuntimeError, match="client OIDC public"):
         config.configure_client(**_configure_client_arguments())
 
 
 def test_configure_client_rejects_disabled_standard_flow(monkeypatch) -> None:
-    _patch_client_bootstrap(monkeypatch, [
-        [{"clientId": "pme-web", "id": "pme-id"}],
-        {"id": "pme-id", "publicClient": True, "standardFlowEnabled": False},
-    ])
+    _patch_client_bootstrap(
+        monkeypatch,
+        [
+            [{"clientId": "pme-web", "id": "pme-id"}],
+            {"id": "pme-id", "publicClient": True, "standardFlowEnabled": False},
+        ],
+    )
     with pytest.raises(RuntimeError, match="Authorization Code"):
         config.configure_client(**_configure_client_arguments())
 
