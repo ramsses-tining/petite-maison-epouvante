@@ -82,10 +82,12 @@ def test_build_client_settings_rejects_non_root_urls(
 
 
 def test_configure_admin_console_origin_preserves_settings_and_verifies_write(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACES", "true")
     expected_origin = "https://codespace-8081.app.github.dev"
+    proxy_origin = "http://localhost:8081"
     stored = {
         "id": "console-id",
-        "webOrigins": ["https://existing.example.test", expected_origin],
+        "webOrigins": ["https://existing.example.test", expected_origin, proxy_origin],
         "redirectUris": ["https://existing.example.test/*"],
     }
     responses = [
@@ -109,7 +111,7 @@ def test_configure_admin_console_origin_preserves_settings_and_verifies_write(mo
         "http://keycloak:8080", "token", expected_origin
     )
 
-    assert origins == ["https://existing.example.test", expected_origin]
+    assert origins == ["https://existing.example.test", expected_origin, proxy_origin]
     assert calls[-2][1]["payload"]["redirectUris"] == ["https://existing.example.test/*"]
     assert calls[-2][1]["payload"]["webOrigins"] == origins
     assert calls[-2][1]["expected_status"] == (204,)
@@ -119,6 +121,7 @@ def test_configure_admin_console_origin_preserves_settings_and_verifies_write(mo
 def test_configure_admin_console_origin_accepts_existing_origin_without_duplicate(
     monkeypatch,
 ) -> None:
+    monkeypatch.setenv("CODESPACES", "false")
     origin = "https://codespace-8081.app.github.dev"
     responses = [
         [{"clientId": "security-admin-console", "id": "console-id"}],
@@ -134,6 +137,7 @@ def test_configure_admin_console_origin_accepts_existing_origin_without_duplicat
 def test_configure_admin_console_origin_replaces_invalid_web_origins_type(
     monkeypatch,
 ) -> None:
+    monkeypatch.setenv("CODESPACES", "false")
     origin = "https://codespace-8081.app.github.dev"
     calls = []
     responses = [
@@ -157,6 +161,7 @@ def test_configure_admin_console_origin_replaces_invalid_web_origins_type(
 def test_configure_admin_console_origin_fails_when_keycloak_does_not_persist_origin(
     monkeypatch,
 ) -> None:
+    monkeypatch.setenv("CODESPACES", "false")
     origin = "https://codespace-8081.app.github.dev"
     responses = [
         [{"clientId": "security-admin-console", "id": "console-id"}],
@@ -169,7 +174,31 @@ def test_configure_admin_console_origin_fails_when_keycloak_does_not_persist_ori
         config.configure_admin_console_origin("http://keycloak:8080", "token", origin)
 
 
+def test_configure_admin_console_origin_adds_codespaces_proxy_origin(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACES", "true")
+    origin = "https://codespace-8081.app.github.dev"
+    proxy_origin = "http://localhost:8081"
+    calls = []
+    responses = [
+        [{"clientId": "security-admin-console", "id": "console-id"}],
+        {"id": "console-id", "webOrigins": ["+"]},
+        {},
+        {"id": "console-id", "webOrigins": ["+", origin, proxy_origin]},
+    ]
+
+    def fake_request_json(url, **kwargs):
+        calls.append((url, kwargs))
+        return responses.pop(0)
+
+    monkeypatch.setattr(config, "_request_json", fake_request_json)
+    result = config.configure_admin_console_origin("http://keycloak:8080", "token", origin)
+
+    assert result == ["+", origin, proxy_origin]
+    assert calls[-2][1]["payload"]["webOrigins"] == ["+", origin, proxy_origin]
+
+
 def test_configure_admin_console_origin_rejects_missing_client(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACES", "false")
     monkeypatch.setattr(config, "_request_json", lambda *args, **kwargs: [])
     with pytest.raises(RuntimeError, match="security-admin-console"):
         config.configure_admin_console_origin(
@@ -329,6 +358,7 @@ def _configure_client_arguments():
 
 
 def test_configure_client_provisions_both_clients(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACES", "true")
     responses = [
         [{"clientId": "pme-web", "id": "pme-id"}],
         {"id": "pme-id", "publicClient": True, "standardFlowEnabled": True, "attributes": None},
@@ -336,7 +366,13 @@ def test_configure_client_provisions_both_clients(monkeypatch) -> None:
         [{"clientId": "security-admin-console", "id": "console-id"}],
         {"id": "console-id", "webOrigins": []},
         {},
-        {"id": "console-id", "webOrigins": ["https://codespace-8081.app.github.dev"]},
+        {
+            "id": "console-id",
+            "webOrigins": [
+                "https://codespace-8081.app.github.dev",
+                "http://localhost:8081",
+            ],
+        },
     ]
     calls = _patch_client_bootstrap(monkeypatch, responses)
     result = config.configure_client(**_configure_client_arguments())
@@ -345,7 +381,10 @@ def test_configure_client_provisions_both_clients(monkeypatch) -> None:
         "https://codespace-8000.app.github.dev",
     ]
     assert calls[2][1]["payload"]["attributes"]["pkce.code.challenge.method"] == "S256"
-    assert calls[-2][1]["payload"]["webOrigins"] == ["https://codespace-8081.app.github.dev"]
+    assert calls[-2][1]["payload"]["webOrigins"] == [
+        "https://codespace-8081.app.github.dev",
+        "http://localhost:8081",
+    ]
 
 
 def test_configure_client_rejects_missing_pme_client(monkeypatch) -> None:
