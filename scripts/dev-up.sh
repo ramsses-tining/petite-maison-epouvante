@@ -6,8 +6,8 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-if ! command -v openssl >/dev/null 2>&1; then
-  echo "openssl est requis pour générer les secrets locaux." >&2
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Python 3 est requis pour générer les secrets locaux." >&2
   exit 1
 fi
 
@@ -25,7 +25,7 @@ ensure_secret() {
   fi
 
   local generated temporary
-  generated="$(openssl rand -hex 32)"
+  generated="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
   temporary="$(mktemp)"
   if grep -q "^${key}=" .env; then
     awk -v key="$key" -v value="$generated" '

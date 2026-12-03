@@ -19,7 +19,7 @@ Le Dev Container transfère les ports nécessaires et les déclare privés :
 | 3000 | Grafana |
 | 9090 | Prometheus |
 
-La feature Docker-in-Docker du Dev Container reste épinglée à une version et à un digest SHA-256. Ne supprime pas le digest de `.devcontainer/devcontainer.json`.
+La Feature Docker-in-Docker est déclarée en version exacte `4.1.3` dans `.devcontainer/devcontainer.json`, puis verrouillée par son digest SHA-256 dans `.devcontainer/devcontainer-lock.json`. Docker Engine/Moby est fixé à `29.10.1`, Buildx à `0.37.1` et le plugin Docker Compose à `2.40.3`. Le binaire Compose est téléchargé pendant la construction de l'image et son SHA-256 est vérifié avant installation. Ne déplace pas le digest du lockfile vers l'identifiant de la Feature : le format Dev Container sépare la référence versionnée et son verrou OCI.
 
 ## 2. Démarrer en une commande
 
@@ -31,7 +31,7 @@ bash scripts/dev-up.sh
 
 Le script :
 - crée `.env` depuis `.env.example` s'il n'existe pas ;
-- génère les secrets manquants pour PostgreSQL, Keycloak, l'exporter et Grafana ;
+- génère les secrets manquants pour PostgreSQL, Keycloak, l'exporter et Grafana avec le module standard `secrets` de Python (aucune dépendance à la commande OpenSSL) ;
 - détecte automatiquement `CODESPACE_NAME` et `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` ;
 - calcule les URL HTTPS transférées des ports 5173, 8000 et 8081 ;
 - transmet ces URL à Docker Compose sans écrire le domaine temporaire dans `.env` ;
@@ -190,3 +190,24 @@ docker compose down
 ```
 
 Ne pas utiliser `docker compose down -v` sauf si tu souhaites volontairement supprimer les volumes PostgreSQL, Keycloak, Grafana et Prometheus. Cette suppression efface les comptes Keycloak et les données de démonstration.
+
+## 9. En cas de mode de récupération Codespaces
+
+Le message **This codespace is currently running in recovery mode due to a container error** signifie que Codespaces n'a pas réussi à construire ou démarrer le Dev Container. Dans cet état, ne lance pas `scripts/dev-up.sh` : les outils du conteneur normal (Docker, Compose ou Python) peuvent ne pas être installés.
+
+Pour identifier le problème :
+
+1. Ouvrir la palette de commandes avec `Ctrl+Shift+P` (Windows/Linux) ou `Cmd+Shift+P` (Mac).
+2. Sélectionner **Codespaces: View Creation Log**.
+3. Lire les dernières lignes et repérer le premier `ERROR`, `failed` ou code de sortie non nul. C'est cette première erreur qui doit être corrigée, pas les erreurs secondaires qui suivent.
+4. Après correction de la configuration sur `develop`, exécuter **Codespaces: Rebuild Container**. Le rebuild applique le nouveau `devcontainer.json`, le lockfile et le Dockerfile au Codespace existant.
+
+La CI du dépôt construit également le Dev Container avec le lockfile figé, démarre le conteneur et vérifie que Docker Engine répond et que `docker compose version` retourne exactement `v2.40.3`.
+
+Une fois le Codespace sorti du mode de récupération et le terminal connecté au conteneur normal, lancer :
+
+```bash
+bash scripts/dev-up.sh
+```
+
+Ne pas supprimer les volumes PostgreSQL ou Keycloak pour résoudre une erreur de construction du Dev Container.
