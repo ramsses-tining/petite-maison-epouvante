@@ -1,5 +1,27 @@
 # API de consultation du catalogue
 
+## Vue d'ensemble — lecture du catalogue
+
+Les routes de lecture exposent les données actives. L'API applique les règles de consultation, interroge PostgreSQL via SQLAlchemy, puis renvoie une réponse JSON au client.
+
+```mermaid
+flowchart LR
+    client["🌐 React / navigateur"] -->|"GET /products"| router["🛣️ Route FastAPI"]
+    router --> service["⚙️ Lecture du catalogue"]
+    service --> orm["🧩 SQLAlchemy"]
+    orm --> db[("🗄️ PostgreSQL")]
+    db --> orm
+    orm --> service
+    service --> response["📨 Réponse JSON"]
+    response --> client
+    classDef clientStyle fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class client clientStyle;
+    class router,service,orm,response app;
+    class db data;
+```
+
 ## 1. Objectif
 
 Cette étape livre la première fonctionnalité métier de la V1 : consulter les produits proposés par la plateforme. L'API lit les données enregistrées dans PostgreSQL à travers SQLAlchemy.

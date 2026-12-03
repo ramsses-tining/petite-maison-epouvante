@@ -2,6 +2,31 @@
 
 Ce document contient des choix de départ, pas des vérités définitives. Les composants qui présentent un risque d'intégration feront l'objet d'expérimentations avant d'être retenus.
 
+## Vue d'ensemble — architecture retenue pour la V1
+
+Le choix de départ est un monolithe modulaire : une API FastAPI organisée par domaines, une base PostgreSQL et un fournisseur d'identité séparé. Docker Compose rend l'ensemble reproductible. Les microservices restent une expérimentation éventuelle, pas une obligation de la V1.
+
+```mermaid
+flowchart LR
+    browser["🌐 Navigateur"] --> web["🛍️ React"]
+    web -->|"API HTTP"| api["🛡️ FastAPI<br/>Modules métier"]
+    browser <-->|"OIDC / PKCE"| idp["🪪 Keycloak"]
+    api -->|"Validation JWT / JWKS"| idp
+    api --> orm["🧩 SQLAlchemy"]
+    orm --> db[("🗄️ PostgreSQL")]
+    compose["🐳 Docker Compose"] -.-> web
+    compose -.-> api
+    compose -.-> idp
+    compose -.-> db
+    ci["⚙️ GitHub Actions"] -.-> api
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef service fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class browser client;
+    class web,api,idp,orm,compose,ci service;
+    class db data;
+```
+
 ## 1. Principes d'architecture
 
 Pour le parcours métier principal, nous allons commencer avec un backend organisé en modules clairement séparés plutôt qu'avec plusieurs microservices à maintenir dès le premier jour.

@@ -1,5 +1,29 @@
 # Données de démonstration
 
+## Vue d'ensemble — préparation des données de démonstration
+
+Le jeu de données est chargé après la création du schéma. La commande de seed prépare ensuite les produits, les magasins et les stocks nécessaires aux tests manuels et automatisés.
+
+```mermaid
+flowchart LR
+    compose["🐳 Docker Compose"] --> db[("🗄️ PostgreSQL")]
+    migration["🧱 Migrations Alembic"] --> db
+    seed["🌱 app.seed_demo"] --> products["📕 Produits fictifs"]
+    seed --> stores["🏬 Magasins fictifs"]
+    seed --> stocks["📦 Stocks par magasin"]
+    products --> db
+    stores --> db
+    stocks --> db
+    db --> api["🛡️ API catalogue et disponibilité"]
+    api --> demo["🧪 Parcours de démonstration"]
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    classDef actor fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    class compose,migration,seed,api app;
+    class db,products,stores,stocks data;
+    class demo actor;
+```
+
 ## 1. Objectif
 
 Le projet fournit un petit jeu de données fictives pour présenter le catalogue, les magasins et la disponibilité des produits sans devoir saisir manuellement chaque enregistrement.

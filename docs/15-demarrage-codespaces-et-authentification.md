@@ -2,6 +2,39 @@
 
 Ce guide permet de démarrer PostgreSQL, FastAPI, Keycloak et la boutique React dans un Codespace, puis de consulter les produits et de se connecter avec son propre compte.
 
+## Vue d'ensemble — services dans Codespaces
+
+Le navigateur accède aux ports transférés en visibilité privée. À l'intérieur du Codespace, React relaie les appels `/api` vers FastAPI ; l'API échange avec PostgreSQL et Keycloak sur le réseau Docker.
+
+```mermaid
+flowchart TB
+    subgraph Browser["🌐 Navigateur de l'utilisateur"]
+        user["👤 Client"]
+    end
+    subgraph Codespace["☁️ GitHub Codespaces · ports privés"]
+        subgraph Compose["🐳 Docker Compose"]
+            web["🛍️ React / Vite<br/>5173"]
+            api["🛡️ FastAPI<br/>8000"]
+            kc["🪪 Keycloak<br/>8080 interne"]
+            db[("🗄️ PostgreSQL<br/>5432")]
+            web -->|"/api"| api
+            api -->|"SQL"| db
+            api -->|"JWKS"| kc
+        end
+        ports["🔀 Transfert de ports<br/>5173 · 8000 · 8081"]
+    end
+    user -->|"HTTPS vers le port 5173"| ports
+    user <-->|"HTTPS / OIDC · port 8081"| ports
+    ports --> web
+    ports --> kc
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class user client;
+    class web,api,kc,ports app;
+    class db data;
+```
+
 ## 1. Ouvrir Codespaces
 
 1. Ouvrir le dépôt GitHub : https://github.com/ramsses-tining/petite-maison-epouvante
@@ -112,7 +145,7 @@ Le compte et le mot de passe restent dans la base Keycloak de ton environnement.
 5. Keycloak affiche son formulaire de connexion. Saisir le compte créé précédemment.
 6. Après le retour vers la boutique, le nom d'utilisateur et les rôles validés par l'API sont affichés dans l'espace prévu à cet effet.
 
-La consultation du catalogue reste publique. L'authentification est déjà branchée, mais le panier, les commandes et l'historique client ne sont pas encore développés. Aucun paiement réel n'est présent.
+La consultation du catalogue et des stocks reste publique en lecture. Les routes backend de commandes sont protégées par le rôle customer : POST /orders crée une commande, GET /orders liste les commandes du compte connecté et GET /orders/{order_id} consulte l'une de ses commandes. Le panier et l'historique dans l'interface React seront raccordés dans une étape suivante. Aucun paiement réel n'est présent. Voir docs/17-commandes-client.md.
 
 Tu peux vérifier séparément l'API depuis Swagger sur le port 8000 : GET /products, GET /stores et GET /auth/me après avoir cliqué sur Authorize.
 

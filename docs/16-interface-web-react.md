@@ -1,5 +1,25 @@
 # Première interface web React
 
+## Vue d'ensemble — interface React et services
+
+React affiche le catalogue et les stocks. Keycloak gère l'ouverture de session, tandis que Vite relaie les appels API sur la même origine. Le panier et le parcours de commande côté interface restent une évolution distincte.
+
+```mermaid
+flowchart LR
+    browser["🌐 Navigateur"] --> web["🛍️ React 19"]
+    browser <-->|"Authorization Code + PKCE"| kc["🪪 Keycloak"]
+    web -->|"/api via proxy Vite"| api["🛡️ FastAPI"]
+    api -->|"Lecture catalogue / stocks"| db[("🗄️ PostgreSQL")]
+    web -->|"Bearer token"| api
+    api -.->|"Validation signature / audience / rôles"| kc
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class browser client;
+    class web,api,kc app;
+    class db data;
+```
+
 ## 1. Objectif de cette livraison
 
 Cette première interface permet de voir le projet sous la forme d'une boutique plutôt que de consulter uniquement des réponses JSON dans Swagger.

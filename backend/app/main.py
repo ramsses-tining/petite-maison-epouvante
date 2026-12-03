@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.routes.auth import router as auth_router
+from app.api.routes.orders import router as orders_router
 from app.api.routes.products import router as products_router
 from app.api.routes.stores import router as stores_router
 from app.core.config import get_oidc_client_id
@@ -26,6 +27,7 @@ app = FastAPI(
 
 app.include_router(auth_router)
 app.include_router(products_router)
+app.include_router(orders_router)
 app.include_router(stores_router)
 
 

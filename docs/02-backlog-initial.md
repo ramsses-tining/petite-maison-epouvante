@@ -2,6 +2,23 @@
 
 Ce backlog est volontairement court. Il sera ajusté à partir des premiers essais et des décisions d'architecture. Les critères ci-dessous serviront ensuite à écrire les tests d'acceptation.
 
+## Vue d'ensemble — dépendances fonctionnelles
+
+Les premières User Stories suivent le parcours principal : découvrir les produits, vérifier le stock, commander, puis retrouver ses commandes. L'administration du catalogue reste un chantier distinct.
+
+```mermaid
+flowchart LR
+    us01["🛍️ US-01<br/>Consulter le catalogue"] --> us02["📦 US-02<br/>Voir la disponibilité"]
+    us02 --> us03["🧾 US-03<br/>Créer une commande"]
+    us03 --> us04["📚 US-04<br/>Consulter ses commandes"]
+    us05["🛠️ US-05<br/>Administrer le catalogue"]
+    us05 -.-> us01
+    classDef story fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef admin fill:#FFF7E6,stroke:#D97706,color:#78350F;
+    class us01,us02,us03,us04 story;
+    class us05 admin;
+```
+
 ## US-01 – Consulter le catalogue
 
 **En tant que visiteur**, je veux consulter les produits proposés afin de connaître les articles disponibles sur la plateforme.
@@ -69,3 +86,11 @@ Ce backlog est volontairement court. Il sera ajusté à partir des premiers essa
 | P2 | US-05 – Administration | Facilite la préparation et les démonstrations |
 
 La première tranche livrable portera sur le catalogue, la disponibilité et la création d'une commande. L'authentification et le contrôle d'accès seront traités comme des exigences transverses, pas comme une option ajoutée à la fin.
+
+
+## État d'avancement au 3 décembre 2026
+
+- **US-01 et US-02 :** catalogue, magasins et disponibilités disponibles dans l'API et dans la première interface React.
+- **US-03 :** routes backend de création de commandes, calcul serveur des prix et réservation transactionnelle du stock. Le panier et la confirmation de commande dans React restent à intégrer.
+- **US-04 :** routes backend de liste et de détail limitées au sujet OIDC du client connecté. L'affichage dans l'espace client React reste à intégrer.
+- **US-05 :** administration du catalogue et des stocks à planifier après le parcours client.

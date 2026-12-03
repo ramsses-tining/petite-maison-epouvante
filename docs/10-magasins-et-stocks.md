@@ -1,5 +1,26 @@
 # Magasins et disponibilité des stocks
 
+## Vue d'ensemble — disponibilité par magasin
+
+La disponibilité est calculée à partir du produit, du magasin et de leur ligne d'association dans `store_stocks`. Une même référence peut donc afficher une quantité différente selon le magasin choisi.
+
+```mermaid
+flowchart LR
+    user["👤 Client"] -->|"Choisit un magasin et un produit"| endpoint["🛣️ API disponibilité"]
+    endpoint --> store["🏬 Vérifier le magasin actif"]
+    endpoint --> product["📕 Vérifier le produit actif"]
+    store --> stock[("📦 store_stocks")]
+    product --> stock
+    stock --> quantity["🔢 Quantité disponible"]
+    quantity --> response["📨 Réponse API"]
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    classDef actor fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    class user actor;
+    class endpoint,store,product,quantity,response app;
+    class stock data;
+```
+
 ## 1. Objectif
 
 Cette étape modélise les magasins de démonstration et la quantité de chaque produit détenue dans un magasin. Les données restent dans PostgreSQL. Il ne s'agit pas d'une connexion aux caisses ou aux applications réelles de l'entreprise fictive.
