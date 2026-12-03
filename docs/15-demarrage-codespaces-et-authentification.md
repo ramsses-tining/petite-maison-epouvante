@@ -126,6 +126,18 @@ Le frontend utilise le client public `pme-web` avec Authorization Code + PKCE S2
 
 Pour tester séparément Swagger, ouvrir le port **8000**, ajouter `/docs`, cliquer sur **Authorize** et utiliser le même compte client. Le callback Swagger du port 8000 est lui aussi provisionné automatiquement.
 
+### Diagnostic approfondi de l'origine dans Codespaces
+
+Le guide complet du script de démarrage, de l'ordre de déploiement Compose, des contrôles CI et du diagnostic du tunnel est dans [docs/20-deploiement-et-diagnostic.md](20-deploiement-et-diagnostic.md).
+
+Après avoir démarré la pile, lancer :
+
+```bash
+python3 scripts/diagnose_keycloak_origin.py
+```
+
+Ce test utilise l'URL publique du port 8081 et un code OAuth fictif. Le résultat attendu est HTTP 400 avec `invalid_grant`, ce qui signifie que Keycloak a accepté l'origine. Un HTTP 403 avec `Invalid origin` confirme que le contrôle d'origine rejette encore la requête via le tunnel.
+
 ### Si la connexion échoue
 
 Consulter d'abord le service d'initialisation et les journaux Keycloak :
