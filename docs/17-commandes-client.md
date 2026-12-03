@@ -1,5 +1,36 @@
 # Commandes client et réservation du stock
 
+## Vue d'ensemble — création sécurisée d'une commande
+
+Le serveur contrôle le rôle `customer`, recalcule les prix et réserve les quantités dans une transaction PostgreSQL. Si une seule ligne manque de stock, toute la commande est annulée.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as 👤 Client
+    participant Web as 🛍️ Boutique
+    participant API as 🛡️ FastAPI
+    participant KC as 🪪 Keycloak
+    participant DB as 🗄️ PostgreSQL
+    Client->>Web: Valide son panier
+    Web->>API: POST /orders + Bearer token
+    API->>KC: Vérifie signature, audience et rôles (JWKS)
+    KC-->>API: Identité OIDC et rôle customer
+    API->>DB: Vérifie magasin et produits actifs
+    API->>DB: Calcule les prix depuis le catalogue
+    API->>DB: Réserve les stocks par UPDATE conditionnel
+    alt Toutes les quantités sont disponibles
+        API->>DB: Enregistre orders et order_items
+        API-->>Web: 201 Created + commande
+    else Stock insuffisant
+        API->>DB: Rollback de la transaction
+        API-->>Web: 409 Conflict
+    end
+    Web-->>Client: Affiche confirmation ou indisponibilité
+```
+
+**Consultation de l'historique :** `GET /orders` ne retourne que les commandes associées au claim OIDC `sub` du client connecté. Aucune donnée de paiement bancaire n'est collectée dans cette étape.
+
 ## 1. Objectif
 
 Cette étape implémente les User Stories US-03 et US-04 côté API. Un client authentifié peut créer une commande à partir des produits du catalogue et retrouver uniquement les commandes rattachées à son identité Keycloak.
