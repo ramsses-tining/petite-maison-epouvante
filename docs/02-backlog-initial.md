@@ -93,4 +93,4 @@ La première tranche livrable portera sur le catalogue, la disponibilité et la 
 - **US-01 et US-02 :** catalogue, magasins et disponibilités disponibles dans l'API et dans la première interface React.
 - **US-03 :** routes backend, calcul serveur des prix et réservation transactionnelle du stock. Le panier React, la confirmation et l'envoi de la commande à l'API sont intégrés dans le parcours web.
 - **US-04 :** routes backend filtrées par le sujet OIDC du client et affichage de l'historique dans l'espace client React.
-- **US-05 :** administration du catalogue et des stocks à planifier après le parcours client.
+- **US-05 :** tranche backend en cours dans la PR dédiée : endpoints réservés au rôle `admin`, création/modification/désactivation des produits, consultation/ajustement atomique des stocks et journal des mouvements. L'interface React, les vérifications CI et la recette complète restent à réaliser.
