@@ -166,10 +166,11 @@ jobs:
       - name: Générer des secrets temporaires pour les tests d'intégration
         shell: bash
         run: |
-          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "POSTGRES_EXPORTER_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          for key in POSTGRES_PASSWORD KEYCLOAK_ADMIN_PASSWORD POSTGRES_EXPORTER_PASSWORD GRAFANA_ADMIN_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+          done
           echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
 
       - name: Construire et démarrer les services
