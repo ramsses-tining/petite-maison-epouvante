@@ -144,7 +144,9 @@ def test_configure_admin_console_origin_replaces_invalid_web_origins_type(
         return responses.pop(0)
 
     monkeypatch.setattr(config, "_request_json", fake_request_json)
-    assert config.configure_admin_console_origin("http://keycloak:8080", "token", origin) == [origin]
+    assert config.configure_admin_console_origin(
+        "http://keycloak:8080", "token", origin
+    ) == [origin]
     assert calls[-2][1]["payload"]["redirectUris"] == ["https://keep.test/*"]
 
 
