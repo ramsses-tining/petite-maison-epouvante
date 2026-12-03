@@ -167,16 +167,16 @@ services:
       - -ec
     command:
       - >
-        PGPASSWORD="${POSTGRES_PASSWORD}"
-        psql -v ON_ERROR_STOP=1
-        -v exporter_password="${POSTGRES_EXPORTER_PASSWORD}"
-        -h db -U "${POSTGRES_USER}" -d "${POSTGRES_DB}"
+        test -n "$POSTGRES_EXPORTER_PASSWORD"
+        && PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1
+        -v exporter_password="$POSTGRES_EXPORTER_PASSWORD"
+        -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB"
         -f /scripts/create-exporter-role.sql
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
       POSTGRES_USER: ${POSTGRES_USER:-pme_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?Set POSTGRES_EXPORTER_PASSWORD in .env}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:-}
     volumes:
       - ./infra/observability/postgres/create-exporter-role.sql:/scripts/create-exporter-role.sql:ro
     depends_on:
@@ -194,7 +194,7 @@ services:
       - --datasource.uri=db:5432/${POSTGRES_DB:-petite_maison}?sslmode=disable
     environment:
       DATA_SOURCE_USER: pme_exporter
-      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?Set POSTGRES_EXPORTER_PASSWORD in .env}
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:-}
     depends_on:
       postgres-exporter-init:
         condition: service_completed_successfully
@@ -242,9 +242,16 @@ services:
     image: grafana/grafana:13.2.7-slim@sha256:54d236dc16b4be398c730f7dc2898758318decca6acd99ddade32108a39013e0
     profiles:
       - observability
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - >
+        test -n "$GRAFANA_ADMIN_PASSWORD"
+        && exec /run.sh
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/pme-overview.json
