@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
+Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. Le script `scripts/dev-up.sh` configure OIDC, démarre la pile, attend la disponibilité de l'API, applique les migrations et charge les données de démonstration sans écraser les stocks existants. Dans Codespaces, le HTTPS et le certificat sont gérés par GitHub. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -30,6 +30,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 - [Sécurité CI et chaîne d'approvisionnement](docs/14-securite-ci-supply-chain.md)
 - [Démarrer dans Codespaces et tester Keycloak](docs/15-demarrage-codespaces-et-authentification.md)
 - [Première interface web React](docs/16-interface-web-react.md)
+- [Scène 3D immersive et performance](docs/22-scene-3d-et-performance.md)
 - [API de commandes client et réservation du stock](docs/17-commandes-client.md)
 - [Architecture HTTPS, PKI interne, mTLS et supervision](docs/18-architecture-transport-et-observabilite.md)
 - [Démarrer Prometheus et Grafana dans Codespaces](docs/19-supervision-prometheus-grafana.md)
