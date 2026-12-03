@@ -40,33 +40,23 @@ Le catalogue et la consultation des stocks restent publics en lecture. Les comma
 
 ## 2. Services Docker Compose
 
-Le fichier `compose.yaml` démarre les services suivants :
+Le fichier `compose.yaml` démarre :
 - `db` : PostgreSQL ;
-- `keycloak-data-permissions` : initialise les droits du volume persistant pour l'utilisateur non-root de Keycloak ;
-- `keycloak` : serveur d'identité Keycloak 26.8.2 en mode développement ;
-- `api` : FastAPI.
+- `keycloak-data-permissions` : prépare le volume persistant Keycloak ;
+- `keycloak` : Keycloak 26.8.2 en mode développement ;
+- `keycloak-client-config` : attend la disponibilité de Keycloak puis configure automatiquement les URL exactes du client `pme-web` ;
+- `api` : FastAPI ;
+- `frontend` : React/Vite.
 
-Keycloak écoute sur le port hôte `8081`. Le compte d'administration initial est créé à partir de `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD`. Les mots de passe PostgreSQL et Keycloak sont obligatoires : Compose ne fournit aucun mot de passe par défaut. Les ports de l'API et de Keycloak sont liés à `127.0.0.1` pour éviter une exposition sur toutes les interfaces réseau.
+Le compte d'administration initial est créé à partir de `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD`. Les données Keycloak sont conservées dans le volume `keycloak_data`. L'import du realm ne remplace pas un realm qui existe déjà ; le provisionneur du client OIDC applique donc séparément les redirections à chaque environnement.
 
-Depuis la racine du dépôt :
-
-```bash
-cp .env.example .env
-openssl rand -hex 32
-openssl rand -hex 32
-```
-
-La première valeur générée doit être copiée dans `POSTGRES_PASSWORD` et la seconde dans `KEYCLOAK_ADMIN_PASSWORD` du fichier `.env`. Utiliser deux valeurs différentes et ne jamais les versionner. Compose refusera de démarrer si ces variables sont absentes ou vides.
-
-Après avoir renseigné le fichier `.env` :
+En local, les URL de développement sont `http://localhost:5173`, `http://localhost:8000` et `http://localhost:8081`. Depuis la racine du dépôt, le démarrage guidé se fait avec :
 
 ```bash
-docker compose config --quiet
-docker compose up --build -d
-docker compose ps
+bash scripts/dev-up.sh
 ```
 
-Le realm est importé depuis `infra/keycloak/realm-pme.json`. Les données Keycloak sont conservées dans le volume `keycloak_data` et les données PostgreSQL dans `postgres_data`. Avant le démarrage de Keycloak, le service ponctuel `keycloak-data-permissions` attribue le volume à l'UID/GID `1000:0` utilisé par l'image Keycloak. Cela évite les erreurs d'accès en écriture sur la base H2.
+Le script crée le fichier local `.env` et génère les secrets manquants si nécessaire. Pour un démarrage local sans le script, copier `.env.example` dans `.env`, renseigner les mots de passe et utiliser les commandes Docker Compose décrites dans le guide de démarrage.
 
 Pour vérifier que le realm est disponible :
 
@@ -74,35 +64,30 @@ Pour vérifier que le realm est disponible :
 curl http://localhost:8081/realms/pme/.well-known/openid-configuration
 ```
 
-La console d'administration est disponible à l'adresse `http://localhost:8081/admin`. Utiliser le compte et le mot de passe locaux définis dans `.env`.
+La console d'administration est disponible à l'adresse `http://localhost:8081/admin/`. Utiliser le compte et le mot de passe locaux définis dans `.env`.
 
 ## 3. Utilisation dans GitHub Codespaces
 
-Dans Codespaces, les URL de ports transférés sont différentes de `localhost`. Il faut donc renseigner dans `.env` la valeur affichée par Codespaces pour le port `8081`, sans slash final :
+Les domaines transférés sont propres à chaque Codespace. GitHub fournit les variables `CODESPACE_NAME` et `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN`. Le script `scripts/dev-up.sh` les utilise pour calculer automatiquement les URL HTTPS des ports 5173 (frontend), 8000 (API) et 8081 (Keycloak).
 
-```dotenv
-KEYCLOAK_PUBLIC_URL=https://URL-TRANSFEREE-DU-PORT-8081
-```
-
-Ne pas recopier littéralement le texte d'exemple : utiliser l'URL réellement fournie par Codespaces. Les ports 8081 et 8000 doivent rester privés dans Codespaces. Dans l'onglet **Ports**, vérifier que leur visibilité est réglée sur **Private**. Les ports du Compose sont publiés sur la boucle locale de la machine, pas sur toutes ses interfaces.
-
-Il faut aussi autoriser le callback OAuth exact du port 8000 dans Keycloak. Dans la console d'administration, sélectionner le realm `pme`, ouvrir **Clients** → `pme-web` → **Settings**, puis ajouter dans **Valid Redirect URIs** l'URL suivante, en remplaçant l'hôte par celui du port 8000 transféré :
-
-```text
-https://URL-TRANSFEREE-DU-PORT-8000/docs/oauth2-redirect
-```
-
-Enregistrer les modifications. Cette URI doit correspondre exactement à l'adresse utilisée pour ouvrir Swagger UI. Les jokers sur le nom d'hôte ne sont pas utilisés ; cela évite d'autoriser les redirections vers d'autres espaces Codespaces.
-
-Après avoir modifié `.env`, recréer les deux conteneurs qui utilisent cette URL :
+Dans Codespaces, exécuter :
 
 ```bash
-docker compose up -d --force-recreate keycloak api
+bash scripts/dev-up.sh
 ```
 
-La même URL publique est utilisée par Keycloak comme émetteur OIDC et par Swagger UI pour envoyer l'utilisateur vers la page de connexion. En revanche, l'API récupère les clés JWKS par le réseau interne Docker via `http://keycloak:8080`.
+Ne pas recopier une ancienne URL de port transféré dans `.env`, et ne pas modifier manuellement `compose.yaml`. Le script transmet les bonnes URL à Compose au démarrage, même si `.env` contient encore la valeur locale `http://localhost:8081`.
 
-Si le fichier de realm change après son premier import, Keycloak ne remplace pas automatiquement un realm déjà présent. Il faut alors sauvegarder les éventuels comptes de démonstration et réinitialiser uniquement le volume Keycloak avant de relancer le service. Ne pas supprimer le volume PostgreSQL par inadvertance.
+Le service ponctuel `keycloak-client-config` attend `http://keycloak:9000/health/ready`, obtient un jeton d'administration sur le réseau Docker puis met à jour le client `pme-web`. Il autorise uniquement :
+- l'URL de retour exacte de la boutique sur le port transféré 5173 ;
+- le callback exact de Swagger sur le port transféré 8000 ;
+- les URL localhost utiles au développement local.
+
+Les origines CORS sont également limitées aux origines locales et aux deux origines publiques calculées. Le flux Authorization Code et PKCE S256 est conservé. Aucun wildcard général sur les domaines `app.github.dev` n'est configuré.
+
+Cette mise à jour par l'API d'administration fonctionne aussi lorsque le realm `pme` était déjà présent dans le volume H2. Elle évite de supprimer les données persistantes ou de modifier chaque fois les paramètres à la main. Le service d'initialisation doit se terminer avec le code 0 avant que l'API et le frontend puissent démarrer.
+
+Les ports transférés doivent rester en visibilité **Private**. Le document de découverte OIDC doit annoncer comme émetteur l'URL publique de Keycloak, suivie de `/realms/pme`. L'API récupère néanmoins les JWKS par le réseau interne Docker via `http://keycloak:8080`.
 
 ## 4. Client et rôles du realm
 
