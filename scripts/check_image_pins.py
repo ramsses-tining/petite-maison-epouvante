@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie que toutes les images externes sont référencées par tag et digest."""
+"""Vérifie les images Docker et le verrouillage des Dev Container Features."""
 
 from __future__ import annotations
 
@@ -19,9 +19,12 @@ DOCKERFILES = (
 
 COMPOSE_FILE = Path("compose.yaml")
 DEVCONTAINER_FILE = Path(".devcontainer/devcontainer.json")
+DEVCONTAINER_LOCK_FILE = Path(".devcontainer/devcontainer-lock.json")
 
 FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE)
 IMAGE_RE = re.compile(r"^\s*image:\s*['\"]?([^\s'\"]+)", re.IGNORECASE)
+FEATURE_VERSION_RE = re.compile(r"^(?P<name>.+):(?P<version>\d+\.\d+\.\d+)$")
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 LOCAL_IMAGES = {
     "petite-maison-epouvante-api:0.1.0",
     "petite-maison-epouvante-keycloak:26.8.2-pme.2",
@@ -39,6 +42,99 @@ def require_digest(reference: str, source: str) -> None:
     digest = reference.split("@sha256:", 1)[1]
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError(f"{source}: digest SHA-256 invalide : {reference}")
+
+
+def validate_devcontainer_feature_lock(
+    devcontainer: dict[str, object],
+    lockfile: dict[str, object],
+) -> int:
+    """Vérifier la version, le digest OCI et les options du Dev Container Feature."""
+    errors: list[str] = []
+    features = devcontainer.get("features")
+    locked = lockfile.get("features")
+
+    if not isinstance(features, dict) or not features:
+        raise ValueError(f"{DEVCONTAINER_FILE}: aucune feature déclarée")
+    if not isinstance(locked, dict) or not locked:
+        raise ValueError(f"{DEVCONTAINER_LOCK_FILE}: aucun verrou de feature")
+
+    if set(features) != set(locked):
+        errors.append(
+            f"{DEVCONTAINER_LOCK_FILE}: les références ne correspondent pas à "
+            f"{DEVCONTAINER_FILE} (devcontainer={sorted(features)}, lock={sorted(locked)})"
+        )
+
+    checked = 0
+    for reference, options in features.items():
+        match = FEATURE_VERSION_RE.fullmatch(reference)
+        if not match:
+            errors.append(
+                f"{DEVCONTAINER_FILE}: la feature doit avoir une version sémantique "
+                f"explicite, sans digest dans son identifiant : {reference}"
+            )
+            continue
+
+        version = match.group("version")
+        if not isinstance(options, dict):
+            errors.append(f"{DEVCONTAINER_FILE}: options invalides pour {reference}")
+            continue
+
+        # Validation du schéma officiel de Docker-in-Docker 4.1.3.
+        if match.group("name") == "ghcr.io/devcontainers/features/docker-in-docker":
+            compose_mode = options.get("dockerDashComposeVersion", "latest")
+            if compose_mode not in {"none", "latest", "v1", "v2"}:
+                errors.append(
+                    f"{DEVCONTAINER_FILE}: dockerDashComposeVersion={compose_mode!r} "
+                    "n'est pas accepté (none, latest, v1 ou v2)."
+                )
+            for option in ("version", "mobyBuildxVersion"):
+                value = options.get(option)
+                if value is not None and (
+                    not isinstance(value, str) or not SEMVER_RE.fullmatch(value)
+                ):
+                    errors.append(
+                        f"{DEVCONTAINER_FILE}: l'option {option} doit être une version "
+                        f"fixe, et non une valeur flottante : {value!r}"
+                    )
+
+        metadata = locked.get(reference)
+        if not isinstance(metadata, dict):
+            errors.append(f"{DEVCONTAINER_LOCK_FILE}: verrou absent pour {reference}")
+            continue
+
+        if metadata.get("version") != version:
+            errors.append(
+                f"{DEVCONTAINER_LOCK_FILE}: version différente pour {reference} "
+                f"(attendue {version!r}, reçue {metadata.get('version')!r})"
+            )
+
+        resolved = metadata.get("resolved")
+        integrity = metadata.get("integrity")
+        expected_prefix = f"{match.group('name')}@sha256:"
+        if not isinstance(resolved, str) or not resolved.startswith(expected_prefix):
+            errors.append(
+                f"{DEVCONTAINER_LOCK_FILE}: resolved doit contenir le digest OCI "
+                f"de {match.group('name')}"
+            )
+            continue
+
+        digest = resolved.removeprefix(expected_prefix)
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            errors.append(
+                f"{DEVCONTAINER_LOCK_FILE}: digest OCI invalide pour {reference}"
+            )
+            continue
+        if integrity != f"sha256:{digest}":
+            errors.append(
+                f"{DEVCONTAINER_LOCK_FILE}: integrity ne correspond pas au digest OCI "
+                f"pour {reference}"
+            )
+            continue
+        checked += 1
+
+    if errors:
+        raise ValueError("\n".join(errors))
+    return checked
 
 
 def main() -> int:
@@ -94,20 +190,17 @@ def main() -> int:
 
     if not DEVCONTAINER_FILE.is_file():
         errors.append(f"{DEVCONTAINER_FILE}: fichier introuvable")
+    elif not DEVCONTAINER_LOCK_FILE.is_file():
+        errors.append(f"{DEVCONTAINER_LOCK_FILE}: lockfile introuvable")
     else:
         try:
             devcontainer = json.loads(DEVCONTAINER_FILE.read_text(encoding="utf-8"))
-            features = devcontainer.get("features", {})
-            if not features:
-                errors.append(f"{DEVCONTAINER_FILE}: aucune feature déclarée")
-            for feature in features:
-                try:
-                    require_digest(feature, str(DEVCONTAINER_FILE))
-                    checked += 1
-                except ValueError as exc:
-                    errors.append(str(exc))
-        except (json.JSONDecodeError, OSError) as exc:
-            errors.append(f"{DEVCONTAINER_FILE}: JSON illisible : {exc}")
+            lockfile = json.loads(
+                DEVCONTAINER_LOCK_FILE.read_text(encoding="utf-8")
+            )
+            checked += validate_devcontainer_feature_lock(devcontainer, lockfile)
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            errors.append(f"Configuration Dev Container invalide : {exc}")
 
     if errors:
         print("Échec du contrôle des références d'images :")
@@ -115,7 +208,10 @@ def main() -> int:
             print(f"- {error}")
         return 1
 
-    print(f"Contrôle des images réussi : {checked} références versionnées et épinglées.")
+    print(
+        f"Contrôle des images réussi : {checked} images et features "
+        "versionnées et verrouillées par SHA-256."
+    )
     return 0
 
 
