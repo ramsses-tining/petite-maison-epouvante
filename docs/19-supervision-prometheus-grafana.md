@@ -38,8 +38,12 @@ Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`.
 
 - **FastAPI** : volume des requêtes HTTP, méthode, statut, route normalisée et durée.
 - **PostgreSQL** : disponibilité, connexions, statistiques des bases et indicateurs du serveur.
-- **Keycloak** : métriques disponibles sur son interface de management interne.
+- **Keycloak** : métriques techniques du serveur et compteurs agrégés des événements de connexion.
 - **Prometheus** : état de collecte des cibles et exécution des règles.
+
+Les métriques d'événements Keycloak sont activées explicitement avec la fonctionnalité `user-event-metrics`. La configuration collecte seulement `login`, `logout`, `refresh_token` et `code_to_token`. Les dimensions sont limitées au realm ; aucun nom d'utilisateur, adresse e-mail, identifiant de session ou jeton n'est publié comme label. Le label `error` permet de distinguer les connexions refusées (par exemple des identifiants invalides) des connexions réussies.
+
+Le compteur `keycloak_user_events_total` est agrégé par instance et remis à zéro au redémarrage de Keycloak. Il sert à observer des tendances et des volumes, pas à reconstituer le parcours d'un utilisateur individuel. Ces compteurs dépendent des événements effectivement émis par Keycloak et ne remplacent pas les journaux d'audit.
 
 Les labels HTTP utilisent les routes normalisées. Aucun identifiant client, jeton, adresse e-mail ou SKU n'est ajouté aux métriques.
 

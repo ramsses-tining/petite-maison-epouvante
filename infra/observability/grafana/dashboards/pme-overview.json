@@ -433,6 +433,102 @@
       ],
       "title": "État Keycloak",
       "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(keycloak_user_events_total{event=\"login\",error=\"\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "Connexions réussies / seconde"
+        }
+      ],
+      "title": "Connexions Keycloak réussies",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(keycloak_user_events_total{event=\"login\",error!=\"\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "Échecs / seconde"
+        }
+      ],
+      "title": "Échecs de connexion Keycloak",
+      "type": "timeseries"
     }
   ],
   "refresh": "15s",
@@ -454,6 +550,6 @@
   "timezone": "browser",
   "title": "PME - Vue générale",
   "uid": "pme-overview",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }
