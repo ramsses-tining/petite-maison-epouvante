@@ -72,7 +72,22 @@ services:
     cap_drop:
       - ALL
     depends_on:
-      frontend:
+      db:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
     image: petite-maison-epouvante-frontend:0.1.0
     build:
       context: ./frontend
@@ -108,20 +123,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-  db:
-        condition: service_healthy
-      keycloak:
-        condition: service_started
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).read()"
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
 
   db:
     image: petite-maison-epouvante-postgres:18.7.0-pme.1
