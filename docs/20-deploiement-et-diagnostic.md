@@ -18,6 +18,10 @@ Ce document décrit comment le dépôt **La Petite Maison de l'Épouvante** est 
 
 Les ports transférés par Codespaces sont déclarés **Private** dans `.devcontainer/devcontainer.json`. Ils ne doivent pas être rendus publics pour ce projet.
 
+### HTTPS et certificat dans Codespaces
+
+Les URL `https://…app.github.dev` utilisent le proxy de transfert HTTPS géré par GitHub. La terminaison TLS et le certificat présenté au navigateur sont gérés par l'infrastructure Codespaces ; le projet ne génère, ne renouvelle ni ne monte de certificat TLS. `scripts/dev-up.sh` calcule les URL publiques HTTPS nécessaires à OIDC et au frontend. Les échanges entre conteneurs restent sur le réseau Docker privé. Pour un hébergement autonome futur, la terminaison TLS devra être définie séparément (domaine, reverse proxy et certificat adaptés).
+
 ### Dépendances et ordre de démarrage
 
 Le démarrage est orchestré par Compose. Le provisionnement des droits de fichiers du volume Keycloak précède Keycloak. Le service ponctuel `keycloak-client-config` attend Keycloak, puis configure les clients OIDC. L'API attend PostgreSQL et la fin réussie du provisionnement Keycloak. Le frontend attend que l'API soit saine. Le profil `observability` ajoute Prometheus, Grafana et PostgreSQL Exporter.
@@ -64,20 +68,25 @@ Le script réalise les opérations suivantes, dans cet ordre :
 7. Démarre Keycloak.
 8. Reconstruit et recrée systématiquement le service ponctuel `keycloak-client-config`. Celui-ci configure le client public `pme-web` (redirections exactes, Web Origins et PKCE S256) puis ajoute au client `security-admin-console` l'origine publique exacte et, uniquement dans Codespaces, l'origine de transfert locale exacte `http://localhost:8081`. Aucune origine globale `*` n'est ajoutée.
 9. Attend la fin du conteneur de provisionnement. Si son état n'est pas `exited` avec le code de sortie `0`, le script affiche ses journaux et arrête le démarrage.
-10. Démarre le reste de la pile, avec le profil `observability`.
+10. Démarre la pile, avec le profil `observability`.
+11. Attend que le conteneur `api` passe à l'état `healthy` ; si l'API échoue ou ne devient pas saine dans le délai prévu, le script affiche les journaux de l'API et de PostgreSQL puis s'arrête.
+12. Exécute `alembic upgrade head` dans le conteneur API pour appliquer uniquement les migrations manquantes.
+13. Exécute `python -m app.seed_demo` pour créer les magasins, produits et stocks de démonstration absents. Le seed ne remet pas à zéro les quantités déjà modifiées.
 
 Le script ne réinitialise pas les comptes ni les volumes existants. Le fichier `.env` est local et ne doit jamais être commité ou copié dans un ticket.
 
-## 4. Initialiser les données métier
+## 4. Initialisation automatique des données métier
 
-Une fois les services démarrés, appliquer les migrations puis initialiser les données de démonstration :
+L'initialisation fait maintenant partie de `scripts/dev-up.sh`. Le script attend que FastAPI soit `healthy`, applique les migrations Alembic, puis lance le seed idempotent. La boutique n'est donc considérée comme prête pour la démonstration qu'une fois ces opérations terminées.
+
+Pour relancer manuellement ces opérations après une évolution du schéma ou du jeu de données :
 
 ```bash
 docker compose exec -T api alembic upgrade head
 docker compose exec -T api python -m app.seed_demo
 ```
 
-Le seed est conçu pour être relancé sans remettre arbitrairement à zéro les stocks existants.
+Le seed ajoute les magasins, produits et lignes de stock absents. Il ne supprime pas les données et ne remet pas les quantités existantes à zéro.
 
 ## 5. Vérifier le démarrage
 

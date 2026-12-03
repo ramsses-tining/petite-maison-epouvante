@@ -19,6 +19,8 @@ Le Dev Container transfère les ports nécessaires et les déclare privés :
 | 3000 | Grafana |
 | 9090 | Prometheus |
 
+Dans Codespaces, les URL `https://…app.github.dev` sont servies par le proxy HTTPS de GitHub, qui termine TLS avec son certificat. Les conteneurs du projet ne créent ni ne stockent ce certificat ou sa clé privée : le script calcule uniquement les URL publiques et les transmet à Keycloak et au frontend. En environnement local, les URL `localhost` restent en HTTP.
+
 La Feature Docker-in-Docker est déclarée en version exacte `4.1.3` dans `.devcontainer/devcontainer.json`, puis verrouillée par son digest SHA-256 dans `.devcontainer/devcontainer-lock.json`. Docker Engine/Moby est fixé à `29.10.1`, Buildx à `0.37.1` et le plugin Docker Compose à `2.40.3`. Le binaire Compose est téléchargé pendant la construction de l'image et son SHA-256 est vérifié avant installation. Ne déplace pas le digest du lockfile vers l'identifiant de la Feature : le format Dev Container sépare la référence versionnée et son verrou OCI.
 
 ## 2. Démarrer en une commande
@@ -35,8 +37,9 @@ Le script :
 - détecte automatiquement `CODESPACE_NAME` et `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` ;
 - calcule les URL HTTPS transférées des ports 5173, 8000 et 8081 ;
 - met à jour dans `.env` les trois URL publiques du Codespace courant, sans modifier les secrets déjà générés ;
-- démarre la boutique et la supervision ;
-- attend le provisionnement du client OIDC avant de démarrer l'API puis le frontend.
+- attend le provisionnement du client OIDC avant de démarrer la pile ;
+- attend que l'API soit `healthy` et puisse joindre PostgreSQL ;
+- applique automatiquement les migrations Alembic puis exécute le seed idempotent des magasins, produits et stocks.
 
 Le fichier `.env` reste local et ignoré par Git. Le script actualise uniquement les variables d'URL (`KEYCLOAK_PUBLIC_URL`, `FRONTEND_PUBLIC_URL`, `API_PUBLIC_URL`) à chaque démarrage dans Codespaces ; les mots de passe déjà présents sont conservés. Ne le commite jamais et ne communique aucun de ses secrets. Lors d'un nouveau Codespace, le domaine public est recalculé automatiquement.
 
@@ -59,14 +62,16 @@ Le service ponctuel `keycloak-client-config` doit se terminer avec le code 0. Il
 
 Les URL sont enregistrées explicitement. Aucun joker global sur `app.github.dev` n'est utilisé. Ce provisionnement est exécuté même si le realm `pme` existait déjà dans le volume H2 : Keycloak ignore volontairement les fichiers d'import d'un realm déjà présent.
 
-Appliquer ensuite les migrations et préparer les données de démonstration :
+Les migrations et le seed sont désormais exécutés automatiquement par `scripts/dev-up.sh` après le démarrage et le contrôle de santé de l'API. Il n'est normalement plus nécessaire de lancer ces commandes manuellement.
+
+Pour les relancer volontairement (par exemple après avoir ajouté une migration ou modifié les données de démonstration) :
 
 ```bash
 docker compose exec -T api alembic upgrade head
 docker compose exec -T api python -m app.seed_demo
 ```
 
-La commande de seed est idempotente : elle vérifie les magasins, produits et stocks sans remettre à zéro les quantités déjà modifiées.
+Alembic applique uniquement les migrations manquantes. Le seed est idempotent : il ajoute les magasins, produits et lignes de stock absents, sans écraser les données existantes ni remettre les quantités à zéro.
 
 Vérifier la découverte OIDC depuis le Codespace :
 
