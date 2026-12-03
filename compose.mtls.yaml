@@ -50,6 +50,7 @@ services:
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
+      - FOWNER
 
   api-mtls-certs-init:
     image: petite-maison-epouvante-api:0.1.0
@@ -100,6 +101,7 @@ services:
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
+      - FOWNER
 
   db:
     depends_on:
