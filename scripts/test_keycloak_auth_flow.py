@@ -27,6 +27,8 @@ import httpx
 TIMEOUT_SECONDS = 20
 REALM = "pme"
 CLIENT_ID = "pme-web"
+ADMIN_REALM = "master"
+ADMIN_CONSOLE_CLIENT_ID = "security-admin-console"
 REDIRECT_URI = "http://localhost:8000/docs/oauth2-redirect"
 
 
@@ -167,14 +169,15 @@ def admin_request(
     *,
     data: Any = None,
     method: str = "GET",
+    realm: str = REALM,
 ) -> tuple[int, Message, bytes]:
-    """Appeler l'API d'administration du realm PME."""
+    """Appeler l'API d'administration d'un realm Keycloak."""
     body = json.dumps(data).encode("utf-8") if data is not None else None
     headers = {"Authorization": f"Bearer {admin_token}"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     return request_response(
-        f"{keycloak_url}/admin/realms/{REALM}/{path.lstrip('/')}",
+        f"{keycloak_url}/admin/realms/{realm}/{path.lstrip('/')}",
         data=body,
         headers=headers,
         method=method,
@@ -296,6 +299,84 @@ def require_client_redirect_configuration(
         raise RuntimeError("Une redirection OIDC trop permissive a été détectée.")
 
     print("Redirections et origines OIDC exactes configurées pour les ports locaux.")
+
+
+def require_admin_console_origin(
+    keycloak_url: str,
+    admin_token: str,
+) -> None:
+    """Vérifier l'origine CORS du client admin avec une vraie requête au token endpoint."""
+    url = urlsplit(keycloak_url)
+    origin = f"{url.scheme}://{url.netloc}"
+    clients_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            f"clients?clientId={ADMIN_CONSOLE_CLIENT_ID}",
+            realm=ADMIN_REALM,
+        ),
+        {200},
+        "lecture du client security-admin-console",
+    )
+    clients = json.loads(clients_body)
+    client = next(
+        (
+            item
+            for item in clients
+            if isinstance(item, dict) and item.get("clientId") == ADMIN_CONSOLE_CLIENT_ID
+        ),
+        None,
+    )
+    if not isinstance(client, dict) or not isinstance(client.get("id"), str):
+        raise RuntimeError("Le client security-admin-console est introuvable dans master.")
+
+    representation_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            f"clients/{client['id']}",
+            realm=ADMIN_REALM,
+        ),
+        {200},
+        "lecture de l'origine CORS de security-admin-console",
+    )
+    representation = json.loads(representation_body)
+    web_origins = representation.get("webOrigins")
+    if not isinstance(web_origins, list) or origin not in web_origins:
+        raise RuntimeError(
+            "L'origine publique Keycloak n'est pas enregistrée sur security-admin-console : "
+            f"{origin}."
+        )
+
+    # Une autorisation dans la représentation Admin API ne suffit pas à valider
+    # le comportement CORS du navigateur : on interroge le même endpoint que
+    # celui qui répond « Invalid origin » dans la console d'administration.
+    token_url = f"{keycloak_url}/realms/{ADMIN_REALM}/protocol/openid-connect/token"
+    status_code, response_headers, body = request_response(
+        token_url,
+        data=encode_form(
+            {
+                "grant_type": "authorization_code",
+                "client_id": ADMIN_CONSOLE_CLIENT_ID,
+                "code": "invalid-cors-probe",
+                "redirect_uri": f"{keycloak_url}/admin/master/console/",
+                "code_verifier": secrets.token_urlsafe(48),
+            }
+        ),
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": origin,
+        },
+        method="POST",
+    )
+    allowed_origin = response_headers.get("Access-Control-Allow-Origin")
+    if status_code == 403 or b"Invalid origin" in body or allowed_origin != origin:
+        raise RuntimeError(
+            "Keycloak refuse encore l'origine CORS de la console d'administration "
+            f"(HTTP {status_code}, origine attendue : {origin})."
+        )
+
+    print(f"Origine CORS de security-admin-console vérifiée par le token endpoint : {origin}.")
 
 
 def get_client_protocol_mappers(
@@ -685,6 +766,7 @@ def main() -> None:
         raise RuntimeError("Le document de découverte ne fournit pas les endpoints OIDC.")
 
     admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
+    require_admin_console_origin(keycloak_url, admin_token)
     default_scopes = get_default_client_scopes(keycloak_url, admin_token)
     print(f"Scopes par défaut réellement attachés à pme-web : {sorted(default_scopes)}")
     require_client_redirect_configuration(keycloak_url, admin_token)
