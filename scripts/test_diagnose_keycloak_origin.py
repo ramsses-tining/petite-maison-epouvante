@@ -19,9 +19,7 @@ class ForwardedPortHeadersTests(unittest.TestCase):
             "GITHUB_TOKEN": "test-token-value",
         }
         with patch.dict(os.environ, environment, clear=True):
-            headers = forwarded_port_headers(
-                "https://test-codespace-8081.app.github.dev"
-            )
+            headers = forwarded_port_headers("https://test-codespace-8081.app.github.dev")
 
         self.assertEqual(headers, {"X-Github-Token": "test-token-value"})
 
