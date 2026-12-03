@@ -5,6 +5,7 @@ import {
   postProtectedJson,
   putProtectedJson,
 } from "../api/client.js";
+import "./AdminPanel.css";
 
 const EMPTY_PRODUCT = {
   sku: "",
@@ -242,7 +243,6 @@ export default function AdminPanel({ auth, stores, onCatalogueChanged }) {
     }
   }
 
-  const selectedProduct = products.find((product) => product.id === selectedProductId);
   const selectedStock = stocks.find((stock) => stock.product_id === selectedProductId);
 
   return (
