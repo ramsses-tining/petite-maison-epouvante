@@ -166,10 +166,11 @@ jobs:
       - name: Générer des secrets temporaires pour les tests d'intégration
         shell: bash
         run: |
-          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "POSTGRES_EXPORTER_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          for key in POSTGRES_PASSWORD KEYCLOAK_ADMIN_PASSWORD POSTGRES_EXPORTER_PASSWORD GRAFANA_ADMIN_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+          done
           echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
 
       - name: Construire et démarrer les services
@@ -445,6 +446,37 @@ jobs:
           if [ "$metrics_ready" -ne 1 ]; then
             echo "Les métriques HTTP FastAPI ne sont pas encore disponibles."
             docker compose logs api prometheus
+            exit 1
+          fi
+
+          keycloak_events_file="/tmp/pme-keycloak-login-events.json"
+          keycloak_events_ready=0
+          for attempt in {1..20}; do
+            if curl --fail --silent --show-error --get \
+              --data-urlencode 'query=sum(keycloak_user_events_total{event="login"})' \
+              "$prometheus_url/api/v1/query" -o "$keycloak_events_file"; then
+              if python - "$keycloak_events_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          rows = payload.get("data", {}).get("result", [])
+          total = sum(float(row["value"][1]) for row in rows)
+          if total < 1:
+              raise SystemExit("Aucun événement de connexion Keycloak n'a été collecté.")
+          print(f"Métriques agrégées de connexion Keycloak vérifiées : {total:g} événement(s).")
+          PY
+              then
+                keycloak_events_ready=1
+                break
+              fi
+            fi
+            sleep 3
+          done
+          if [ "$keycloak_events_ready" -ne 1 ]; then
+            echo "Les événements de connexion Keycloak ne sont pas encore collectés."
+            docker compose logs keycloak prometheus
             exit 1
           fi
 

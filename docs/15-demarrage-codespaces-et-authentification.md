@@ -1,236 +1,192 @@
-# Démarrer le projet dans Codespaces et tester la boutique
+# Démarrer le projet dans Codespaces et tester l'authentification
 
-Ce guide permet de démarrer PostgreSQL, FastAPI, Keycloak et la boutique React dans un Codespace, puis de consulter les produits et de se connecter avec son propre compte.
+Ce guide décrit le démarrage reproductible de la boutique dans un Codespace neuf, l'accès à la console Keycloak, la création d'un compte client et la vérification de la supervision.
 
-## Vue d'ensemble — services dans Codespaces
+## 1. Créer le Codespace
 
-Le navigateur accède aux ports transférés en visibilité privée. À l'intérieur du Codespace, React relaie les appels `/api` vers FastAPI ; l'API échange avec PostgreSQL et Keycloak sur le réseau Docker.
+1. Ouvrir le dépôt GitHub et sélectionner la branche `develop`.
+2. Cliquer sur **Code → Codespaces → Create codespace on develop**.
+3. Attendre la préparation complète du Dev Container.
+4. Ouvrir un terminal VS Code depuis la racine du dépôt.
 
-```mermaid
-flowchart TB
-    subgraph Browser["🌐 Navigateur de l'utilisateur"]
-        user["👤 Client"]
-    end
-    subgraph Codespace["☁️ GitHub Codespaces · ports privés"]
-        subgraph Compose["🐳 Docker Compose"]
-            web["🛍️ React / Vite<br/>5173"]
-            api["🛡️ FastAPI<br/>8000"]
-            kc["🪪 Keycloak<br/>8080 interne"]
-            db[("🗄️ PostgreSQL<br/>5432")]
-            web -->|"/api"| api
-            api -->|"SQL"| db
-            api -->|"JWKS"| kc
-        end
-        ports["🔀 Transfert de ports<br/>5173 · 8000 · 8081"]
-    end
-    user -->|"HTTPS vers le port 5173"| ports
-    user <-->|"HTTPS / OIDC · port 8081"| ports
-    ports --> web
-    ports --> kc
-    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
-    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
-    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
-    class user client;
-    class web,api,kc,ports app;
-    class db data;
-```
-
-## 1. Ouvrir Codespaces
-
-1. Ouvrir le dépôt GitHub : https://github.com/ramsses-tining/petite-maison-epouvante
-2. Sélectionner la branche develop.
-3. Cliquer sur Code → Codespaces → Create codespace on develop.
-4. Attendre la préparation de VS Code dans le navigateur.
-5. Ouvrir un terminal avec Terminal → New Terminal.
-
-La configuration du Dev Container transfère automatiquement trois ports, tous configurés en visibilité Private :
+Le Dev Container transfère les ports nécessaires et les déclare privés :
 
 | Port | Service |
-|---|---|
+|---:|---|
 | 5173 | Boutique React |
 | 8000 | API FastAPI et Swagger UI |
 | 8081 | Keycloak et console d'administration |
+| 3000 | Grafana |
+| 9090 | Prometheus |
 
-Si un port n'apparaît pas dans l'onglet Ports, l'ajouter avec Forward a Port puis saisir son numéro. Ne pas rendre ces ports publics.
+La feature Docker-in-Docker du Dev Container reste épinglée à une version et à un digest SHA-256. Ne supprime pas le digest de `.devcontainer/devcontainer.json`.
 
-## 2. Créer le fichier local de configuration
+## 2. Démarrer en une commande
 
-Toutes les commandes suivantes sont à exécuter depuis la racine du dépôt.
-
-    cp .env.example .env
-
-    POSTGRES_PASSWORD="$(openssl rand -hex 32)"
-    KEYCLOAK_ADMIN_PASSWORD="$(openssl rand -hex 32)"
-    KEYCLOAK_PUBLIC_URL="https://$CODESPACE_NAME-8081.$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
-
-    sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$POSTGRES_PASSWORD|" .env
-    sed -i "s|^KEYCLOAK_ADMIN_PASSWORD=.*|KEYCLOAK_ADMIN_PASSWORD=$KEYCLOAK_ADMIN_PASSWORD|" .env
-    sed -i "s|^KEYCLOAK_PUBLIC_URL=.*|KEYCLOAK_PUBLIC_URL=$KEYCLOAK_PUBLIC_URL|" .env
-
-    printf 'Boutique  : https://%s-5173.%s\n' "$CODESPACE_NAME" "$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
-    printf 'API       : https://%s-8000.%s\n' "$CODESPACE_NAME" "$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
-    printf 'Keycloak  : %s\n' "$KEYCLOAK_PUBLIC_URL"
-
-Le fichier .env est ignoré par Git. Ne jamais le committer ni partager les mots de passe qu'il contient.
-
-## 3. Démarrer les services
-
-Toujours depuis la racine du dépôt :
-
-    docker compose config --quiet
-    docker compose up --build -d
-    docker compose ps
-
-La première construction télécharge les images et les dépendances de la boutique. Une fois PostgreSQL démarré, appliquer les migrations et créer les produits/magasins de démonstration :
-
-    docker compose exec -T api alembic upgrade head
-    docker compose exec -T api python -m app.seed_demo
-
-La commande de données de démonstration est idempotente : elle ne crée pas de doublons et ne remet pas les quantités existantes à zéro.
-
-Vérifier que les services sont présents :
-
-    docker compose ps
-
-Tu dois retrouver notamment petite-maison-frontend, petite-maison-api, petite-maison-keycloak et petite-maison-db.
-
-## 4. Ouvrir le site
-
-Dans l'onglet Ports de VS Code, ouvrir le port 5173 dans le navigateur. C'est l'adresse de la boutique.
-
-Tu peux également ouvrir :
-- le port 8000 pour Swagger UI ;
-- le port 8081 pour la console Keycloak, à l'adresse suivie de /admin.
-
-Le compte d'administration Keycloak initial est admin. Pour retrouver le mot de passe généré dans ton fichier local :
-
-    grep '^KEYCLOAK_ADMIN_PASSWORD=' .env
-
-Ne pas transmettre ce mot de passe.
-
-## 5. Autoriser la redirection de la boutique dans Keycloak
-
-Le client public pme-web utilise Authorization Code avec PKCE S256. Chaque Codespace possède son propre domaine. Il faut donc ajouter l'URL de retour exacte de la boutique.
-
-1. Dans la console Keycloak, choisir le realm pme (pas master).
-2. Ouvrir Clients → pme-web → Settings.
-3. Dans Valid redirect URIs, conserver les deux URL Swagger locales et ajouter l'URL de la boutique :
-
-    https://NOM-DU-CODESPACE-5173.DOMAINE-DE-TRANSFERT/
-
-Remplacer le nom et le domaine par l'adresse réelle du port 5173 dans l'onglet Ports. L'URL doit se terminer par /. Enregistrer les modifications.
-
-Dans Valid Post Logout Redirect URIs, conserver le signe + pour réutiliser les mêmes adresses que Valid redirect URIs. Cette valeur est également présente dans l'export du realm du dépôt. Si tu as déjà un realm importé avant cette modification, ajoute-la manuellement dans ce champ.
-
-Ne pas mettre de joker dans le nom d'hôte. Pour un Codespace existant, cette modification manuelle est nécessaire même si le fichier de realm du dépôt contient déjà les callbacks locaux localhost:5173.
-
-## 6. Créer ton compte client
-
-Dans le realm pme :
-
-1. Ouvrir Users → Create new user.
-2. Choisir un nom d'utilisateur, par exemple client-demo.
-3. Enregistrer l'utilisateur.
-4. Dans Credentials, créer un mot de passe de démonstration et définir Temporary: Off.
-5. Dans Role mapping → Assign role, attribuer le rôle de realm customer.
-
-Le compte et le mot de passe restent dans la base Keycloak de ton environnement. Aucun compte de démonstration n'est codé en dur dans le dépôt.
-
-## 7. Tester la boutique et l'authentification
-
-1. Revenir sur le port 5173 : les trois produits de démonstration doivent apparaître.
-2. Dans Votre boutique, choisir Paris Centre ou Lyon Centre. Les quantités affichées changent selon le magasin.
-3. Ouvrir la fiche d'un article pour voir son descriptif, son prix et son stock de démonstration.
-4. Cliquer sur Se connecter.
-5. Keycloak affiche son formulaire de connexion. Saisir le compte créé précédemment.
-6. Après le retour vers la boutique, le nom d'utilisateur et les rôles validés par l'API sont affichés dans l'espace prévu à cet effet.
-
-La consultation du catalogue et des stocks reste publique en lecture. Les routes backend de commandes sont protégées par le rôle customer : POST /orders crée une commande, GET /orders liste les commandes du compte connecté et GET /orders/{order_id} consulte l'une de ses commandes. Le panier et l'historique dans l'interface React seront raccordés dans une étape suivante. Aucun paiement réel n'est présent. Voir docs/17-commandes-client.md.
-
-Tu peux vérifier séparément l'API depuis Swagger sur le port 8000 : GET /products, GET /stores et GET /auth/me après avoir cliqué sur Authorize.
-
-## 8. Commandes utiles au quotidien
-
-Voir l'état des conteneurs :
-
-    docker compose ps
-
-Consulter les journaux de la boutique :
-
-    docker compose logs -f frontend
-
-Consulter les journaux de Keycloak :
-
-    docker compose logs -f keycloak
-
-Relancer les services :
-
-    docker compose up -d
-
-Arrêter les services sans supprimer les données :
-
-    docker compose down
-
-Attention : docker compose down -v supprime les volumes PostgreSQL, Keycloak et les dépendances locales du frontend. Ne l'utiliser que pour repartir volontairement de zéro.
-
-Quand tu as fini, arrêter aussi le Codespace depuis GitHub pour ne pas consommer inutilement les quotas.
-
-
-## 9. Démarrer la supervision locale
-
-La pile Prometheus/Grafana est optionnelle et ne démarre pas avec les services métier par défaut. Pour la préparer, vérifier que les deux secrets suivants existent dans le fichier local `.env` :
-
-- `POSTGRES_EXPORTER_PASSWORD` : mot de passe du compte de collecte PostgreSQL ;
-- `GRAFANA_ADMIN_PASSWORD` : mot de passe administrateur de Grafana.
-
-Si ton fichier `.env` a été créé avant cette évolution, tu peux générer les valeurs manquantes avec cette commande depuis la racine :
+Depuis le terminal, exécuter :
 
 ```bash
-for key in POSTGRES_EXPORTER_PASSWORD GRAFANA_ADMIN_PASSWORD; do
-  if ! grep -Eq "^$key=.{1,}$" .env; then
-    value="$(openssl rand -hex 32)"
-    if grep -q "^$key=" .env; then
-      sed -i "s|^$key=.*|$key=$value|" .env
-    else
-      printf '%s=%s\n' "$key" "$value" >> .env
-    fi
-  fi
-done
+bash scripts/dev-up.sh
 ```
 
-Démarrer ensuite le profil optionnel :
+Le script :
+- crée `.env` depuis `.env.example` s'il n'existe pas ;
+- génère les secrets manquants pour PostgreSQL, Keycloak, l'exporter et Grafana ;
+- détecte automatiquement `CODESPACE_NAME` et `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` ;
+- calcule les URL HTTPS transférées des ports 5173, 8000 et 8081 ;
+- transmet ces URL à Docker Compose sans écrire le domaine temporaire dans `.env` ;
+- démarre la boutique et la supervision ;
+- attend le provisionnement du client OIDC avant de démarrer l'API puis le frontend.
+
+Le fichier `.env` reste local et ignoré par Git. Ne le commite jamais et ne communique aucun de ses mots de passe. Lors d'un nouveau Codespace, le domaine public est recalculé : ne réutilise pas manuellement l'URL transférée d'un ancien environnement.
+
+## 3. Vérifier le démarrage et Keycloak
+
+Vérifier l'état des conteneurs :
 
 ```bash
-docker compose --profile observability config --quiet
-docker compose --profile observability up -d
 docker compose --profile observability ps
+docker compose ps -a keycloak-client-config
+docker compose logs --no-log-prefix keycloak-client-config
 ```
 
-Deux ports privés supplémentaires sont transférés dans Codespaces :
+Le service ponctuel `keycloak-client-config` doit se terminer avec le code 0. Il vérifie que Keycloak est prêt puis met à jour, par l'API d'administration, le client public `pme-web` :
+- la redirection vers la boutique sur le port 5173 ;
+- le callback Swagger `/docs/oauth2-redirect` sur le port 8000 ;
+- les origines CORS exactes correspondantes ;
+- le maintien du flux Authorization Code avec PKCE S256.
 
-| Port | Service |
+Les URL sont enregistrées explicitement. Aucun joker global sur `app.github.dev` n'est utilisé. Ce provisionnement est exécuté même si le realm `pme` existait déjà dans le volume H2 : Keycloak ignore volontairement les fichiers d'import d'un realm déjà présent.
+
+Appliquer ensuite les migrations et préparer les données de démonstration :
+
+```bash
+docker compose exec -T api alembic upgrade head
+docker compose exec -T api python -m app.seed_demo
+```
+
+La commande de seed est idempotente : elle vérifie les magasins, produits et stocks sans remettre à zéro les quantités déjà modifiées.
+
+Vérifier la découverte OIDC depuis le Codespace :
+
+```bash
+KEYCLOAK_URL="https://${CODESPACE_NAME}-8081.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+curl -fsS "$KEYCLOAK_URL/realms/pme/.well-known/openid-configuration" \
+  | python -c 'import json,sys; d=json.load(sys.stdin); print("issuer:",d["issuer"]); assert d["issuer"] == "'"$KEYCLOAK_URL"'/realms/pme"'
+```
+
+Le champ `issuer` doit correspondre à l'URL publique du port 8081 suivie de `/realms/pme`.
+
+## 4. Ouvrir la boutique et la console Keycloak
+
+Dans l'onglet **Ports**, ouvrir les ports :
+- **5173** pour la boutique ;
+- **8081** pour Keycloak ;
+- **8000** pour Swagger ;
+- **3000** pour Grafana ;
+- **9090** pour Prometheus.
+
+Conserver la visibilité **Private** pour tous ces ports.
+
+### Connexion à la console d'administration
+
+Ouvrir l'URL du port 8081 suivie de `/admin/`.
+
+La connexion à la console se fait dans le realm **master**, avec le compte d'administration :
+- identifiant : `KEYCLOAK_ADMIN_USERNAME` (par défaut `admin`) ;
+- mot de passe : `KEYCLOAK_ADMIN_PASSWORD` dans le fichier local `.env`.
+
+Ce compte admin est différent d'un compte client de la boutique. Après connexion, sélectionner le realm **pme** dans le sélecteur de realm pour gérer les utilisateurs de la boutique.
+
+Ne partage jamais le mot de passe administrateur.
+
+## 5. Créer ton propre compte client
+
+Dans la console Keycloak, après avoir sélectionné le realm **pme** :
+
+1. Ouvrir **Users → Create new user**.
+2. Choisir un nom d'utilisateur et, si souhaité, une adresse e-mail.
+3. Enregistrer l'utilisateur.
+4. Dans **Credentials**, définir un mot de passe et mettre **Temporary** sur **Off**.
+5. Dans **Role mapping → Assign role**, filtrer les rôles du realm et attribuer `customer`.
+
+Aucun utilisateur ni mot de passe client n'est fourni en dur dans le dépôt. Le compte créé est enregistré dans la base Keycloak de ce Codespace.
+
+## 6. Tester la connexion sur la boutique
+
+1. Ouvrir le port **5173**.
+2. Vérifier que les trois produits de démonstration apparaissent.
+3. Cliquer sur **Se connecter**.
+4. La page Keycloak doit s'ouvrir sur le domaine HTTPS du port 8081.
+5. Saisir le nom d'utilisateur et le mot de passe du compte créé dans le realm `pme`.
+6. Après authentification, Keycloak doit rediriger vers la boutique sur le port 5173.
+
+Le frontend utilise le client public `pme-web` avec Authorization Code + PKCE S256. Le mot de passe n'est jamais envoyé à FastAPI. L'API valide le jeton Bearer, l'émetteur, l'audience, la signature et les rôles.
+
+Pour tester séparément Swagger, ouvrir le port **8000**, ajouter `/docs`, cliquer sur **Authorize** et utiliser le même compte client. Le callback Swagger du port 8000 est lui aussi provisionné automatiquement.
+
+### Si la connexion échoue
+
+Consulter d'abord le service d'initialisation et les journaux Keycloak :
+
+```bash
+docker compose logs --no-log-prefix keycloak-client-config
+docker compose logs --tail=150 keycloak
+```
+
+Vérifier aussi que le champ `issuer` de la découverte OIDC correspond au domaine du port 8081 et que le compte client possède le rôle `customer`.
+
+Si l'écran d'administration affiche encore « service actuellement instable », ouvrir les outils développeur du navigateur (**F12 → Network**), recharger la page et relever la première requête en échec (URL et statut HTTP) vers le port 8081. Ne pas copier de cookie, de jeton ou d'en-tête `Authorization` dans un message. Cette erreur de console doit être distinguée d'un refus de redirection du client `pme-web`.
+
+## 7. Ce que la supervision observe réellement
+
+La pile est démarrée avec le profil `observability`. Prometheus interroge ses quatre cibles toutes les 15 secondes :
+
+| Cible | Données collectées |
 |---|---|
-| 3000 | Grafana — tableau de bord |
-| 9090 | Prometheus — cibles et requêtes |
+| `fastapi` | Nombre de requêtes HTTP, méthode, route normalisée, codes de statut, durée des requêtes et requêtes en cours |
+| `postgres` | Disponibilité PostgreSQL et statistiques exposées par `postgres_exporter`, dont les connexions et statistiques des bases |
+| `keycloak` | Métriques natives publiées par Keycloak sur le port de management 9000, plus les compteurs agrégés de connexions |
+| `prometheus` | État du collecteur lui-même |
 
-Dans l'onglet Ports, conserver **Private** pour les deux. Ouvrir le port 3000 pour Grafana. L'identifiant initial est `admin`; le mot de passe se trouve dans ton fichier `.env` :
+Le tableau Grafana **PME - Vue générale** affiche actuellement :
+- le nombre de cibles disponibles ;
+- le débit des requêtes API ;
+- la proportion de réponses HTTP 5xx ;
+- la latence API au percentile 95 (p95) ;
+- le nombre de connexions PostgreSQL ;
+- l'état de PostgreSQL ;
+- l'état de Keycloak ;
+- le débit agrégé des connexions Keycloak réussies et des échecs de connexion.
+
+Keycloak expose aussi le compteur `keycloak_user_events_total`. Seuls les événements `login`, `logout`, `refresh_token` et `code_to_token` sont collectés. Les compteurs sont agrégés par realm ; aucun nom d'utilisateur, adresse e-mail, identifiant de session ou jeton n'est exposé. Ils sont remis à zéro au redémarrage de Keycloak.
+
+Deux règles Prometheus sont configurées : cible indisponible pendant une minute et taux d'erreurs serveur API supérieur à 5 % pendant deux minutes. Elles sont consultables dans Prometheus, mais aucun e-mail ou message n'est envoyé : Alertmanager n'est pas encore installé.
+
+Cette première version ne mesure pas les connexions réussies/échouées par compte, les actions détaillées d'un utilisateur, les paniers, les ventes, les logs centralisés, les traces distribuées, ni le CPU/RAM de chaque conteneur ou de l'hôte. Le frontend React n'expose pas encore de métriques propres. Les labels de l'API n'incluent ni identifiant utilisateur, ni e-mail, ni jeton.
+
+Pour vérifier les cibles, ouvrir Prometheus → **Status → Targets**. Les quatre cibles attendues doivent être `UP`.
+
+## 8. Commandes courantes
 
 ```bash
-grep '^GRAFANA_ADMIN_PASSWORD=' .env
-```
+# État de tous les services
+docker compose --profile observability ps
 
-Le tableau **PME - Vue générale** est chargé automatiquement. Sur le port 9090, ouvrir **Status → Targets** dans Prometheus : les cibles attendues sont FastAPI, PostgreSQL, Keycloak et Prometheus lui-même.
+# Journaux Keycloak
+docker compose logs -f keycloak
 
-Pour arrêter uniquement la supervision sans interrompre la boutique :
+# Journaux du provisionnement OIDC
+docker compose logs keycloak-client-config
 
-```bash
+# Arrêter uniquement la supervision
 docker compose stop grafana prometheus postgres-exporter
-```
 
-Pour la redémarrer :
-
-```bash
+# Redémarrer la supervision
 docker compose --profile observability up -d
+
+# Arrêter les services sans supprimer les données
+docker compose down
 ```
 
-Les commandes détaillées, les métriques et les limites sont présentées dans [Supervision locale avec Prometheus et Grafana](19-supervision-prometheus-grafana.md). Ne jamais rendre publics les ports 3000 et 9090.
+Ne pas utiliser `docker compose down -v` sauf si tu souhaites volontairement supprimer les volumes PostgreSQL, Keycloak, Grafana et Prometheus. Cette suppression efface les comptes Keycloak et les données de démonstration.

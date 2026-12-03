@@ -237,6 +237,67 @@ def get_default_client_scopes(
     }
 
 
+def require_client_redirect_configuration(
+    keycloak_url: str,
+    admin_token: str,
+) -> None:
+    """Vérifier que le provisionneur a enregistré les callbacks locaux exacts."""
+    clients_body = require_admin_success(
+        admin_request(keycloak_url, admin_token, "clients?clientId=pme-web"),
+        {200},
+        "lecture des redirections du client pme-web",
+    )
+    clients = json.loads(clients_body)
+    client = next(
+        (item for item in clients if item.get("clientId") == CLIENT_ID),
+        None,
+    )
+    if not isinstance(client, dict) or not isinstance(client.get("id"), str):
+        raise RuntimeError("Le client pme-web est introuvable pour vérifier ses redirections.")
+
+    representation_body = require_admin_success(
+        admin_request(
+            keycloak_url,
+            admin_token,
+            f"clients/{client['id']}",
+        ),
+        {200},
+        "lecture de la configuration du client pme-web",
+    )
+    representation = json.loads(representation_body)
+    expected_redirects = {
+        "http://localhost:5173/",
+        "http://127.0.0.1:5173/",
+        "http://localhost:8000/docs/oauth2-redirect",
+        "http://127.0.0.1:8000/docs/oauth2-redirect",
+    }
+    expected_origins = {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    }
+    redirect_uris = set(representation.get("redirectUris", []))
+    web_origins = set(representation.get("webOrigins", []))
+    if redirect_uris != expected_redirects:
+        raise RuntimeError(
+            "Les URL de redirection du client pme-web ne correspondent pas aux URL "
+            f"locales attendues : {sorted(redirect_uris)!r}."
+        )
+    if web_origins != expected_origins:
+        raise RuntimeError(
+            "Les origines CORS du client pme-web ne correspondent pas aux URL "
+            f"locales attendues : {sorted(web_origins)!r}."
+        )
+    attributes = representation.get("attributes", {})
+    if attributes.get("pkce.code.challenge.method") != "S256":
+        raise RuntimeError("Le client pme-web n'impose plus PKCE S256.")
+    if any("*" in uri for uri in redirect_uris):
+        raise RuntimeError("Une redirection OIDC trop permissive a été détectée.")
+
+    print("Redirections et origines OIDC exactes configurées pour les ports locaux.")
+
+
 def get_client_protocol_mappers(
     keycloak_url: str,
     admin_token: str,
@@ -626,6 +687,7 @@ def main() -> None:
     admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
     default_scopes = get_default_client_scopes(keycloak_url, admin_token)
     print(f"Scopes par défaut réellement attachés à pme-web : {sorted(default_scopes)}")
+    require_client_redirect_configuration(keycloak_url, admin_token)
     if "pme-api" not in default_scopes:
         raise RuntimeError("Le scope pme-api n'est pas attaché par défaut à pme-web.")
     client_mappers = get_client_protocol_mappers(keycloak_url, admin_token)

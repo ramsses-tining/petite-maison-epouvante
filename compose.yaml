@@ -34,6 +34,10 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
+      KC_FEATURE_USER_EVENT_METRICS: enabled
+      KC_EVENT_METRICS_USER_ENABLED: "true"
+      KC_EVENT_METRICS_USER_EVENTS: login,logout,refresh_token,code_to_token
+      KC_EVENT_METRICS_USER_TAGS: realm
     ports:
       - "127.0.0.1:8081:8080"
     volumes:
@@ -45,6 +49,35 @@ services:
     depends_on:
       keycloak-data-permissions:
         condition: service_completed_successfully
+
+  keycloak-client-config:
+    image: petite-maison-epouvante-api:0.1.0
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    entrypoint:
+      - python
+      - -m
+      - app.ops.keycloak_client_config
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_MANAGEMENT_URL: http://keycloak:9000
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8000}
+    depends_on:
+      keycloak:
+        condition: service_started
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
 
   api:
     image: petite-maison-epouvante-api:0.1.0
@@ -75,8 +108,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      keycloak:
-        condition: service_started
+      keycloak-client-config:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD
