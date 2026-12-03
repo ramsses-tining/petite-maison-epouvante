@@ -14,6 +14,7 @@ DOCKERFILES = (
     Path("infra/postgres/Dockerfile"),
     Path("infra/keycloak/Dockerfile"),
     Path("frontend/Dockerfile"),
+    Path("infra/observability/grafana/Dockerfile"),
 )
 
 COMPOSE_FILE = Path("compose.yaml")
@@ -26,6 +27,7 @@ LOCAL_IMAGES = {
     "petite-maison-epouvante-keycloak:26.8.2-pme.2",
     "petite-maison-epouvante-postgres:18.7.0-pme.1",
     "petite-maison-epouvante-frontend:0.1.0",
+    "petite-maison-epouvante-grafana:13.3.2-pme.1",
 }
 
 
@@ -54,6 +56,12 @@ def main() -> int:
             if not match:
                 continue
             reference = match.group(1)
+            # "scratch" est une image virtuelle réservée par Docker, sans registre
+            # ni couches distantes à épingler. Toutes les vraies images restent
+            # soumises à l'exigence tag + digest SHA-256 ci-dessous.
+            if reference.lower() == "scratch":
+                checked += 1
+                continue
             if reference.startswith("$"):
                 errors.append(
                     f"{dockerfile}:{line_number}: FROM utilise une variable : {reference}"
