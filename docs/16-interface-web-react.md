@@ -1,41 +1,43 @@
-# Première interface web React
+# Interface web React, panier et commandes client
 
-## Vue d'ensemble — interface React et services
+## Vue d'ensemble — parcours web connecté
 
-React affiche le catalogue et les stocks. Keycloak gère l'ouverture de session, tandis que Vite relaie les appels API sur la même origine. Le panier et le parcours de commande côté interface restent une évolution distincte.
+La boutique permet désormais de consulter le catalogue, de préparer un panier et d'envoyer une commande au backend. Keycloak fournit l'identité OIDC ; l'API protège la création et l'historique par le rôle `customer`.
 
 ```mermaid
 flowchart LR
-    browser["🌐 Navigateur"] --> web["🛍️ React 19"]
-    browser <-->|"Authorization Code + PKCE"| kc["🪪 Keycloak"]
-    web -->|"/api via proxy Vite"| api["🛡️ FastAPI"]
-    api -->|"Lecture catalogue / stocks"| db[("🗄️ PostgreSQL")]
-    web -->|"Bearer token"| api
-    api -.->|"Validation signature / audience / rôles"| kc
+    visitor["👤 Visiteur"] --> storefront["🛍️ React / Vite"]
+    storefront --> catalog["📚 Catalogue et stocks"]
+    storefront --> cart["🧺 Panier local en mémoire"]
+    cart -->|"Connexion requise"| oidc["🪪 Keycloak · OIDC / PKCE"]
+    oidc -->|"Bearer token"| api["🛡️ FastAPI"]
+    api -->|"POST /orders"| reserve["🔒 Réservation transactionnelle"]
+    reserve --> db[("🗄️ PostgreSQL")]
+    api -->|"GET /orders"| history["📦 Historique privé"]
+    history --> storefront
     classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
     classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
-    class browser client;
-    class web,api,kc app;
+    class visitor client;
+    class storefront,catalog,cart,oidc,api,reserve,history app;
     class db data;
 ```
 
-## 1. Objectif de cette livraison
+## 1. Fonctionnalités disponibles
 
-Cette première interface permet de voir le projet sous la forme d'une boutique plutôt que de consulter uniquement des réponses JSON dans Swagger.
+- Afficher les produits actifs et rechercher par titre ou SKU.
+- Choisir un magasin et consulter la quantité de démonstration.
+- Ouvrir une fiche produit et ajouter un article au panier.
+- Modifier les quantités, retirer une ligne et consulter le sous-total indicatif.
+- Garder le panier en mémoire dans l'onglet : il n'est pas écrit dans `localStorage`.
+- Bloquer le changement de magasin tant que le panier contient des articles.
+- Exiger une session Keycloak avec le rôle `customer` pour valider la commande.
+- Envoyer la commande à `POST /orders` et afficher la confirmation renvoyée par l'API.
+- Afficher les commandes du compte connecté via `GET /orders`.
 
-Elle reste limitée au périmètre déjà implémenté par le backend :
-- afficher les produits actifs ;
-- rechercher un produit par titre ou SKU ;
-- choisir un magasin ;
-- consulter la quantité de démonstration dans ce magasin ;
-- afficher une fiche produit ;
-- se connecter et se déconnecter via Keycloak ;
-- vérifier l'identité avec GET /auth/me.
+Le panier peut être préparé avant la connexion. La commande et l'historique restent protégés par le backend.
 
-Le panier, la création de commande, l'historique client et l'administration ne sont pas simulés : les API correspondantes restent à développer.
-
-## 2. Choix techniques et versions
+## 2. Versions et dépendances
 
 | Composant | Version |
 |---|---|
@@ -45,34 +47,52 @@ Le panier, la création de commande, l'historique client et l'administration ne 
 | Vite | 8.4.0 |
 | Plugin React pour Vite | 6.3.0 |
 | Adaptateur JavaScript Keycloak | 26.2.5 |
-| Image Node | node:26.14.0-trixie-slim, épinglée par digest SHA-256 |
+| Image Node | `node:26.14.0-trixie-slim`, épinglée par digest SHA-256 |
 
-Les versions directes sont déclarées sans plage flottante dans frontend/package.json. Le Dockerfile n'utilise pas de tag latest.
+Les versions directes sont déclarées sans plage flottante dans `frontend/package.json`. Le Dockerfile n'utilise pas de tag `latest`.
 
-## 3. Architecture
+## 3. Appels API et sécurité
 
-Le frontend est une application React servie en développement par Vite sur le port 5173.
+Le navigateur appelle les chemins `/api/...` sur la même origine que le frontend. Vite relaie ces requêtes vers le service Docker `api:8000`.
 
-Le navigateur appelle les chemins /api/... sur la même origine que le frontend. Vite relaie ces requêtes vers le service Docker api:8000. Cela évite d'exposer une deuxième URL API dans le navigateur et évite d'ajouter une configuration CORS pour ce parcours de développement.
+Keycloak est contacté directement par le navigateur via `VITE_KEYCLOAK_URL`. Le client `pme-web` est public et utilise Authorization Code avec PKCE S256. Aucun secret client n'est embarqué dans React.
 
-Keycloak est contacté directement par le navigateur via l'URL publique définie dans KEYCLOAK_PUBLIC_URL. Le client pme-web est public et utilise Authorization Code avec PKCE S256. Aucun secret client n'est embarqué dans React.
+L'adaptateur Keycloak conserve le jeton en mémoire. Le frontend ne l'écrit pas dans `localStorage`. Le jeton est rafraîchi avant les appels protégés puis transmis dans l'en-tête `Authorization: Bearer`.
 
-L'adaptateur Keycloak conserve le jeton en mémoire. Le frontend ne l'écrit pas dans localStorage. Lorsqu'il appelle /api/auth/me, il rafraîchit le jeton si nécessaire et le transmet dans l'en-tête Authorization: Bearer.
+Pour créer une commande, le navigateur envoie uniquement :
 
-## 4. Catalogue et données
+```json
+{
+  "store_id": "UUID du magasin",
+  "items": [
+    {
+      "product_id": "UUID du produit",
+      "quantity": 2
+    }
+  ]
+}
+```
 
-Les produits sont lus depuis GET /products, les magasins depuis GET /stores et les stocks via GET /stores/{store_id}/products/{product_id}/availability.
+Aucun prix n'est transmis par React. Le backend recalcule les prix et les totaux depuis PostgreSQL. Une réponse HTTP 409 conserve le panier à l'écran afin que le client puisse corriger les quantités.
 
-Les visuels locaux sont des illustrations de démonstration associées aux SKU de données fictives :
+## 4. Historique client
+
+Lorsque la session est prête, React appelle `GET /auth/me` pour afficher le profil et les rôles. Si le rôle `customer` est présent, le frontend charge `GET /orders?limit=20&offset=0`.
+
+L'API filtre les commandes par le claim OIDC `sub`. Le frontend n'envoie aucun identifiant de propriétaire et ne peut pas consulter l'historique d'un autre compte.
+
+## 5. Données et visuels
+
+Les visuels locaux sont des illustrations de démonstration associées aux SKU :
 - PME-DEMO-001 : Le Grimoire des ombres ;
 - PME-DEMO-002 : La Nuit des corbeaux ;
 - PME-DEMO-003 : Les Archives interdites.
 
-Ils ne sont pas stockés en base et ne prétendent pas représenter de véritables photographies de produits. Le catalogue API ne possède pas encore de champ image.
+Ils ne sont pas stockés en base et ne prétendent pas représenter de véritables photographies de produits.
 
-## 5. Démarrage et vérification
+## 6. Démarrage et vérification
 
-Depuis la racine du dépôt, après avoir créé le fichier .env et défini ses mots de passe :
+Depuis la racine du dépôt, après avoir créé le fichier `.env` et défini ses mots de passe :
 
     docker compose config --quiet
     docker compose up --build -d
@@ -80,18 +100,20 @@ Depuis la racine du dépôt, après avoir créé le fichier .env et défini ses 
     docker compose exec -T api python -m app.seed_demo
     docker compose ps
 
-Le service frontend démarre avec Docker Compose. Il transfère son port 5173 dans Codespaces. Le guide docs/15-demarrage-codespaces-et-authentification.md décrit le compte utilisateur et la redirection à ajouter dans Keycloak.
+Le service frontend démarre avec Docker Compose et transfère son port 5173 dans Codespaces. Le guide [Démarrer le projet dans Codespaces](15-demarrage-codespaces-et-authentification.md) décrit le compte utilisateur et la redirection à ajouter dans Keycloak.
 
-Pour vérifier la compilation Vite dans le conteneur :
+Pour vérifier les tests des fonctions de panier et compiler la boutique :
 
+    docker compose exec -T frontend node --test tests/cart.test.js
     docker compose exec -T frontend node node_modules/vite/bin/vite.js build
 
-Les fichiers compilés sont produits dans frontend/dist. Le conteneur d'exécution n'embarque pas npm ni son cache : les commandes de démarrage et de compilation invoquent directement Node et Vite. Le service Compose reste volontairement un serveur Vite de développement ; ce n'est pas encore un déploiement de production.
+Les fichiers compilés sont produits dans `frontend/dist`. Le conteneur d'exécution n'embarque pas npm ni son cache : les commandes de démarrage et de compilation invoquent directement Node et Vite. Le service Compose reste volontairement un serveur Vite de développement ; ce n'est pas encore un déploiement de production.
 
-## 6. Limites et suite
+## 7. Limites
 
 - Les images sont des illustrations locales, pas des médias administrables.
-- Aucun panier ni commande n'est envoyé au backend.
-- Les commandes doivent ensuite être protégées par le rôle customer et liées au claim sub de Keycloak.
-- L'espace client et l'administration viendront après la réalisation des API métier.
-- Avant une livraison, il faudra ajouter un vrai verrouillage des dépendances npm et préparer une image de production séparée du serveur Vite de développement.
+- Le panier n'est pas conservé après fermeture ou rechargement de l'onglet.
+- Aucun paiement, remboursement ou annulation n'est implémenté.
+- Une commande créée réserve le stock et reçoit le statut `PENDING_PAYMENT` ; aucun débit bancaire n'est réalisé.
+- L'espace d'administration reste à développer.
+- Avant une livraison, il faudra préparer une image de production séparée du serveur Vite de développement et ajouter un verrouillage reproductible des dépendances npm.
