@@ -18,6 +18,8 @@ from urllib.request import Request, urlopen
 
 REALM = "pme"
 CLIENT_ID = "pme-web"
+ADMIN_REALM = "master"
+ADMIN_CONSOLE_CLIENT_ID = "security-admin-console"
 TIMEOUT_SECONDS = 10
 READY_TIMEOUT_SECONDS = 180
 RETRY_INTERVAL_SECONDS = 2
@@ -68,6 +70,38 @@ def build_client_settings(frontend_url: str, api_url: str) -> dict[str, list[str
         "webOrigins": list(dict.fromkeys(web_origins)),
     }
 
+
+def configure_admin_console_origin(internal_url: str, access_token: str, keycloak_public_url: str) -> list[str]:
+    """Autoriser l'origine exacte du Codespace sur le client de console Keycloak."""
+    origin = _origin(keycloak_public_url, "KEYCLOAK_PUBLIC_URL")
+    admin_base = f"{internal_url.rstrip('/')}/admin/realms/{ADMIN_REALM}"
+    clients = _request_json(
+        f"{admin_base}/clients?clientId={ADMIN_CONSOLE_CLIENT_ID}",
+        access_token=access_token,
+    )
+    client = next(
+        (item for item in clients if isinstance(item, dict) and item.get("clientId") == ADMIN_CONSOLE_CLIENT_ID),
+        None,
+    )
+    if not isinstance(client, dict) or not isinstance(client.get("id"), str):
+        raise RuntimeError(f"Le client {ADMIN_CONSOLE_CLIENT_ID} est introuvable dans {ADMIN_REALM}.")
+    client_id = client["id"]
+    representation = _request_json(f"{admin_base}/clients/{client_id}", access_token=access_token)
+    origins = representation.get("webOrigins")
+    if not isinstance(origins, list):
+        origins = []
+    if origin not in origins:
+        origins.append(origin)
+    representation["webOrigins"] = origins
+    _request_json(
+        f"{admin_base}/clients/{client_id}",
+        method="PUT",
+        payload=representation,
+        access_token=access_token,
+        expected_status=(204,),
+    )
+    print(f"Origine exacte de la console Keycloak autorisée : {origin}")
+    return origins
 
 def _request(
     url: str,
@@ -176,8 +210,9 @@ def configure_client(
     admin_password: str,
     frontend_url: str,
     api_url: str,
+    keycloak_public_url: str,
 ) -> dict[str, list[str]]:
-    """Mettre à jour uniquement les redirections et origines du client pme-web."""
+    """Mettre à jour les origines OIDC de la boutique et de la console admin."""
     settings = build_client_settings(frontend_url, api_url)
     wait_for_keycloak(management_url)
     token = _admin_token(internal_url, admin_username, admin_password)
@@ -223,6 +258,7 @@ def configure_client(
     for redirect_uri in settings["redirectUris"]:
         print(f"  - {redirect_uri}")
     print("Origines CORS explicites configurées ; PKCE S256 conservé.")
+    configure_admin_console_origin(internal_url, token, keycloak_public_url)
     return settings
 
 
@@ -236,6 +272,7 @@ def main() -> int:
             admin_password=os.environ["KEYCLOAK_ADMIN_PASSWORD"],
             frontend_url=os.environ.get("FRONTEND_PUBLIC_URL", "http://localhost:5173"),
             api_url=os.environ.get("API_PUBLIC_URL", "http://localhost:8000"),
+            keycloak_public_url=os.environ.get("KEYCLOAK_PUBLIC_URL", "http://localhost:8081"),
         )
     except KeyError as error:
         print(f"Variable d'environnement obligatoire absente : {error.args[0]}.", file=sys.stderr)
