@@ -180,8 +180,8 @@ jobs:
             # Conserver tous les findings HIGH/CRITICAL dans le SARIF publié,
             # y compris les CVE sans correctif encore disponible.
             echo "::group::Trivy image - rapport HIGH/CRITICAL $name ($image)"
+            # Garder le SARIF complet : les VEX documentées ne filtrent que le gate bloquant ci-dessous.
             trivy image \
-              --ignorefile .trivyignore.yaml \
               --scanners vuln,secret \
               --image-config-scanners secret \
               --severity HIGH,CRITICAL \
