@@ -110,9 +110,7 @@ def create_customer_order(
         order_id = order.id
 
     created_order = db.scalar(
-        select(Order)
-        .options(selectinload(Order.items))
-        .where(Order.id == order_id)
+        select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
     )
     if created_order is None:
         raise RuntimeError("La commande créée n'a pas pu être relue.")
