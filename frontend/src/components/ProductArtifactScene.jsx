@@ -258,6 +258,23 @@ export default function ProductArtifactScene({ product }) {
     let cleanup = () => {};
 
     async function start() {
+      const resources = new Set();
+      let renderer = null;
+      let observer = null;
+      let frameId = 0;
+
+      cleanup = () => {
+        window.cancelAnimationFrame(frameId);
+        observer?.disconnect();
+        resources.forEach((resource) => {
+          if (resource && typeof resource.dispose === "function") resource.dispose();
+        });
+        if (renderer) {
+          renderer.dispose();
+          renderer.domElement.remove();
+        }
+      };
+
       try {
         const THREE = await import("three");
         const mount = mountRef.current;
@@ -265,11 +282,10 @@ export default function ProductArtifactScene({ product }) {
 
         const compact = window.matchMedia("(max-width: 700px)").matches;
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const resources = new Set();
         const width = Math.max(mount.clientWidth, 1);
         const height = Math.max(mount.clientHeight, 1);
 
-        const renderer = new THREE.WebGLRenderer({
+        renderer = new THREE.WebGLRenderer({
           alpha: true,
           antialias: !compact,
           powerPreference: "low-power",
@@ -325,10 +341,9 @@ export default function ProductArtifactScene({ product }) {
           camera.updateProjectionMatrix();
           renderer.setSize(nextWidth, nextHeight);
         };
-        const observer = new ResizeObserver(resize);
+        observer = new ResizeObserver(resize);
         observer.observe(mount);
 
-        let frameId = 0;
         const render = (time = 0) => {
           const elapsed = time * 0.001;
           artifact.rotation.y = reducedMotion
@@ -350,16 +365,8 @@ export default function ProductArtifactScene({ product }) {
         }
 
         mount.dataset.ready = "true";
-        cleanup = () => {
-          window.cancelAnimationFrame(frameId);
-          observer.disconnect();
-          resources.forEach((resource) => {
-            if (resource && typeof resource.dispose === "function") resource.dispose();
-          });
-          renderer.dispose();
-          renderer.domElement.remove();
-        };
       } catch {
+        cleanup();
         if (!cancelled) setFailed(true);
       }
     }
