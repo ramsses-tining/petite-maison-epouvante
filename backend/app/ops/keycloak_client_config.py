@@ -96,9 +96,7 @@ def configure_admin_console_origin(
             f"Le client {ADMIN_CONSOLE_CLIENT_ID} est introuvable dans {ADMIN_REALM}."
         )
     client_id = client["id"]
-    representation = _request_json(
-        f"{admin_base}/clients/{client_id}", access_token=access_token
-    )
+    representation = _request_json(f"{admin_base}/clients/{client_id}", access_token=access_token)
     origins = representation.get("webOrigins")
     if not isinstance(origins, list):
         origins = []
