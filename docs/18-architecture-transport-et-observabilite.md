@@ -202,13 +202,13 @@ La pile est disponible à la demande via le profil Compose `observability`. Sans
 
 | Composant | Version épinglée | Rôle |
 |---|---|---|
-| Prometheus | `v3.16.0` | Collecte et règles d'alerte |
-| Grafana OSS | `13.2.7-slim` | Tableau de bord provisionné |
+| Prometheus | `v3.17.0-rc.0-distroless` (préversion temporaire) | Collecte et règles d'alerte |
+| Grafana OSS | `13.3.2-distroless` | Tableau de bord provisionné |
 | postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
 | Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
 | Client Prometheus Python | `0.26.0` | Exposition des métriques |
 
-Les trois images de conteneur sont épinglées par SHA-256 dans `compose.yaml`. Le compte PostgreSQL `pme_exporter` est créé par un service d'initialisation ponctuel et reçoit le rôle `pg_monitor`. Il ne réutilise pas les identifiants applicatifs pour la collecte.
+Les trois images de conteneur sont épinglées par SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` afin d'intégrer le correctif de `golang.org/x/net` absent de la stable 3.16.0 ; repasser sur une version stable corrigée dès que la 3.17.0 finale est publiée. Grafana utilise l'image distroless 13.3.2, sans shell ni gestionnaire de paquets ; le contrôle du mot de passe administrateur est effectué par un service BusyBox séparé. Le compte PostgreSQL `pme_exporter` est créé par un service d'initialisation ponctuel et reçoit le rôle `pg_monitor`. Il ne réutilise pas les identifiants applicatifs pour la collecte.
 
 | Composant | Rôle |
 |---|---|
@@ -220,6 +220,10 @@ Les trois images de conteneur sont épinglées par SHA-256 dans `compose.yaml`. 
 | Exporter de conteneurs | Suivre CPU, mémoire et redémarrages des conteneurs |
 
 Les versions et les digests des images seront déterminés au moment de l'implémentation et enregistrés dans Compose et les contrôles de pinning. Aucun tag flottant latest ne sera utilisé.
+
+
+
+Une exception Trivy très ciblée subsiste pour `CVE-2026-137181`, lié à OpenFGA 1.18.3 embarqué dans Grafana 13.3.2. Le feature toggle Zanzana est forcé à `false` et son cache de vérification est désactivé. Cette décision de mitigation est documentée avec expiration au 2 janvier 2027 dans `.trivyignore.yaml` ; le finding reste présent dans le rapport SARIF. Cette exception devra être supprimée dès que l'image Grafana embarquera OpenFGA 1.23.0 ou ultérieur, et avant toute activation de Zanzana.
 
 ### 5.2 Indicateurs applicatifs
 

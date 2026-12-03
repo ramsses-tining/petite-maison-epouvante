@@ -26,13 +26,13 @@ flowchart LR
 
 | Composant | Version | Rôle |
 |---|---|---|
-| Prometheus | `v3.16.0` | Collecte, stockage local et règles d'alerte |
-| Grafana OSS | `13.2.7-slim` | Tableau de bord provisionné |
+| Prometheus | `v3.17.0-rc.0-distroless` (préversion temporaire) | Collecte, stockage local et règles d'alerte |
+| Grafana OSS | `13.3.2-distroless` | Tableau de bord provisionné |
 | postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
 | Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
 | Client Prometheus Python | `0.26.0` | Exposition des métriques |
 
-Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
+Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` pour bénéficier du correctif `golang.org/x/net` ; repasser sur une version stable corrigée dès la sortie de la 3.17.0 finale. Grafana utilise la variante distroless 13.3.2 ; elle n'embarque pas de shell. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
 
 ## 2. Métriques collectées
 
@@ -53,13 +53,15 @@ Les labels HTTP utilisent les routes normalisées. Aucun identifiant client, jet
 | Keycloak management | 9000 | Réseau Docker uniquement |
 | FastAPI /metrics | 8000 | Accessible à Prometheus sur le réseau Docker ; le port API reste privé |
 
-Grafana exige un mot de passe administrateur local. L'accès anonyme et l'inscription publique sont désactivés. PostgreSQL Exporter n'utilise pas le compte applicatif. Le port de management de Keycloak n'est pas publié sur l'hôte.
+Grafana exige un mot de passe administrateur local. Un service BusyBox séparé vérifie que le secret est renseigné avant le démarrage de Grafana, car l'image distroless ne possède pas de shell. L'accès anonyme et l'inscription publique sont désactivés. Le moteur expérimental Zanzana/OpenFGA est explicitement désactivé. PostgreSQL Exporter n'utilise pas le compte applicatif. Le port de management de Keycloak n'est pas publié sur l'hôte.
 
 ## 4. Données et alertes
 
 Prometheus conserve sept jours de métriques, dans une limite de stockage de 512 Mo. Les règles fournies détectent les cibles indisponibles et un taux d'erreurs HTTP serveur soutenu.
 
 Les règles sont visibles dans l'interface Prometheus. Cette première version n'inclut pas Alertmanager : aucune notification e-mail, Slack ou Teams n'est envoyée.
+
+Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par une exception Trivy limitée au PURL concerné et expirant le 2 janvier 2027. Zanzana est forcé à `false` et son cache est désactivé ; le finding reste visible dans SARIF. L'exception devra disparaître lors de la mise à jour d'OpenFGA vers 1.23.0 ou ultérieure.
 
 ## 5. Limites
 

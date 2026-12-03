@@ -11,3 +11,18 @@ vulnerabilities:
       ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 ou une version ultérieure.
       Réexaminer cette exception avant son expiration et ne pas ignorer
       CVE-2026-114406.
+  - id: CVE-2026-137181
+    purls:
+      - "pkg:golang/github.com/openfga/openfga@v1.18.3"
+    expired_at: 2027-01-02
+    statement: >-
+      Exception temporaire et strictement limitée à la dépendance OpenFGA
+      embarquée dans Grafana 13.3.2. Ce CVE concerne le moteur d'autorisation
+      Zanzana/OpenFGA. Le dépôt force explicitement le feature toggle
+      zanzana à false ; dans Grafana 13.3.2, le registre déclare ce toggle
+      désactivé par défaut et le serveur Zanzana retourne un NoopServer
+      lorsqu'il est désactivé. Le cache de vérification Zanzana est également
+      explicitement désactivé. Le rapport SARIF conserve le finding ; cette
+      exception ne s'applique qu'à ce PURL et expire le 2 janvier 2027.
+      La retirer dès que l'image intègre OpenFGA 1.23.0 ou ultérieur, ou
+      si Zanzana est activé.
