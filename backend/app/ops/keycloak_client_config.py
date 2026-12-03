@@ -113,6 +113,7 @@ def configure_admin_console_origin(
     print(f"Origine exacte de la console Keycloak autorisée : {origin}")
     return origins
 
+
 def _request(
     url: str,
     *,
