@@ -110,7 +110,7 @@ Les services partagent actuellement le réseau par défaut de Compose. La segmen
 
 Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. En revanche, le dépôt ne fournit toujours pas de PKI interne, de certificats clients pour mTLS ni de reverse proxy TLS géré par le projet.
 
-Keycloak fonctionne avec start-dev et une base H2 locale. Le frontend reste servi par le serveur de développement Vite. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
+Keycloak fonctionne avec start-dev et une base H2 locale. Dans Codespaces, le script de démarrage calcule le hostname HTTPS du port 8081 à partir des variables officielles de l'environnement ; un service ponctuel met ensuite à jour les redirections exactes du client pme-web pour les ports 5173 et 8000, y compris si le realm existait déjà dans le volume H2. Le frontend reste servi par le serveur de développement Vite. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
 
 ## 3. Modèle de confiance HTTPS
 
