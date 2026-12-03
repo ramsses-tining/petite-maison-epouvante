@@ -10,10 +10,7 @@ from app.ops.keycloak_client_config import build_client_settings
 
 
 def test_origin_normalizes_root_url() -> None:
-    assert (
-        config._origin(" https://keycloak.example.test/ ", "URL")
-        == "https://keycloak.example.test"
-    )
+    assert config._origin(" https://keycloak.example.test/ ", "URL") == "https://keycloak.example.test"
 
 
 @pytest.mark.parametrize(
@@ -91,8 +88,11 @@ def test_configure_admin_console_origin_preserves_settings_and_verifies_write(mo
     }
     responses = [
         [{"clientId": "security-admin-console", "id": "console-id"}],
-        {"id": "console-id", "webOrigins": ["https://existing.example.test"],
-         "redirectUris": ["https://existing.example.test/*"]},
+        {
+            "id": "console-id",
+            "webOrigins": ["https://existing.example.test"],
+            "redirectUris": ["https://existing.example.test/*"],
+        },
         {},
         stored,
     ]
@@ -125,9 +125,8 @@ def test_configure_admin_console_origin_accepts_existing_origin_without_duplicat
         {"id": "console-id", "webOrigins": [origin]},
     ]
     monkeypatch.setattr(config, "_request_json", lambda *args, **kwargs: responses.pop(0))
-    assert config.configure_admin_console_origin(
-        "http://keycloak:8080", "token", origin
-    ) == [origin]
+    result = config.configure_admin_console_origin("http://keycloak:8080", "token", origin)
+    assert result == [origin]
 
 
 def test_configure_admin_console_origin_replaces_invalid_web_origins_type(
