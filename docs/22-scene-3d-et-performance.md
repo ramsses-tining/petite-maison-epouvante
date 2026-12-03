@@ -49,4 +49,21 @@ La CI compile la boutique dans le smoke test Compose. La vérification visuelle 
 
 ## Limites assumées
 
-Cette première scène est un décor d'accueil procédural, pas une visite interactive complète du bâtiment. Les produits et les fiches restent en 2D. Une scène 3D plus avancée ou des modèles externes ne seront ajoutés qu'après mesure du poids, du temps de chargement et des performances sur les appareils mobiles.
+## Présentation 3D des produits
+
+Les fiches produit disposent d'un second niveau 3D, chargé à la demande lorsque le visiteur ouvre une fiche dans le catalogue.
+
+- Le composant `ProductArtifactScene.jsx` utilise le même Three.js `0.187.0`.
+- Une couverture est dessinée dans un Canvas local à partir du nom et du SKU réel du produit.
+- Le livre est construit avec des géométries locales : couverture, pages, tranche, ornements métalliques et socle.
+- Aucune image, police, texture ou modèle distant n'est téléchargé.
+- Le module est chargé avec `React.lazy` et Three.js via un import dynamique. Aucun contexte WebGL produit n'est créé tant qu'une fiche n'est pas ouverte.
+- L'illustration SVG déjà disponible reste visible pendant le chargement et en cas d'échec WebGL.
+- Sur mobile, ou avec `prefers-reduced-motion`, le modèle est rendu une fois sans animation continue.
+- Le ratio de pixels et le nombre de particules sont limités ; les ressources sont libérées à la fermeture de la fiche.
+
+Les cartes du catalogue reçoivent également une perspective CSS discrète uniquement avec un dispositif de pointage compatible et lorsque l'utilisateur n'a pas demandé la réduction des animations. Le parcours au clavier reste disponible avec les boutons HTML existants.
+
+## Limites assumées
+
+Cette étape présente les articles comme des livres de collection, ce qui correspond aux produits de démonstration actuels. Les futures catégories de produits (figurines, objets, textiles, etc.) demanderont des modèles 3D dédiés. La scène d'accueil reste un décor procédural, pas une visite interactive complète du bâtiment. La compatibilité GPU réelle doit toujours être validée manuellement sur Codespaces et sur un appareil mobile.

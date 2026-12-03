@@ -28,6 +28,7 @@ flowchart LR
 - Afficher les produits actifs et rechercher par titre ou SKU.
 - Choisir un magasin et consulter la quantité de démonstration.
 - Ouvrir une fiche produit et ajouter un article au panier.
+- Présenter la fiche ouverte avec un livre 3D généré localement à partir du titre et du SKU ; conserver l'illustration SVG en secours.
 - Modifier les quantités, retirer une ligne et consulter le sous-total indicatif.
 - Garder le panier en mémoire dans l'onglet : il n'est pas écrit dans `localStorage`.
 - Bloquer le changement de magasin tant que le panier contient des articles.
@@ -90,7 +91,9 @@ L'API filtre les commandes par le claim OIDC `sub`. Le frontend n'envoie aucun i
 
 L'accueil dispose d'une scène WebGL 2 construite avec Three.js 0.187.0. Elle représente un cabinet ancien avec une porte entrouverte, des étagères, des livres, un cristal et des lumières. La scène est chargée dynamiquement après le montage React ; elle ne bloque pas les appels du catalogue. Le fonctionnement et les limites sont décrits dans [la documentation de la scène 3D](22-scene-3d-et-performance.md).
 
-Les visuels locaux sont des illustrations de démonstration associées aux SKU :
+Les visuels locaux sont des illustrations de démonstration associées aux SKU. Dans une fiche produit ouverte, elles sont accompagnées d'un livre 3D procédural construit à la demande, avec le nom et le SKU en couverture. Aucun modèle distant n'est chargé ; voir [la documentation de la scène 3D](22-scene-3d-et-performance.md).
+
+Visuels de secours associés aux SKU :
 - PME-DEMO-001 : Le Grimoire des ombres ;
 - PME-DEMO-002 : La Nuit des corbeaux ;
 - PME-DEMO-003 : Les Archives interdites.
