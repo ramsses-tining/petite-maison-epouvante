@@ -58,10 +58,6 @@ function buildCabinet(THREE, scene, resources) {
     metalness: 0.72,
     roughness: 0.35,
   });
-  const bookColors = BOOK_COLORS.map((color) => makeMaterial(THREE, resources, color, {
-    roughness: 0.84,
-  }));
-
   const cabinet = new THREE.Group();
   scene.add(cabinet);
 
@@ -239,7 +235,7 @@ function buildCabinet(THREE, scene, resources) {
   candleLight.position.set(-1.55, 1.38, 0.4);
   cabinet.add(candleLight);
 
-  return { cabinet, crystal, portal, innerLight, flame, candleLight, hinge };
+  return { crystal, portal, innerLight, flame, candleLight, hinge };
 }
 
 export default function CuriosityScene() {
@@ -290,7 +286,7 @@ export default function CuriosityScene() {
         rimLight.position.set(2.6, 0.8, 2.2);
         scene.add(rimLight);
 
-        const { cabinet, crystal, portal, innerLight, flame, candleLight, hinge } =
+        const { crystal, portal, innerLight, flame, candleLight, hinge } =
           buildCabinet(THREE, scene, resources);
 
         const dustCount = compact ? 34 : 78;
@@ -307,13 +303,6 @@ export default function CuriosityScene() {
         }
         const dustGeometry = addTracked(resources, new THREE.BufferGeometry());
         dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
-        const dustMaterial = makeMaterial(THREE, resources, 0xe7c99a, {
-          transparent: true,
-          opacity: 0.55,
-          roughness: 0.5,
-          metalness: 0.2,
-          depthWrite: false,
-        });
         const dust = new THREE.Points(
           dustGeometry,
           new THREE.PointsMaterial({
@@ -396,15 +385,6 @@ export default function CuriosityScene() {
           resizeObserver.disconnect();
           mount.removeEventListener("pointermove", onPointerMove);
           mount.removeEventListener("pointerleave", onPointerLeave);
-          scene.traverse((object) => {
-            if (object.geometry) object.geometry.dispose();
-            if (object.material) {
-              const materials = Array.isArray(object.material)
-                ? object.material
-                : [object.material];
-              materials.forEach((material) => material.dispose());
-            }
-          });
           resources.forEach((resource) => {
             if (resource && typeof resource.dispose === "function") resource.dispose();
           });
