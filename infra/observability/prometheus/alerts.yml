@@ -9,16 +9,64 @@ groups:
         annotations:
           summary: "Une cible PME ne répond plus"
           description: "La cible {{ $labels.job }} ({{ $labels.instance }}) est indisponible."
+
       - alert: PmeApiServerErrors
         expr: |
           (
             sum(rate(http_requests_total{job="fastapi",status=~"5..|5xx"}[5m]))
             /
-            clamp_min(sum(rate(http_requests_total{job="fastapi"}[5m])), 1)
+            sum(rate(http_requests_total{job="fastapi"}[5m]))
           ) > 0.05
+          and
+          sum(rate(http_requests_total{job="fastapi"}[5m])) > 0.05
         for: 2m
         labels:
           severity: warning
         annotations:
           summary: "Le taux d'erreurs HTTP 5xx de l'API dépasse 5 %"
-          description: "Le taux d'erreurs serveur est resté supérieur à 5 % pendant deux minutes."
+          description: "Plus de 5 % des réponses sont des erreurs serveur, avec au moins 3 requêtes par minute, depuis deux minutes."
+
+      - alert: PmeApiLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="fastapi"}[5m]))
+          ) > 1.5
+          and
+          sum(rate(http_requests_total{job="fastapi"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "La latence p95 de l'API dépasse 1,5 seconde"
+          description: "Le percentile 95 de la latence API reste au-dessus de 1,5 seconde avec un trafic significatif depuis cinq minutes."
+
+      - alert: PmePostgresUnavailable
+        expr: pg_up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL ne répond plus à l'exporter"
+          description: "Le postgres_exporter est joignable, mais sa connexion à PostgreSQL échoue depuis une minute."
+
+      - alert: PmeKeycloakLoginFailuresHigh
+        expr: |
+          sum by (realm) (
+            rate(keycloak_user_events_total{job="keycloak",event="login",error!=""}[5m])
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hausse des échecs de connexion Keycloak"
+          description: "Plus de trois échecs de connexion par minute sont observés sur le realm {{ $labels.realm }} depuis cinq minutes."
+
+      - alert: PmePrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le dernier rechargement Prometheus a échoué"
+          description: "Prometheus n'a pas pu appliquer sa dernière configuration ou ses règles."

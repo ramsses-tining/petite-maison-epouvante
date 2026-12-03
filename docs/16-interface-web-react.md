@@ -28,12 +28,15 @@ flowchart LR
 - Afficher les produits actifs et rechercher par titre ou SKU.
 - Choisir un magasin et consulter la quantité de démonstration.
 - Ouvrir une fiche produit et ajouter un article au panier.
+- Présenter la fiche ouverte avec un livre 3D généré localement à partir du titre et du SKU ; conserver l'illustration SVG en secours.
 - Modifier les quantités, retirer une ligne et consulter le sous-total indicatif.
 - Garder le panier en mémoire dans l'onglet : il n'est pas écrit dans `localStorage`.
 - Bloquer le changement de magasin tant que le panier contient des articles.
 - Exiger une session Keycloak avec le rôle `customer` pour valider la commande.
 - Envoyer la commande à `POST /orders` et afficher la confirmation renvoyée par l'API.
 - Afficher les commandes du compte connecté via `GET /orders`.
+- Afficher le lien et le panneau d'administration pour les comptes ayant le rôle `admin` du realm `pme`.
+- Gérer le catalogue (création, modification, activation/désactivation), les stocks et le journal des mouvements depuis l'espace d'administration.
 
 Le panier peut être préparé avant la connexion. La commande et l'historique restent protégés par le backend.
 
@@ -47,6 +50,7 @@ Le panier peut être préparé avant la connexion. La commande et l'historique r
 | Vite | 8.4.0 |
 | Plugin React pour Vite | 6.3.0 |
 | Adaptateur JavaScript Keycloak | 26.2.5 |
+| Three.js | 0.187.0 |
 | Image Node | `node:26.14.0-trixie-slim`, épinglée par digest SHA-256 |
 
 Les versions directes sont déclarées sans plage flottante dans `frontend/package.json`. Le Dockerfile n'utilise pas de tag `latest`.
@@ -58,6 +62,8 @@ Le navigateur appelle les chemins `/api/...` sur la même origine que le fronten
 Keycloak est contacté directement par le navigateur via `VITE_KEYCLOAK_URL`. Le client `pme-web` est public et utilise Authorization Code avec PKCE S256. Aucun secret client n'est embarqué dans React.
 
 L'adaptateur Keycloak conserve le jeton en mémoire. Le frontend ne l'écrit pas dans `localStorage`. Le jeton est rafraîchi avant les appels protégés puis transmis dans l'en-tête `Authorization: Bearer`.
+
+Les actions d'administration utilisent les mêmes appels protégés. Le panneau React n'est affiché que si le rôle `admin` apparaît dans `/auth/me`, mais cette condition visuelle ne remplace jamais le contrôle effectué par FastAPI sur chaque route `/admin`. Le détail des opérations et des contraintes est documenté dans [Administration du catalogue et des stocks](21-administration-catalogue-et-stocks.md).
 
 Pour créer une commande, le navigateur envoie uniquement :
 
@@ -83,7 +89,11 @@ L'API filtre les commandes par le claim OIDC `sub`. Le frontend n'envoie aucun i
 
 ## 5. Données et visuels
 
-Les visuels locaux sont des illustrations de démonstration associées aux SKU :
+L'accueil dispose d'une scène WebGL 2 construite avec Three.js 0.187.0. Elle représente un cabinet ancien avec une porte entrouverte, des étagères, des livres, un cristal et des lumières. La scène est chargée dynamiquement après le montage React ; elle ne bloque pas les appels du catalogue. Le fonctionnement et les limites sont décrits dans [la documentation de la scène 3D](22-scene-3d-et-performance.md).
+
+Les visuels locaux sont des illustrations de démonstration associées aux SKU. Dans une fiche produit ouverte, elles sont accompagnées d'un livre 3D procédural construit à la demande, avec le nom et le SKU en couverture. Aucun modèle distant n'est chargé ; voir [la documentation de la scène 3D](22-scene-3d-et-performance.md).
+
+Visuels de secours associés aux SKU :
 - PME-DEMO-001 : Le Grimoire des ombres ;
 - PME-DEMO-002 : La Nuit des corbeaux ;
 - PME-DEMO-003 : Les Archives interdites.
@@ -111,9 +121,10 @@ Les fichiers compilés sont produits dans `frontend/dist`. Le conteneur d'exécu
 
 ## 7. Limites
 
-- Les images sont des illustrations locales, pas des médias administrables.
+- Les images de produits restent des illustrations locales, pas des médias administrables.
+- La scène 3D concerne uniquement l'accueil ; le catalogue et les écrans métier restent utilisables sans WebGL.
 - Le panier n'est pas conservé après fermeture ou rechargement de l'onglet.
 - Aucun paiement, remboursement ou annulation n'est implémenté.
 - Une commande créée réserve le stock et reçoit le statut `PENDING_PAYMENT` ; aucun débit bancaire n'est réalisé.
-- L'espace d'administration reste à développer.
+- La première interface d'administration ne gère pas encore la création des magasins ni les droits limités par magasin pour `store_manager`.
 - Avant une livraison, il faudra préparer une image de production séparée du serveur Vite de développement et ajouter un verrouillage reproductible des dépendances npm.

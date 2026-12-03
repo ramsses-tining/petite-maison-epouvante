@@ -58,6 +58,10 @@ jobs:
             bash -lc 'docker --version && docker compose version | grep -F "v2.40.3"'
           echo "Docker Engine et Docker Compose sont opérationnels dans le Dev Container."
 
+      - name: Vérifier la syntaxe du script de démarrage
+        working-directory: .
+        run: bash -n scripts/dev-up.sh
+
   backend-checks:
     name: Qualité et tests de l'API
     runs-on: ubuntu-24.04
@@ -90,10 +94,13 @@ jobs:
           python -m pip install -e ".[dev]"
 
       - name: Vérifier le code avec Ruff
-        run: ruff check app tests ../scripts/test_keycloak_auth_flow.py
+        run: ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py
 
       - name: Vérifier le formatage
-        run: ruff format --check app tests ../scripts/test_keycloak_auth_flow.py
+        run: ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py
+
+      - name: Tester l'authentification des ports Codespaces privés
+        run: python -m unittest discover -s ../scripts -p "test_diagnose_keycloak_origin.py" -v
 
       - name: Lancer les tests unitaires et API
         run: |
@@ -277,7 +284,7 @@ jobs:
       - name: Vérifier la création des tables métier
         shell: bash
         run: |
-          for expected_table in products stores store_stocks orders order_items; do
+          for expected_table in products stores store_stocks orders order_items stock_movements; do
             table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.${expected_table}');" | tr -d '\r')"
 
             if [ "$table_name" != "$expected_table" ]; then
@@ -518,6 +525,35 @@ jobs:
             exit 1
           fi
 
+          rules_file="/tmp/pme-prometheus-rules.json"
+          curl --fail --silent --show-error "$prometheus_url/api/v1/rules" -o "$rules_file"
+          python - "$rules_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          groups = payload.get("data", {}).get("groups", [])
+          names = {
+              rule.get("name")
+              for group in groups
+              for rule in group.get("rules", [])
+              if rule.get("type") == "alerting"
+          }
+          expected = {
+              "PmeScrapeTargetDown",
+              "PmeApiServerErrors",
+              "PmeApiLatencyP95High",
+              "PmePostgresUnavailable",
+              "PmeKeycloakLoginFailuresHigh",
+              "PmePrometheusConfigReloadFailed",
+          }
+          missing = expected - names
+          if missing:
+              raise SystemExit(f"Règles Prometheus manquantes : {sorted(missing)}")
+          print(f"{len(expected)} règles d'alerte Prometheus vérifiées.")
+          PY
+
           dashboard_file="/tmp/pme-grafana-dashboard.json"
           curl --fail --silent --show-error --user "admin:$GRAFANA_ADMIN_PASSWORD" \
             "$grafana_url/api/dashboards/uid/pme-overview" -o "$dashboard_file"
@@ -527,10 +563,24 @@ jobs:
           from pathlib import Path
 
           payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-          title = payload.get("dashboard", {}).get("title")
-          if title != "PME - Vue générale":
-              raise SystemExit(f"Dashboard Grafana inattendu : {title!r}")
-          print("Dashboard PME - Vue générale provisionné et accessible.")
+          dashboard = payload.get("dashboard", {})
+          if dashboard.get("title") != "PME - Vue générale":
+              raise SystemExit(f"Dashboard Grafana inattendu : {dashboard.get('title')!r}")
+          panels = dashboard.get("panels", [])
+          panel_titles = {panel.get("title") for panel in panels}
+          expected = {
+              "Latence API p50 / p95 / p99",
+              "Requêtes API par classe HTTP",
+              "Routes API les plus sollicitées",
+              "Transactions PostgreSQL",
+              "Alertes actives",
+          }
+          missing = expected - panel_titles
+          if missing:
+              raise SystemExit(f"Panneaux Grafana manquants : {sorted(missing)}")
+          if dashboard.get("editable") is not True:
+              raise SystemExit("Le dashboard PME devrait être modifiable dans Grafana.")
+          print(f"Dashboard PME accessible avec {len(panels)} panneaux vérifiés.")
           PY
       - name: Arrêter les conteneurs
         if: always()

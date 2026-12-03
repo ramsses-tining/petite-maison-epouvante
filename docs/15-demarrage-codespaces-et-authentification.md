@@ -19,6 +19,8 @@ Le Dev Container transfère les ports nécessaires et les déclare privés :
 | 3000 | Grafana |
 | 9090 | Prometheus |
 
+Dans Codespaces, les URL `https://…app.github.dev` sont servies par le proxy HTTPS de GitHub, qui termine TLS avec son certificat. Les conteneurs du projet ne créent ni ne stockent ce certificat ou sa clé privée : le script calcule uniquement les URL publiques et les transmet à Keycloak et au frontend. En environnement local, les URL `localhost` restent en HTTP.
+
 La Feature Docker-in-Docker est déclarée en version exacte `4.1.3` dans `.devcontainer/devcontainer.json`, puis verrouillée par son digest SHA-256 dans `.devcontainer/devcontainer-lock.json`. Docker Engine/Moby est fixé à `29.10.1`, Buildx à `0.37.1` et le plugin Docker Compose à `2.40.3`. Le binaire Compose est téléchargé pendant la construction de l'image et son SHA-256 est vérifié avant installation. Ne déplace pas le digest du lockfile vers l'identifiant de la Feature : le format Dev Container sépare la référence versionnée et son verrou OCI.
 
 ## 2. Démarrer en une commande
@@ -35,8 +37,9 @@ Le script :
 - détecte automatiquement `CODESPACE_NAME` et `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` ;
 - calcule les URL HTTPS transférées des ports 5173, 8000 et 8081 ;
 - met à jour dans `.env` les trois URL publiques du Codespace courant, sans modifier les secrets déjà générés ;
-- démarre la boutique et la supervision ;
-- attend le provisionnement du client OIDC avant de démarrer l'API puis le frontend.
+- attend le provisionnement du client OIDC avant de démarrer la pile ;
+- attend que l'API soit `healthy` et puisse joindre PostgreSQL ;
+- applique automatiquement les migrations Alembic puis exécute le seed idempotent des magasins, produits et stocks.
 
 Le fichier `.env` reste local et ignoré par Git. Le script actualise uniquement les variables d'URL (`KEYCLOAK_PUBLIC_URL`, `FRONTEND_PUBLIC_URL`, `API_PUBLIC_URL`) à chaque démarrage dans Codespaces ; les mots de passe déjà présents sont conservés. Ne le commite jamais et ne communique aucun de ses secrets. Lors d'un nouveau Codespace, le domaine public est recalculé automatiquement.
 
@@ -59,14 +62,16 @@ Le service ponctuel `keycloak-client-config` doit se terminer avec le code 0. Il
 
 Les URL sont enregistrées explicitement. Aucun joker global sur `app.github.dev` n'est utilisé. Ce provisionnement est exécuté même si le realm `pme` existait déjà dans le volume H2 : Keycloak ignore volontairement les fichiers d'import d'un realm déjà présent.
 
-Appliquer ensuite les migrations et préparer les données de démonstration :
+Les migrations et le seed sont désormais exécutés automatiquement par `scripts/dev-up.sh` après le démarrage et le contrôle de santé de l'API. Il n'est normalement plus nécessaire de lancer ces commandes manuellement.
+
+Pour les relancer volontairement (par exemple après avoir ajouté une migration ou modifié les données de démonstration) :
 
 ```bash
 docker compose exec -T api alembic upgrade head
 docker compose exec -T api python -m app.seed_demo
 ```
 
-La commande de seed est idempotente : elle vérifie les magasins, produits et stocks sans remettre à zéro les quantités déjà modifiées.
+Alembic applique uniquement les migrations manquantes. Le seed est idempotent : il ajoute les magasins, produits et lignes de stock absents, sans écraser les données existantes ni remettre les quantités à zéro.
 
 Vérifier la découverte OIDC depuis le Codespace :
 
@@ -97,9 +102,29 @@ La connexion à la console se fait dans le realm **master**, avec le compte d'ad
 - identifiant : `KEYCLOAK_ADMIN_USERNAME` (par défaut `admin`) ;
 - mot de passe : `KEYCLOAK_ADMIN_PASSWORD` dans le fichier local `.env`.
 
-Ce compte admin est différent d'un compte client de la boutique. Après connexion, sélectionner le realm **pme** dans le sélecteur de realm pour gérer les utilisateurs de la boutique.
+Ce compte administrateur du realm `master` est différent d'un compte client ou administrateur métier de la boutique. Après connexion, sélectionner le realm **pme** dans le sélecteur de realm pour gérer les utilisateurs de la boutique.
 
 Ne partage jamais le mot de passe administrateur.
+
+### Remplacer le compte bootstrap temporaire sans casser le provisionnement
+
+Keycloak peut afficher un avertissement indiquant que tu utilises le compte bootstrap temporaire et qu'il faut créer un compte permanent. Ne supprime pas immédiatement ce compte.
+
+Le service `keycloak-client-config` utilise les variables locales `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD` du fichier `.env` pour configurer les clients `pme-web` et `security-admin-console` à chaque démarrage. Si tu supprimes l'utilisateur encore référencé par ces variables, le provisionnement OIDC échouera au prochain lancement.
+
+Procédure sûre :
+
+1. Créer un compte administrateur permanent dans le realm `master` et lui attribuer les droits d'administration nécessaires pour gérer les clients du realm `master` et du realm `pme`.
+2. Ouvrir une nouvelle session privée/navigateur et vérifier que ce nouveau compte peut bien se connecter à la console et gérer les clients.
+3. Mettre à jour localement `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD` dans `.env` avec ce compte. Ne colle pas ces valeurs dans GitHub et ne les communique pas.
+4. Depuis la racine du dépôt, exécuter `bash scripts/dev-up.sh` puis vérifier que `keycloak-client-config` se termine avec le code 0 :
+   ```bash
+   docker compose ps -a keycloak-client-config
+   docker compose logs --no-log-prefix keycloak-client-config
+   ```
+5. Seulement après cette vérification, supprimer le compte bootstrap temporaire depuis la console Keycloak.
+
+Le rôle métier `admin` du realm `pme` est séparé : il autorise les opérations sur le catalogue et les stocks de la boutique, mais ne remplace pas un administrateur technique du realm `master`.
 
 ## 5. Créer ton propre compte client
 
@@ -125,6 +150,18 @@ Aucun utilisateur ni mot de passe client n'est fourni en dur dans le dépôt. Le
 Le frontend utilise le client public `pme-web` avec Authorization Code + PKCE S256. Le mot de passe n'est jamais envoyé à FastAPI. L'API valide le jeton Bearer, l'émetteur, l'audience, la signature et les rôles.
 
 Pour tester séparément Swagger, ouvrir le port **8000**, ajouter `/docs`, cliquer sur **Authorize** et utiliser le même compte client. Le callback Swagger du port 8000 est lui aussi provisionné automatiquement.
+
+### Diagnostic approfondi de l'origine dans Codespaces
+
+Le guide complet du script de démarrage, de l'ordre de déploiement Compose, des contrôles CI et du diagnostic du tunnel est dans [docs/20-deploiement-et-diagnostic.md](20-deploiement-et-diagnostic.md).
+
+Après avoir démarré la pile, lancer :
+
+```bash
+python3 scripts/diagnose_keycloak_origin.py
+```
+
+Ce test utilise l'URL publique du port 8081 et un code OAuth fictif. Le résultat attendu est HTTP 400 avec `invalid_grant`, ce qui signifie que Keycloak a accepté l'origine. Un HTTP 403 avec `Invalid origin` confirme que le contrôle d'origine rejette encore la requête via le tunnel.
 
 ### Si la connexion échoue
 

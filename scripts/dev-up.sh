@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Prépare les secrets locaux et les URL publiques propres au Codespace,
-# puis démarre la boutique et la supervision.
+# configure OIDC, démarre les services et initialise le schéma et les données.
+# Dans Codespaces, le certificat HTTPS est géré par le proxy GitHub ; aucun certificat
+# ni clé TLS n'est créé ou stocké dans ce dépôt.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,6 +65,9 @@ ensure_secret POSTGRES_EXPORTER_PASSWORD
 ensure_secret GRAFANA_ADMIN_PASSWORD
 
 if [[ "${CODESPACES:-false}" == "true" || -n "${CODESPACE_NAME:-}" ]]; then
+  # Ensure Compose passes the Codespaces context to the Keycloak client provisioner,
+  # including environments where CODESPACE_NAME is set but CODESPACES is not.
+  export CODESPACES=true
   : "${CODESPACE_NAME:?La variable CODESPACE_NAME est absente. Lance ce script depuis un Codespace.}"
   : "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:?Le domaine de transfert Codespaces est absent.}"
 
@@ -120,9 +125,54 @@ fi
 # Le client OIDC est désormais configuré ; on peut démarrer le reste de la pile.
 docker compose --profile observability up --build --detach
 
+# Attendre la readiness réelle de FastAPI avant toute opération sur le schéma.
+# Le healthcheck /ready confirme que l'API peut joindre PostgreSQL.
+api_container="$(docker compose ps --all --quiet api | head -n 1)"
+if [[ -z "$api_container" ]]; then
+  echo "Le conteneur de l'API est introuvable après le démarrage." >&2
+  exit 1
+fi
+
+api_health=""
+for attempt in {1..120}; do
+  api_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$api_container" 2>/dev/null || true)"
+  if [[ "$api_health" == "healthy" ]]; then
+    break
+  fi
+  if [[ "$api_health" == "unhealthy" || "$api_health" == "exited" || "$api_health" == "dead" ]]; then
+    echo "L'API n'est pas saine (état : $api_health)." >&2
+    docker compose logs --tail=100 api db >&2 || true
+    exit 1
+  fi
+  sleep 2
+done
+
+if [[ "$api_health" != "healthy" ]]; then
+  echo "L'API n'est pas devenue saine dans le délai prévu (état : $api_health)." >&2
+  docker compose logs --tail=100 api db >&2 || true
+  exit 1
+fi
+
+# Initialiser automatiquement la base à chaque démarrage.
+# Alembic applique uniquement les migrations manquantes ; le seed ajoute
+# uniquement les données absentes et ne réinitialise jamais les stocks existants.
+echo "Application des migrations PostgreSQL…"
+if ! docker compose exec -T api alembic upgrade head; then
+  echo "Échec des migrations Alembic." >&2
+  docker compose logs --tail=100 api db >&2 || true
+  exit 1
+fi
+
+echo "Vérification des données de démonstration…"
+if ! docker compose exec -T api python -m app.seed_demo; then
+  echo "Échec de l'initialisation des données de démonstration." >&2
+  docker compose logs --tail=100 api db >&2 || true
+  exit 1
+fi
+
 echo
-echo "Démarrage demandé. Contrôle les services avec :"
+echo "Démarrage terminé. Contrôle les services avec :"
 echo "  docker compose --profile observability ps"
 echo
-echo "Les URL exactes de redirection du client Keycloak pme-web sont configurées"
-echo "automatiquement avant le démarrage de l'API et de la boutique."
+echo "Les migrations PostgreSQL et les données de démonstration sont à jour."
+echo "Les URL exactes des clients Keycloak ont été configurées avant le démarrage."
