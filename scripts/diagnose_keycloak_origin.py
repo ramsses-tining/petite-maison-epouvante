@@ -120,9 +120,7 @@ def request(
         raise RuntimeError(f"Impossible de joindre {url}: {error.reason}") from error
 
 
-def report_non_json_response(
-    label: str, status: int, headers: Message, body: bytes
-) -> None:
+def report_non_json_response(label: str, status: int, headers: Message, body: bytes) -> None:
     """Explain unexpected HTML/redirect responses without dumping their contents."""
     content_type = headers.get("Content-Type", "absent")
     print(f"ERREUR {label} : HTTP {status}, Content-Type {content_type}.", file=sys.stderr)
@@ -291,9 +289,7 @@ def main() -> int:
     if response_json is not None:
         print(json.dumps(response_json, ensure_ascii=False)[:1000])
     else:
-        report_non_json_response(
-            "token endpoint non JSON", status, response_headers, response_body
-        )
+        report_non_json_response("token endpoint non JSON", status, response_headers, response_body)
     return 2
 
 
