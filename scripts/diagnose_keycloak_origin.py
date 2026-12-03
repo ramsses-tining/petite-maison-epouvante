@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Diagnose Keycloak Origin validation through the public Codespaces URL.
+"""Diagnose Keycloak Origin validation through the private Codespaces URL.
 
-No credentials or real authorization code are used. A synthetic invalid code
-is sent so that an accepted Origin should reach the normal OAuth invalid_grant
-response (HTTP 400) instead of the Origin rejection (HTTP 403).
+No Keycloak credentials or real authorization code are used. In Codespaces,
+the private forwarded port is accessed with the environment-provided
+GITHUB_TOKEN via X-Github-Token. The token is never printed or persisted.
 """
 
 from __future__ import annotations
@@ -16,10 +16,17 @@ from email.message import Message
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 TIMEOUT_SECONDS = 15
 ROOT_DIR = Path(__file__).resolve().parents[1]
+
+
+class NoRedirectHandler(HTTPRedirectHandler):
+    """Do not forward the private-port authentication header to a redirect host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def public_keycloak_url() -> str:
@@ -54,20 +61,58 @@ def public_keycloak_url() -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
+def forwarded_port_headers(base_url: str) -> dict[str, str]:
+    """Authenticate HTTP requests to this Codespace's private forwarded port."""
+    codespace_name = os.environ.get("CODESPACE_NAME", "").strip()
+    if not codespace_name:
+        if os.environ.get("CODESPACES", "").lower() == "true":
+            raise RuntimeError(
+                "CODESPACES est actif mais CODESPACE_NAME est absent. "
+                "Ouvre un terminal dans le Codespace puis relance le diagnostic."
+            )
+        return {}
+
+    forwarding_domain = os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "").strip()
+    if not forwarding_domain:
+        raise RuntimeError(
+            "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN est absent. "
+            "Relance le diagnostic depuis le terminal du Codespace."
+        )
+
+    expected_host = f"{codespace_name}-8081.{forwarding_domain}".lower()
+    actual_host = (urlsplit(base_url).hostname or "").lower()
+    if actual_host != expected_host:
+        raise RuntimeError(
+            "KEYCLOAK_PUBLIC_URL ne correspond pas au port 8081 de ce Codespace. "
+            "Exécute bash scripts/dev-up.sh puis relance le diagnostic."
+        )
+
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError(
+            "GITHUB_TOKEN est absent. Ce port Codespaces est privé et exige "
+            "l'en-tête X-Github-Token. Ouvre un nouveau terminal dans le Codespace "
+            "puis relance le diagnostic. Ne rends pas le port public."
+        )
+
+    return {"X-Github-Token": token}
+
+
 def request(
     url: str,
     *,
     data: bytes | None = None,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, Message, bytes]:
-    """Perform an HTTP request while preserving non-2xx response bodies."""
+    """Perform HTTP without following redirects or leaking the port token."""
     request_headers = {
-        "User-Agent": "PME-Keycloak-Origin-Diagnostic/1.0",
+        "User-Agent": "PME-Keycloak-Origin-Diagnostic/1.1",
         **(headers or {}),
     }
     http_request = Request(url, data=data, headers=request_headers)
+    opener = build_opener(NoRedirectHandler())
     try:
-        with urlopen(http_request, timeout=TIMEOUT_SECONDS) as response:
+        with opener.open(http_request, timeout=TIMEOUT_SECONDS) as response:
             return response.status, response.headers, response.read()
     except HTTPError as error:
         return error.code, error.headers, error.read()
@@ -75,18 +120,44 @@ def request(
         raise RuntimeError(f"Impossible de joindre {url}: {error.reason}") from error
 
 
-def print_hostname_debug(base_url: str) -> None:
+def report_non_json_response(label: str, status: int, headers: Message, body: bytes) -> None:
+    """Explain unexpected HTML/redirect responses without dumping their contents."""
+    content_type = headers.get("Content-Type", "absent")
+    print(f"ERREUR {label} : HTTP {status}, Content-Type {content_type}.", file=sys.stderr)
+    is_html = "html" in content_type.lower() or body.lstrip().lower().startswith(
+        (b"<!doctype html", b"<html")
+    )
+    if is_html:
+        print(
+            "Une page HTML a été reçue à la place du JSON Keycloak. "
+            "Dans Codespaces, vérifie que le diagnostic utilise GITHUB_TOKEN "
+            "via X-Github-Token et que le port 8081 reste privé.",
+            file=sys.stderr,
+        )
+    elif status in {301, 302, 303, 307, 308}:
+        print(
+            "Une redirection a été bloquée volontairement pour ne pas transmettre "
+            "l'authentification du port privé à un autre hôte.",
+            file=sys.stderr,
+        )
+
+
+def print_hostname_debug(base_url: str, headers: dict[str, str]) -> None:
     """Display Keycloak's temporary proxy/hostname diagnostic when enabled."""
     url = f"{base_url}/realms/master/hostname-debug"
     try:
-        status, _headers, body = request(url)
+        status, _response_headers, body = request(url, headers=headers)
     except RuntimeError as error:
         print(f"Diagnostic hostname-debug indisponible : {error}")
         return
 
     if status == 200:
         print("\n=== Keycloak hostname-debug ===")
-        print(body.decode("utf-8", errors="replace")[:6000])
+        debug_text = body.decode("utf-8", errors="replace")
+        for name, value in headers.items():
+            if name.lower() == "x-github-token" and value:
+                debug_text = debug_text.replace(value, "[JETON MASQUÉ]")
+        print(debug_text[:6000])
     elif status == 404:
         print(
             "\nhostname-debug : HTTP 404. Pour l'activer temporairement, "
@@ -99,6 +170,7 @@ def print_hostname_debug(base_url: str) -> None:
 def main() -> int:
     try:
         base_url = public_keycloak_url()
+        port_headers = forwarded_port_headers(base_url)
     except RuntimeError as error:
         print(f"ERREUR : {error}", file=sys.stderr)
         return 2
@@ -111,23 +183,24 @@ def main() -> int:
     print("=== Diagnostic Keycloak / Codespaces ===")
     print(f"URL publique : {base_url}")
     print(f"Origin testé : {origin}")
-    print("Aucun mot de passe, cookie, jeton ou code OAuth réel n'est utilisé.")
+    if port_headers:
+        print("Port Codespaces privé : authentification X-Github-Token active.")
+    print("Aucun mot de passe, cookie, jeton Keycloak ou code OAuth réel n'est utilisé.")
 
     discovery_url = f"{base_url}/realms/master/.well-known/openid-configuration"
     try:
-        status, _headers, body = request(discovery_url)
+        status, response_headers, body = request(discovery_url, headers=port_headers)
     except RuntimeError as error:
         print(f"ERREUR découverte OIDC : {error}", file=sys.stderr)
         return 2
     if status != 200:
-        print(f"ERREUR découverte OIDC : HTTP {status}.", file=sys.stderr)
-        print(body.decode("utf-8", errors="replace")[:1000])
+        report_non_json_response("découverte OIDC", status, response_headers, body)
         return 2
 
     try:
         discovery = json.loads(body)
     except json.JSONDecodeError:
-        print("ERREUR : découverte OIDC non JSON.", file=sys.stderr)
+        report_non_json_response("découverte OIDC non JSON", status, response_headers, body)
         return 2
 
     expected_issuer = f"{base_url}/realms/master"
@@ -140,7 +213,7 @@ def main() -> int:
         )
         return 2
 
-    print_hostname_debug(base_url)
+    print_hostname_debug(base_url, port_headers)
 
     # A deliberately invalid code distinguishes Origin rejection (403) from
     # normal OAuth code validation (400 invalid_grant).
@@ -159,6 +232,7 @@ def main() -> int:
             token_url,
             data=payload,
             headers={
+                **port_headers,
                 "Content-Type": "application/x-www-form-urlencoded",
                 "Origin": origin,
                 "Referer": console_url,
@@ -191,7 +265,12 @@ def main() -> int:
             "ÉCHEC : Keycloak rejette l'Origin avant la validation du code OAuth.",
             file=sys.stderr,
         )
-        print(response_text[:1000])
+        if response_json is not None:
+            print(json.dumps(response_json, ensure_ascii=False)[:1000])
+        else:
+            report_non_json_response(
+                "token endpoint non JSON", status, response_headers, response_body
+            )
         return 2
 
     if status == 400 and isinstance(response_json, dict):
@@ -207,7 +286,10 @@ def main() -> int:
         "ni au invalid_grant attendu.",
         file=sys.stderr,
     )
-    print(response_text[:1000])
+    if response_json is not None:
+        print(json.dumps(response_json, ensure_ascii=False)[:1000])
+    else:
+        report_non_json_response("token endpoint non JSON", status, response_headers, response_body)
     return 2
 
 
