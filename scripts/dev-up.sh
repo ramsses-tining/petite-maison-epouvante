@@ -62,7 +62,7 @@ ensure_secret KEYCLOAK_ADMIN_PASSWORD
 ensure_secret POSTGRES_EXPORTER_PASSWORD
 ensure_secret GRAFANA_ADMIN_PASSWORD
 
-if [[ "${CODESPACES:-false}" == "true" ]]; then
+if [[ "${CODESPACES:-false}" == "true" || -n "${CODESPACE_NAME:-}" ]]; then
   : "${CODESPACE_NAME:?La variable CODESPACE_NAME est absente. Lance ce script depuis un Codespace.}"
   : "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:?Le domaine de transfert Codespaces est absent.}"
 
@@ -88,6 +88,36 @@ else
 fi
 
 docker compose --profile observability config --quiet
+
+# Démarrer Keycloak d'abord, puis forcer le provisionneur ponctuel à recalculer
+# et enregistrer l'origine du Codespace courant, même s'il avait déjà réussi
+# lors d'un démarrage précédent avec une autre URL publique.
+docker compose --profile observability up --detach keycloak
+docker compose --profile observability up --build --detach --force-recreate keycloak-client-config
+
+config_container="$(docker compose --profile observability ps --all --quiet keycloak-client-config | head -n 1)"
+if [[ -z "$config_container" ]]; then
+  echo "Le conteneur de provisionnement Keycloak est introuvable." >&2
+  exit 1
+fi
+
+config_status=""
+for attempt in {1..90}; do
+  config_status="$(docker inspect --format '{{.State.Status}}' "$config_container" 2>/dev/null || true)"
+  if [[ "$config_status" == "exited" ]]; then
+    break
+  fi
+  sleep 1
+done
+
+config_exit_code="$(docker inspect --format '{{.State.ExitCode}}' "$config_container" 2>/dev/null || true)"
+if [[ "$config_status" != "exited" || "$config_exit_code" != "0" ]]; then
+  echo "Le provisionnement Keycloak a échoué ou n'a pas terminé correctement." >&2
+  docker compose --profile observability logs --no-color keycloak-client-config >&2 || true
+  exit 1
+fi
+
+# Le client OIDC est désormais configuré ; on peut démarrer le reste de la pile.
 docker compose --profile observability up --build --detach
 
 echo

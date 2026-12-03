@@ -110,8 +110,22 @@ def configure_admin_console_origin(
         access_token=access_token,
         expected_status=(204,),
     )
-    print(f"Origine exacte de la console Keycloak autorisée : {origin}")
-    return origins
+
+    # Relire la configuration depuis Keycloak : un HTTP 204 confirme la requête,
+    # mais pas que l'origine exacte est bien persistée et utilisée par le serveur.
+    persisted = _request_json(
+        f"{admin_base}/clients/{client_id}",
+        access_token=access_token,
+    )
+    persisted_origins = persisted.get("webOrigins")
+    if not isinstance(persisted_origins, list) or origin not in persisted_origins:
+        raise RuntimeError(
+            "Keycloak n'a pas persisté l'origine CORS attendue pour "
+            f"{ADMIN_CONSOLE_CLIENT_ID} : {origin}."
+        )
+
+    print(f"Origine exacte de la console Keycloak vérifiée après écriture : {origin}")
+    return persisted_origins
 
 
 def _request(
