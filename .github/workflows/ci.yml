@@ -58,6 +58,10 @@ jobs:
             bash -lc 'docker --version && docker compose version | grep -F "v2.40.3"'
           echo "Docker Engine et Docker Compose sont opérationnels dans le Dev Container."
 
+      - name: Vérifier la syntaxe du script de démarrage
+        working-directory: .
+        run: bash -n scripts/dev-up.sh
+
   backend-checks:
     name: Qualité et tests de l'API
     runs-on: ubuntu-24.04
