@@ -12,7 +12,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'API permet de consulter les produits, les magasins et les stocks. Le point d'entrée `/auth/me` vérifie les jetons d'accès OIDC et expose l'identité authentifiée. La chaîne CI contrôle progressivement le code, les dépendances, les configurations et les images Docker avant toute publication. Les commandes et les écritures de stock restent à développer.
+Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. Une première interface React permet de parcourir les trois produits de démonstration, de choisir un magasin et de consulter les stocks. La connexion passe par Keycloak et l'API vérifie les jetons OIDC sur `/auth/me`. Les commandes, le panier et l'historique client restent à développer.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -29,6 +29,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 - [Authentification Keycloak et OpenID Connect](docs/13-authentification-keycloak-oidc.md)
 - [Sécurité CI et chaîne d'approvisionnement](docs/14-securite-ci-supply-chain.md)
 - [Démarrer dans Codespaces et tester Keycloak](docs/15-demarrage-codespaces-et-authentification.md)
+- [Première interface web React](docs/16-interface-web-react.md)
 
 ## Principes de travail
 
@@ -43,4 +44,4 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
 
-Les instructions de démarrage du backend et de l'environnement local sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md), [docs/13-authentification-keycloak-oidc.md](docs/13-authentification-keycloak-oidc.md) et [docs/15-demarrage-codespaces-et-authentification.md](docs/15-demarrage-codespaces-et-authentification.md).
+Les instructions de démarrage du backend et de l'environnement local sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md), [docs/13-authentification-keycloak-oidc.md](docs/13-authentification-keycloak-oidc.md), [docs/15-demarrage-codespaces-et-authentification.md](docs/15-demarrage-codespaces-et-authentification.md) et [docs/16-interface-web-react.md](docs/16-interface-web-react.md).

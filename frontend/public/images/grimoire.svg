@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 500" role="img" aria-labelledby="title">
+  <title id="title">Couverture illustrée du Grimoire des ombres</title>
+  <defs>
+    <linearGradient id="leather" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#6b282c"/><stop offset="1" stop-color="#21151d"/></linearGradient>
+    <radialGradient id="seal"><stop stop-color="#c5a56e"/><stop offset="1" stop-color="#75543b"/></radialGradient>
+  </defs>
+  <ellipse cx="218" cy="455" rx="145" ry="18" fill="#000" opacity=".28"/>
+  <g transform="rotate(-5 210 250)">
+    <path d="M88 34 L331 22 L347 445 L99 465Z" fill="#120f13" stroke="#b99a66" stroke-width="5"/>
+    <path d="M69 25 L314 12 L329 435 L84 454Z" fill="url(#leather)" stroke="#d0af78" stroke-width="5"/>
+    <path d="M83 40 L301 28 L314 417 L98 432Z" fill="none" stroke="#d0af78" stroke-opacity=".7" stroke-width="2"/>
+    <path d="M100 58 L284 48 M105 399 L298 388" stroke="#d0af78" stroke-opacity=".45" stroke-width="3"/>
+    <circle cx="200" cy="214" r="88" fill="none" stroke="#c5a56e" stroke-width="3"/>
+    <circle cx="200" cy="214" r="73" fill="none" stroke="#c5a56e" stroke-opacity=".6" stroke-dasharray="3 8"/>
+    <path d="M200 135 C143 169 143 254 200 294 C257 254 257 169 200 135Z" fill="#1a151c" stroke="#d2b680" stroke-width="3"/>
+    <path d="M200 161 C169 185 170 239 200 264 C230 239 231 185 200 161Z" fill="none" stroke="#bd9b67" stroke-width="2"/>
+    <path d="M200 176 L213 211 L200 246 L187 211Z" fill="url(#seal)"/>
+    <path d="M200 176 V246 M187 211 H213" stroke="#3d2025" stroke-width="3"/>
+    <g fill="#e5d0aa" font-family="Georgia,serif" text-anchor="middle">
+      <text x="202" y="94" font-size="12" letter-spacing="4">LE LIVRE DES</text>
+      <text x="202" y="335" font-size="27" letter-spacing="2">GRIMOIRE</text>
+      <text x="202" y="360" font-size="13" letter-spacing="4">DES OMBRES</text>
+      <text x="202" y="390" font-size="9" letter-spacing="3">ARCHIVES NOCTURNES</text>
+    </g>
+    <path d="M112 82 L133 82 M267 72 L289 71 M116 374 L137 373 M272 364 L294 363" stroke="#d8b77c" stroke-width="3"/>
+  </g>
+</svg>
