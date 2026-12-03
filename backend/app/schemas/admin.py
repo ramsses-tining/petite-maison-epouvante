@@ -35,7 +35,8 @@ class AdminProductCreate(BaseModel):
 class AdminProductUpdate(AdminProductCreate):
     """Remplacement contrôlé des informations d'un produit existant."""
 
-    is_active: bool = True
+    currency: str = Field(min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
+    is_active: bool
 
 
 class StockAdjustmentCreate(BaseModel):
