@@ -71,7 +71,11 @@ def build_client_settings(frontend_url: str, api_url: str) -> dict[str, list[str
     }
 
 
-def configure_admin_console_origin(internal_url: str, access_token: str, keycloak_public_url: str) -> list[str]:
+def configure_admin_console_origin(
+    internal_url: str,
+    access_token: str,
+    keycloak_public_url: str,
+) -> list[str]:
     """Autoriser l'origine exacte du Codespace sur le client de console Keycloak."""
     origin = _origin(keycloak_public_url, "KEYCLOAK_PUBLIC_URL")
     admin_base = f"{internal_url.rstrip('/')}/admin/realms/{ADMIN_REALM}"
@@ -80,13 +84,21 @@ def configure_admin_console_origin(internal_url: str, access_token: str, keycloa
         access_token=access_token,
     )
     client = next(
-        (item for item in clients if isinstance(item, dict) and item.get("clientId") == ADMIN_CONSOLE_CLIENT_ID),
+        (
+            item
+            for item in clients
+            if isinstance(item, dict) and item.get("clientId") == ADMIN_CONSOLE_CLIENT_ID
+        ),
         None,
     )
     if not isinstance(client, dict) or not isinstance(client.get("id"), str):
-        raise RuntimeError(f"Le client {ADMIN_CONSOLE_CLIENT_ID} est introuvable dans {ADMIN_REALM}.")
+        raise RuntimeError(
+            f"Le client {ADMIN_CONSOLE_CLIENT_ID} est introuvable dans {ADMIN_REALM}."
+        )
     client_id = client["id"]
-    representation = _request_json(f"{admin_base}/clients/{client_id}", access_token=access_token)
+    representation = _request_json(
+        f"{admin_base}/clients/{client_id}", access_token=access_token
+    )
     origins = representation.get("webOrigins")
     if not isinstance(origins, list):
         origins = []
