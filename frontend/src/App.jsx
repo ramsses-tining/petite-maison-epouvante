@@ -10,6 +10,7 @@ import {
 } from "./cart.js";
 import { getProtectedJson, getPublicJson, postProtectedJson } from "./api/client.js";
 import { useAuth } from "./auth/AuthProvider.jsx";
+import CuriosityScene from "./components/CuriosityScene.jsx";
 
 const PRODUCT_ART = {
   "PME-DEMO-001": "/images/grimoire.svg",
@@ -104,13 +105,19 @@ function Hero() {
           <span>Des découvertes à chaque page.</span>
         </div>
       </div>
-      <div className="hero-art">
-        <img src="/images/hero-night.svg" alt="" />
+      <div
+        className="hero-art"
+        role="img"
+        aria-label="Cabinet de curiosités en trois dimensions, avec une porte ancienne entrouverte, des livres et une lueur mystérieuse."
+      >
+        <img className="hero-static-art" src="/images/hero-night.svg" alt="" />
+        <CuriosityScene />
         <div className="hero-stamp">
           <span>ÉDITION</span>
           <strong>NOCTURNE</strong>
           <small>VOL. 01 — 2026</small>
         </div>
+        <span className="hero-scene-caption" aria-hidden="true">LA SALLE DES SECRETS · 01</span>
       </div>
       <div className="hero-index" aria-hidden="true">01 / 03</div>
     </section>
