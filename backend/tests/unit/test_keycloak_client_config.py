@@ -111,7 +111,9 @@ def test_configure_admin_console_origin_preserves_settings_and_verifies_write(mo
     assert calls[-1][1].get("method", "GET") == "GET"
 
 
-def test_configure_admin_console_origin_accepts_existing_origin_without_duplicate(monkeypatch) -> None:
+def test_configure_admin_console_origin_accepts_existing_origin_without_duplicate(
+    monkeypatch,
+) -> None:
     origin = "https://codespace-8081.app.github.dev"
     responses = [
         [{"clientId": "security-admin-console", "id": "console-id"}],
@@ -120,10 +122,14 @@ def test_configure_admin_console_origin_accepts_existing_origin_without_duplicat
         {"id": "console-id", "webOrigins": [origin]},
     ]
     monkeypatch.setattr(config, "_request_json", lambda *args, **kwargs: responses.pop(0))
-    assert config.configure_admin_console_origin("http://keycloak:8080", "token", origin) == [origin]
+    assert config.configure_admin_console_origin(
+        "http://keycloak:8080", "token", origin
+    ) == [origin]
 
 
-def test_configure_admin_console_origin_replaces_invalid_web_origins_type(monkeypatch) -> None:
+def test_configure_admin_console_origin_replaces_invalid_web_origins_type(
+    monkeypatch,
+) -> None:
     origin = "https://codespace-8081.app.github.dev"
     calls = []
     responses = [
@@ -142,7 +148,9 @@ def test_configure_admin_console_origin_replaces_invalid_web_origins_type(monkey
     assert calls[-2][1]["payload"]["redirectUris"] == ["https://keep.test/*"]
 
 
-def test_configure_admin_console_origin_fails_when_keycloak_does_not_persist_origin(monkeypatch) -> None:
+def test_configure_admin_console_origin_fails_when_keycloak_does_not_persist_origin(
+    monkeypatch,
+) -> None:
     origin = "https://codespace-8081.app.github.dev"
     responses = [
         [{"clientId": "security-admin-console", "id": "console-id"}],
@@ -230,7 +238,11 @@ def test_request_returns_http_error_body(monkeypatch) -> None:
 
 
 def test_request_json_rejects_invalid_status_and_json(monkeypatch) -> None:
-    monkeypatch.setattr(config, "_request", lambda *args, **kwargs: (403, b'{"error":"Invalid origin"}'))
+    monkeypatch.setattr(
+        config,
+        "_request",
+        lambda *args, **kwargs: (403, b'{"error":"Invalid origin"}'),
+    )
     with pytest.raises(RuntimeError, match="HTTP 403"):
         config._request_json("http://keycloak/token")
     monkeypatch.setattr(config, "_request", lambda *args, **kwargs: (200, b"not-json"))
