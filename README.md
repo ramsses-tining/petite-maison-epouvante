@@ -33,6 +33,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 - [API de commandes client et réservation du stock](docs/17-commandes-client.md)
 - [Architecture HTTPS, PKI interne, mTLS et supervision](docs/18-architecture-transport-et-observabilite.md)
 - [Démarrer Prometheus et Grafana dans Codespaces](docs/19-supervision-prometheus-grafana.md)
+- [Déploiement de développement, script de démarrage et diagnostic Keycloak](docs/20-deploiement-et-diagnostic.md)
 
 ## Principes de travail
 
