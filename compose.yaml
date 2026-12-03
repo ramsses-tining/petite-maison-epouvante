@@ -33,6 +33,7 @@ services:
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
     ports:
       - "127.0.0.1:8081:8080"
     volumes:
@@ -156,8 +157,116 @@ services:
       retries: 10
       start_period: 10s
 
+
+  postgres-exporter-init:
+    image: petite-maison-epouvante-postgres:18.7.0-pme.1
+    profiles:
+      - observability
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - >
+        PGPASSWORD="${POSTGRES_PASSWORD}"
+        psql -v ON_ERROR_STOP=1
+        -v exporter_password="${POSTGRES_EXPORTER_PASSWORD}"
+        -h db -U "${POSTGRES_USER}" -d "${POSTGRES_DB}"
+        -f /scripts/create-exporter-role.sql
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
+      POSTGRES_USER: ${POSTGRES_USER:-pme_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?Set POSTGRES_EXPORTER_PASSWORD in .env}
+    volumes:
+      - ./infra/observability/postgres/create-exporter-role.sql:/scripts/create-exporter-role.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
+    profiles:
+      - observability
+    command:
+      - --datasource.uri=db:5432/${POSTGRES_DB:-petite_maison}?sslmode=disable
+    environment:
+      DATA_SOURCE_USER: pme_exporter
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?Set POSTGRES_EXPORTER_PASSWORD in .env}
+    depends_on:
+      postgres-exporter-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    profiles:
+      - observability
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infra/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      api:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      postgres-exporter:
+        condition: service_started
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:13.2.7-slim@sha256:54d236dc16b4be398c730f7dc2898758318decca6acd99ddade32108a39013e0
+    profiles:
+      - observability
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/pme-overview.json
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      prometheus:
+        condition: service_started
+    mem_limit: 512m
+
 volumes:
   postgres_data:
   keycloak_data:
   frontend_node_modules:
   frontend_dist:
+  prometheus_data:
+  grafana_data:

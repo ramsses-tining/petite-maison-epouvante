@@ -119,6 +119,8 @@ jobs:
         run: |
           echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "POSTGRES_EXPORTER_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
 
       - name: Construire l'image API et télécharger les images des services
@@ -126,7 +128,7 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose build api db keycloak frontend
-          docker compose pull keycloak-data-permissions
+          docker compose pull keycloak-data-permissions prometheus grafana postgres-exporter
 
       - name: Générer les SBOM CycloneDX des images
         shell: bash
@@ -151,6 +153,17 @@ jobs:
           trivy image --format cyclonedx \
             --output security-reports/sbom-frontend.cdx.json \
             petite-maison-epouvante-frontend:0.1.0
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-prometheus.cdx.json \
+            prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-grafana.cdx.json \
+            grafana/grafana:13.2.7-slim@sha256:54d236dc16b4be398c730f7dc2898758318decca6acd99ddade32108a39013e0
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-postgres-exporter.cdx.json \
+            prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
 
       - name: Scanner toutes les images utilisées par Compose
         id: image-scan
@@ -201,6 +214,9 @@ jobs:
           scan_image postgres petite-maison-epouvante-postgres:18.7.0-pme.1 || failed=1
           scan_image keycloak-init busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e || failed=1
           scan_image frontend petite-maison-epouvante-frontend:0.1.0 || failed=1
+          scan_image prometheus prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 || failed=1
+          scan_image grafana grafana/grafana:13.2.7-slim@sha256:54d236dc16b4be398c730f7dc2898758318decca6acd99ddade32108a39013e0 || failed=1
+          scan_image postgres-exporter prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7 || failed=1
 
           if [ "$failed" -ne 0 ]; then
             echo "Au moins une image contient des vulnérabilités HIGH/CRITICAL ou une mauvaise configuration d'image."
@@ -250,6 +266,26 @@ jobs:
         with:
           sarif_file: security-reports/trivy-image-keycloak-init.sarif
           category: trivy-image-keycloak-init
+      - name: Publier le rapport SARIF Trivy - Prometheus
+        if: always() && hashFiles('security-reports/trivy-image-prometheus.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-prometheus.sarif
+          category: trivy-image-prometheus
+
+      - name: Publier le rapport SARIF Trivy - Grafana
+        if: always() && hashFiles('security-reports/trivy-image-grafana.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-grafana.sarif
+          category: trivy-image-grafana
+
+      - name: Publier le rapport SARIF Trivy - PostgreSQL Exporter
+        if: always() && hashFiles('security-reports/trivy-image-postgres-exporter.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-postgres-exporter.sarif
+          category: trivy-image-postgres-exporter
       - name: Publier le rapport SARIF Trivy - frontend
         if: always() && hashFiles('security-reports/trivy-image-frontend.sarif') != ''
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

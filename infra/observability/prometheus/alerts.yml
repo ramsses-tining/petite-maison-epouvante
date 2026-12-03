@@ -1,0 +1,24 @@
+groups:
+  - name: pme-service-health
+    rules:
+      - alert: PmeScrapeTargetDown
+        expr: up{job!="prometheus"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Une cible PME ne répond plus"
+          description: "La cible {{ $labels.job }} ({{ $labels.instance }}) est indisponible."
+      - alert: PmeApiServerErrors
+        expr: |
+          (
+            sum(rate(http_requests_total{job="fastapi",status=~"5..|5xx"}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{job="fastapi"}[5m])), 1)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le taux d'erreurs HTTP 5xx de l'API dépasse 5 %"
+          description: "Le taux d'erreurs serveur est resté supérieur à 5 % pendant deux minutes."

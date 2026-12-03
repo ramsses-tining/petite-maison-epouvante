@@ -1,0 +1,71 @@
+# Supervision locale avec Prometheus et Grafana
+
+## Vue d'ensemble — collecte des métriques
+
+Cette pile fonctionne dans le réseau Docker et n'est activée qu'avec le profil Compose `observability`. Seuls les navigateurs privés de Codespaces accèdent aux interfaces Grafana et Prometheus.
+
+```mermaid
+flowchart LR
+    api["🛡️ FastAPI<br/>/metrics"] --> prometheus["📈 Prometheus"]
+    pg[("🗄️ PostgreSQL")] --> exporter["🐘 postgres_exporter<br/>rôle pg_monitor"]
+    exporter --> prometheus
+    keycloak["🪪 Keycloak<br/>management:9000/metrics"] --> prometheus
+    prometheus --> grafana["📊 Grafana<br/>PME - Vue générale"]
+    prometheus --> alerts["🚨 Règles Prometheus"]
+    browser["🌐 Navigateur Codespaces"] -->|"Port privé 3000"| grafana
+    browser -->|"Port privé 9090"| prometheus
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef service fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class browser client;
+    class api,exporter,keycloak,prometheus,grafana,alerts service;
+    class pg data;
+```
+
+## 1. Composants installés
+
+| Composant | Version | Rôle |
+|---|---|---|
+| Prometheus | `v3.16.0` | Collecte, stockage local et règles d'alerte |
+| Grafana OSS | `13.2.7-slim` | Tableau de bord provisionné |
+| postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
+| Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
+| Client Prometheus Python | `0.26.0` | Exposition des métriques |
+
+Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
+
+## 2. Métriques collectées
+
+- **FastAPI** : volume des requêtes HTTP, méthode, statut, route normalisée et durée.
+- **PostgreSQL** : disponibilité, connexions, statistiques des bases et indicateurs du serveur.
+- **Keycloak** : métriques disponibles sur son interface de management interne.
+- **Prometheus** : état de collecte des cibles et exécution des règles.
+
+Les labels HTTP utilisent les routes normalisées. Aucun identifiant client, jeton, adresse e-mail ou SKU n'est ajouté aux métriques.
+
+## 3. Accès et sécurité
+
+| Service | Port | Exposition |
+|---|---:|---|
+| Grafana | 3000 | Port local transféré en Private |
+| Prometheus | 9090 | Port local transféré en Private |
+| postgres_exporter | 9187 | Réseau Docker uniquement |
+| Keycloak management | 9000 | Réseau Docker uniquement |
+| FastAPI /metrics | 8000 | Accessible à Prometheus sur le réseau Docker ; le port API reste privé |
+
+Grafana exige un mot de passe administrateur local. L'accès anonyme et l'inscription publique sont désactivés. PostgreSQL Exporter n'utilise pas le compte applicatif. Le port de management de Keycloak n'est pas publié sur l'hôte.
+
+## 4. Données et alertes
+
+Prometheus conserve sept jours de métriques, dans une limite de stockage de 512 Mo. Les règles fournies détectent les cibles indisponibles et un taux d'erreurs HTTP serveur soutenu.
+
+Les règles sont visibles dans l'interface Prometheus. Cette première version n'inclut pas Alertmanager : aucune notification e-mail, Slack ou Teams n'est envoyée.
+
+## 5. Limites
+
+- cAdvisor et les métriques CPU/mémoire des conteneurs ne sont pas inclus dans la première version pour limiter la consommation du Codespace.
+- Les journaux ne sont pas centralisés.
+- Les tableaux de bord sont destinés à la démonstration et au développement, pas à l'exploitation d'une production.
+- Une fois le profil démarré, Prometheus et Grafana consomment des ressources jusqu'à leur arrêt.
+
+Pour les commandes de démarrage, d'accès et d'arrêt, consulter [le guide Codespaces](15-demarrage-codespaces-et-authentification.md).

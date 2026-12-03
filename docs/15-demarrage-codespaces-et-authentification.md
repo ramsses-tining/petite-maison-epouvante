@@ -174,3 +174,63 @@ Arrêter les services sans supprimer les données :
 Attention : docker compose down -v supprime les volumes PostgreSQL, Keycloak et les dépendances locales du frontend. Ne l'utiliser que pour repartir volontairement de zéro.
 
 Quand tu as fini, arrêter aussi le Codespace depuis GitHub pour ne pas consommer inutilement les quotas.
+
+
+## 9. Démarrer la supervision locale
+
+La pile Prometheus/Grafana est optionnelle et ne démarre pas avec les services métier par défaut. Pour la préparer, vérifier que les deux secrets suivants existent dans le fichier local `.env` :
+
+- `POSTGRES_EXPORTER_PASSWORD` : mot de passe du compte de collecte PostgreSQL ;
+- `GRAFANA_ADMIN_PASSWORD` : mot de passe administrateur de Grafana.
+
+Si ton fichier `.env` a été créé avant cette évolution, tu peux générer les valeurs manquantes avec cette commande depuis la racine :
+
+```bash
+for key in POSTGRES_EXPORTER_PASSWORD GRAFANA_ADMIN_PASSWORD; do
+  if ! grep -Eq "^$key=.{1,}$" .env; then
+    value="$(openssl rand -hex 32)"
+    if grep -q "^$key=" .env; then
+      sed -i "s|^$key=.*|$key=$value|" .env
+    else
+      printf '%s=%s\n' "$key" "$value" >> .env
+    fi
+  fi
+done
+```
+
+Démarrer ensuite le profil optionnel :
+
+```bash
+docker compose --profile observability config --quiet
+docker compose --profile observability up -d
+docker compose --profile observability ps
+```
+
+Deux ports privés supplémentaires sont transférés dans Codespaces :
+
+| Port | Service |
+|---|---|
+| 3000 | Grafana — tableau de bord |
+| 9090 | Prometheus — cibles et requêtes |
+
+Dans l'onglet Ports, conserver **Private** pour les deux. Ouvrir le port 3000 pour Grafana. L'identifiant initial est `admin`; le mot de passe se trouve dans ton fichier `.env` :
+
+```bash
+grep '^GRAFANA_ADMIN_PASSWORD=' .env
+```
+
+Le tableau **PME - Vue générale** est chargé automatiquement. Sur le port 9090, ouvrir **Status → Targets** dans Prometheus : les cibles attendues sont FastAPI, PostgreSQL, Keycloak et Prometheus lui-même.
+
+Pour arrêter uniquement la supervision sans interrompre la boutique :
+
+```bash
+docker compose stop grafana prometheus postgres-exporter
+```
+
+Pour la redémarrer :
+
+```bash
+docker compose --profile observability up -d
+```
+
+Les commandes détaillées, les métriques et les limites sont présentées dans [Supervision locale avec Prometheus et Grafana](19-supervision-prometheus-grafana.md). Ne jamais rendre publics les ports 3000 et 9090.

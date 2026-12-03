@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -29,6 +30,20 @@ app.include_router(auth_router)
 app.include_router(products_router)
 app.include_router(orders_router)
 app.include_router(stores_router)
+
+
+# Les métriques utilisent les routes FastAPI normalisées comme labels.
+# Aucun identifiant client, jeton ou paramètre libre n'est collecté.
+Instrumentator(
+    should_group_status_codes=True,
+    should_ignore_untemplated=True,
+    should_instrument_requests_inprogress=True,
+    excluded_handlers=["/metrics", "/health", "/ready"],
+).instrument(app).expose(
+    app,
+    endpoint="/metrics",
+    include_in_schema=False,
+)
 
 
 @app.get(
