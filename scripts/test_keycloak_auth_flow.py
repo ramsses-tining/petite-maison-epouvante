@@ -352,7 +352,7 @@ def require_admin_console_origin(
     # le comportement CORS du navigateur : on interroge le même endpoint que
     # celui qui répond « Invalid origin » dans la console d'administration.
     token_url = f"{keycloak_url}/realms/{ADMIN_REALM}/protocol/openid-connect/token"
-    status_code, response_headers, body = request_response(
+    status_code, _response_headers, body = request_response(
         token_url,
         data=encode_form(
             {
