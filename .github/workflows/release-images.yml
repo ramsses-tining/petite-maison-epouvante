@@ -16,6 +16,8 @@ jobs:
   validate-release:
     name: Valider le tag et les contrôles de la release
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -91,11 +93,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100"             > /tmp/release-workflow-runs.json
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100" \
+            > /tmp/release-workflow-runs.json
 
           python - <<'PY'
           import json
-          from datetime import datetime
           from pathlib import Path
 
           payload = json.loads(
