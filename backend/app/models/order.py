@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.store import Store
 
 
 class Order(Base):
@@ -66,7 +67,7 @@ class Order(Base):
         cascade="all, delete-orphan",
         order_by="OrderItem.id",
     )
-    store: Mapped["Store"] = relationship()
+    store: Mapped[Store] = relationship()
 
 
 class OrderItem(Base):
