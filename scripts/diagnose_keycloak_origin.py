@@ -72,9 +72,7 @@ def forwarded_port_headers(base_url: str) -> dict[str, str]:
             )
         return {}
 
-    forwarding_domain = os.environ.get(
-        "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", ""
-    ).strip()
+    forwarding_domain = os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "").strip()
     if not forwarding_domain:
         raise RuntimeError(
             "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN est absent. "
@@ -193,9 +191,7 @@ def main() -> int:
 
     discovery_url = f"{base_url}/realms/master/.well-known/openid-configuration"
     try:
-        status, response_headers, body = request(
-            discovery_url, headers=port_headers
-        )
+        status, response_headers, body = request(discovery_url, headers=port_headers)
     except RuntimeError as error:
         print(f"ERREUR découverte OIDC : {error}", file=sys.stderr)
         return 2
