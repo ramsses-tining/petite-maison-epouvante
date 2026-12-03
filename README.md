@@ -12,7 +12,9 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 ## Où en est le projet ?
 
-Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. Le script `scripts/dev-up.sh` configure OIDC, démarre la pile, attend la disponibilité de l'API, applique les migrations et charge les données de démonstration sans écraser les stocks existants. Dans Codespaces, le HTTPS et le certificat sont gérés par GitHub. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
+Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. L'espace d'administration permet de gérer le catalogue, les stocks et le journal des mouvements avec le rôle Keycloak adapté. L'accueil et les fiches produit disposent de scènes 3D à chargement différé. Le script `scripts/dev-up.sh` configure OIDC, démarre la pile, attend la disponibilité de l'API, applique les migrations et charge les données de démonstration sans écraser les stocks existants. Dans Codespaces, le HTTPS et le certificat sont gérés par GitHub. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
+
+La CI vérifie les tests, le build et les contrôles de sécurité. Une première étape CD publie les images OCI versionnées dans GHCR à la création d'un tag de release, après validation des workflows CI et Security sur `main`. Le déploiement sur un environnement K3s ou un serveur reste à construire ; la pile actuelle est encore un environnement Compose de développement/démonstration.
 
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
@@ -36,6 +38,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 - [Architecture HTTPS, PKI interne, mTLS et supervision](docs/18-architecture-transport-et-observabilite.md)
 - [Démarrer Prometheus et Grafana dans Codespaces](docs/19-supervision-prometheus-grafana.md)
 - [Déploiement de développement, script de démarrage et diagnostic Keycloak](docs/20-deploiement-et-diagnostic.md)
+- [CI/CD et publication des images dans GHCR](docs/23-cicd-et-publication-ghcr.md)
 
 ## Principes de travail
 

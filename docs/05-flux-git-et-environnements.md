@@ -38,12 +38,18 @@ Cette branche sert à :
 1. figer le périmètre de la version candidate ;
 2. corriger les défauts découverts pendant la recette ;
 3. rejouer les tests et les contrôles de sécurité ;
-4. déployer la version candidate dans l'environnement de staging ;
+4. réaliser la recette de la version candidate ;
 5. consigner les résultats et décider si la version peut être livrée.
 
-Après validation, une Pull Request de `release/v0.1.0` vers `main` permet d'intégrer la version. Un tag Git, par exemple `v0.1.0`, identifie précisément le code livré. Les corrections apportées à la branche de release sont ensuite reportées dans `develop` pour éviter de perdre leur historique.
+Après validation, une Pull Request de `release/v0.1.0` vers `main` permet d'intégrer la version. Un tag Git stable, par exemple `v0.1.0`, identifie précisément le code livré. Les corrections apportées à la branche de release sont ensuite reportées dans `develop` pour éviter de perdre leur historique.
 
 La branche de release n'est créée que lorsqu'une version doit réellement être stabilisée. Il n'est pas nécessaire de la garder en permanence.
+
+### Publication des images
+
+Le workflow `.github/workflows/release-images.yml` constitue la première étape de CD. Lorsqu'un tag `vX.Y.Z` est poussé, il vérifie que le commit est dans `main`, que les versions backend/frontend correspondent au tag et que la CI ainsi que les scans de sécurité du commit sur `main` sont verts. Il construit ensuite les images OCI pour `amd64` et `arm64`, puis les publie dans GHCR avec un tag de version et un tag `sha-<commit>`. Aucune image `latest` n'est produite.
+
+Cette étape publie des artefacts versionnés ; elle ne déploie pas encore sur un serveur ou un cluster. Le détail opérationnel est dans [docs/23-cicd-et-publication-ghcr.md](23-cicd-et-publication-ghcr.md).
 
 ## 5. Corrections urgentes
 
@@ -58,40 +64,44 @@ Les environnements seront déclarés séparément dans la chaîne de livraison :
 | Environnement | Version déployée | Objectif |
 |---|---|---|
 | `development` | Dernier état de `develop` | Vérifier les évolutions intégrées |
-| `staging` | Branche `release/*` | Recette, tests d'acceptation et vérification avant livraison |
+| `staging` | Version candidate publiée dans GHCR | Recette, tests d'acceptation et vérification avant livraison |
 | `production` | Tag de version issu de `main` | Démonstration stable de la version validée |
 
 Ces noms désignent des cibles de déploiement, pas des branches supplémentaires. Les paramètres et secrets propres à chaque environnement seront configurés dans les mécanismes adaptés de la plateforme CI/CD. Les données de test ne devront pas être réutilisées comme données de production.
 
-Dans le cadre du prototype, ces environnements pourront être simulés ou temporaires si l'hébergement gratuit ne permet pas de maintenir trois instances distinctes. La distinction devra rester visible dans le pipeline et dans la documentation.
+Dans le cadre du prototype, ces environnements pourront être simulés ou temporaires si l'hébergement gratuit ne permet pas de maintenir trois instances distinctes. La distinction devra rester visible dans le pipeline et dans la documentation. Le déploiement automatique de staging/production n'est pas encore implémenté.
 
-## 7. Schéma du flux
+## 7. Schéma du flux CI/CD
 
 ```mermaid
 flowchart TB
-    issue["🎯 Issue"] --> work["🌿 feat/* · fix/* · docs/* · test/*"]
-    work --> pr["🔀 Pull Request vers develop"]
-    pr --> ci["⚙️ CI + contrôles de sécurité"]
-    ci --> decision{"Contrôles verts ?"}
-    decision -->|Non| fix["🛠️ Corrections sur la branche"]
+    issue["Issue"] --> work["Branche feat/* · fix/* · docs/*"]
+    work --> pr["Pull Request vers develop"]
+    pr --> checks["CI + contrôles Security"]
+    checks --> decision{"Contrôles verts ?"}
+    decision -->|Non| fix["Corrections"]
     fix --> pr
-    decision -->|Oui| develop["🌱 develop"]
-    develop --> release["🏷️ release/vX.Y.Z"]
-    release --> staging["🧪 Staging / recette"]
-    staging --> validation{"Validation finale ?"}
-    validation -->|Non| release
-    validation -->|Oui| main["🚀 main + tag de version"]
-    main --> production["📦 Production / démonstration"]
-    main -.->|Report des corrections| develop
+    decision -->|Oui| develop["develop"]
+    develop --> release["Branche release/* et recette"]
+    release --> mainpr["Pull Request vers main"]
+    mainpr --> main["main"]
+    main --> tag["Tag vX.Y.Z"]
+    tag --> gate{"Commit main + CI/Security verts"}
+    gate -->|Non| reject["Publication bloquée"]
+    gate -->|Oui| build["Buildx · amd64 + arm64"]
+    build --> registry["GHCR · images versionnées"]
+    build --> evidence["SBOM + provenance attestée"]
+    registry --> deploy["Déploiement staging / K3s à réaliser"]
+    evidence --> deploy
     classDef branch fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     classDef checks fill:#FFF7E6,stroke:#D97706,color:#78350F;
     classDef success fill:#EAF7F0,stroke:#299764,color:#14532D;
-    class issue,work,pr,develop,release,main branch;
-    class ci,decision,staging,validation,fix checks;
-    class production success;
+    class issue,work,pr,develop,release,mainpr,main,tag branch;
+    class checks,decision,gate,fix,reject,build checks;
+    class registry,evidence,deploy success;
 ```
 
-## 8. Règles de gouvernance adaptées au projet
+## 8. Gouvernance et protections
 
 - Éviter les commits directs sur `main` et `develop`.
 - Relier chaque changement significatif à une Issue.
@@ -99,11 +109,11 @@ flowchart TB
 - Vérifier le diff et les résultats des contrôles avant la fusion.
 - Ne pas fusionner une évolution dont les tests échouent sans expliquer et traiter le problème.
 - Ne jamais forcer la mise à jour des branches partagées.
-- Protéger `main` en priorité ; activer les contrôles automatiques obligatoires dès que le pipeline sera en place.
-- Conserver les liens des Pull Requests, commits, exécutions CI et tags comme preuves pour le dossier d'évaluation.
+- Activer des protections de branches et de tags après définition des règles adaptées ; leur configuration GitHub doit être vérifiée séparément.
+- Conserver les liens des Pull Requests, commits, exécutions CI, tags et packages GHCR comme preuves pour le dossier d'évaluation.
 
 Le projet étant individuel, la revue sera une auto-revue structurée : relire le diff, vérifier les critères d'acceptation et examiner les contrôles automatiques. Il ne sera pas prétendu qu'une seconde personne a effectué une revue si ce n'est pas le cas.
 
 ## 9. Mise en place progressive
 
-La branche `develop` est créée depuis le contenu validé de `main`. Les environnements de déploiement ne seront configurés qu'au moment où une application pourra être déployée. Les protections de branches et les contrôles obligatoires seront activés après la mise en place de la première CI, pour ne pas bloquer le travail avant que les vérifications existent.
+La branche `develop` est le point d'intégration des changements. La CD actuelle s'arrête à la publication d'images versionnées dans GHCR. Les environnements de déploiement ne seront configurés qu'après choix d'une cible d'hébergement, d'un domaine, d'un stockage persistant et d'une stratégie de sauvegarde. L'étude K3s est suivie dans [l'issue #88](https://github.com/ramsses-tining/petite-maison-epouvante/issues/88).
