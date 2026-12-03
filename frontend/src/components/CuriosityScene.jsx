@@ -235,7 +235,7 @@ function buildCabinet(THREE, scene, resources) {
   candleLight.position.set(-1.55, 1.38, 0.4);
   cabinet.add(candleLight);
 
-  return { crystal, portal, innerLight, flame, candleLight, hinge };
+  return { crystal, portal, flame, candleLight, hinge };
 }
 
 export default function CuriosityScene() {
@@ -286,7 +286,7 @@ export default function CuriosityScene() {
         rimLight.position.set(2.6, 0.8, 2.2);
         scene.add(rimLight);
 
-        const { crystal, portal, innerLight, flame, candleLight, hinge } =
+        const { crystal, portal, flame, candleLight, hinge } =
           buildCabinet(THREE, scene, resources);
 
         const dustCount = compact ? 34 : 78;
@@ -341,9 +341,8 @@ export default function CuriosityScene() {
         resizeObserver.observe(mount);
 
         let frameId = 0;
-        let elapsed = 0;
         const render = (time = 0) => {
-          elapsed = time * 0.001;
+          const elapsed = time * 0.001;
           crystal.rotation.y = reducedMotion ? 0.25 : elapsed * 0.24;
           crystal.rotation.z = reducedMotion ? 0.08 : Math.sin(elapsed * 0.42) * 0.08;
           portal.rotation.z = reducedMotion ? 0 : Math.sin(elapsed * 0.16) * 0.06;
