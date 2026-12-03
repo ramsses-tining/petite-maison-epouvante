@@ -1,15 +1,28 @@
 FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 WORKDIR /app
-RUN mkdir -p /app/dist && chown -R node:node /app
+
+# Correctif Debian de CVE-2026-124851 publié dans DSA-6657-1.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libzstd1=1.5.7+dfsg-1+deb13u1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/dist \
+    && chown -R node:node /app
+
 USER node
 
 COPY --chown=node:node package.json ./
 RUN npm install --no-audit --no-fund
+
+# npm n'est requis que pendant la construction de l'image.
+USER root
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /home/node/.npm
+USER node
 
 COPY --chown=node:node . .
 
 ENV NODE_ENV=development
 EXPOSE 5173
 
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+# Vite est lancé directement avec Node ; npm et son cache ne restent pas dans l'image.
+CMD ["node", "node_modules/vite/bin/vite.js", "--host", "0.0.0.0"]

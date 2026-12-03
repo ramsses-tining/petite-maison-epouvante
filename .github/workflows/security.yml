@@ -162,20 +162,37 @@ jobs:
           scan_image() {
             local name="$1"
             local image="$2"
+            local failed=0
 
-            echo "::group::Trivy image - $name ($image)"
+            # Conserver tous les findings HIGH/CRITICAL dans le SARIF publié,
+            # y compris les CVE sans correctif encore disponible.
+            echo "::group::Trivy image - rapport HIGH/CRITICAL $name ($image)"
             trivy image \
               --ignorefile .trivyignore.yaml \
               --scanners vuln,secret \
-              --image-config-scanners misconfig,secret \
+              --image-config-scanners secret \
               --severity HIGH,CRITICAL \
-              --exit-code 1 \
+              --exit-code 0 \
               --format sarif \
               --output "security-reports/trivy-image-$name.sarif" \
-              "$image"
-            local result=$?
+              "$image" || failed=1
             echo "::endgroup::"
-            return "$result"
+
+            # Bloquer les HIGH/CRITICAL pour lesquels une correction existe.
+            # Les configurations Docker sont déjà scannées par le job Trivy config.
+            echo "::group::Trivy image - gate HIGH/CRITICAL corrigibles $name ($image)"
+            trivy image \
+              --ignorefile .trivyignore.yaml \
+              --scanners vuln,secret \
+              --image-config-scanners secret \
+              --severity HIGH,CRITICAL \
+              --ignore-unfixed \
+              --exit-code 1 \
+              --format table \
+              "$image" || failed=1
+            echo "::endgroup::"
+
+            return "$failed"
           }
 
           failed=0

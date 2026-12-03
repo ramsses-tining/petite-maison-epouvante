@@ -176,3 +176,8 @@ Les noms d'images produits localement sont versionnés :
 Le script `scripts/check_image_pins.py` est exécuté par la CI. Il refuse les images externes sans digest, les références contenant `latest`, les variables d'image non résolues dans les Dockerfiles et les tags locaux qui ne correspondent pas aux versions déclarées. Une mise à jour d'image doit donc être explicite : tag, digest, vérification des changements, scans et tests avant fusion.
 
 Les images UBI sont construites à partir de bases épinglées ; les paquets du système sont actualisés depuis les dépôts Red Hat durant le build, puis les images résultantes sont scannées et leur SBOM archivée. Le digest du socle est fixe, mais le contenu final de l'image reconstruite peut évoluer à la suite d'une mise à jour des paquets. Le rapport SBOM et le digest de l'image construite doivent être conservés ensemble pour chaque livraison.
+
+
+## Politique de blocage Trivy
+
+Les scans Trivy publient les findings HIGH/CRITICAL dans les rapports SARIF. Le gate bloque les vulnérabilités HIGH/CRITICAL corrigibles ainsi que les secrets et mauvaises configurations détectés ; les CVE sans correctif disponible restent visibles dans les rapports pour suivi, sans être masquées.

@@ -62,11 +62,11 @@ Depuis la racine du dépôt, après avoir créé le fichier .env et défini ses 
 
 Le service frontend démarre avec Docker Compose. Il transfère son port 5173 dans Codespaces. Le guide docs/15-demarrage-codespaces-et-authentification.md décrit le compte utilisateur et la redirection à ajouter dans Keycloak.
 
-Pour vérifier le build de production localement :
+Pour vérifier la compilation Vite dans le conteneur :
 
-    docker compose exec -T frontend npm run build
+    docker compose exec -T frontend node node_modules/vite/bin/vite.js build
 
-Les fichiers compilés sont produits dans frontend/dist. Le service Compose reste volontairement un serveur Vite de développement ; ce n'est pas encore un déploiement de production.
+Les fichiers compilés sont produits dans frontend/dist. Le conteneur d'exécution n'embarque pas npm ni son cache : les commandes de démarrage et de compilation invoquent directement Node et Vite. Le service Compose reste volontairement un serveur Vite de développement ; ce n'est pas encore un déploiement de production.
 
 ## 6. Limites et suite
 

@@ -250,7 +250,7 @@ jobs:
       - name: Préparer les données de démonstration
         run: docker compose exec -T api python -m app.seed_demo
       - name: Compiler la boutique React
-        run: docker compose exec -T frontend npm run build
+        run: docker compose exec -T frontend node node_modules/vite/bin/vite.js build
 
       - name: Vérifier la page web et son accès au catalogue
         shell: bash
