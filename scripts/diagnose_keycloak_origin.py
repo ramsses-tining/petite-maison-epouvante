@@ -157,7 +157,11 @@ def print_hostname_debug(base_url: str, headers: dict[str, str]) -> None:
 
     if status == 200:
         print("\n=== Keycloak hostname-debug ===")
-        print(body.decode("utf-8", errors="replace")[:6000])
+        debug_text = body.decode("utf-8", errors="replace")
+        for name, value in headers.items():
+            if name.lower() == "x-github-token" and value:
+                debug_text = debug_text.replace(value, "[JETON MASQUÉ]")
+        print(debug_text[:6000])
     elif status == 404:
         print(
             "\nhostname-debug : HTTP 404. Pour l'activer temporairement, "
