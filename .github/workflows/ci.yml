@@ -90,10 +90,10 @@ jobs:
           python -m pip install -e ".[dev]"
 
       - name: Vérifier le code avec Ruff
-        run: ruff check app tests ../scripts/test_keycloak_auth_flow.py
+        run: ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py
 
       - name: Vérifier le formatage
-        run: ruff format --check app tests ../scripts/test_keycloak_auth_flow.py
+        run: ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py
 
       - name: Lancer les tests unitaires et API
         run: |
