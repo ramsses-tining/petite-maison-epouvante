@@ -146,7 +146,7 @@ La pile est démarrée avec le profil `observability`. Prometheus interroge ses 
 |---|---|
 | `fastapi` | Nombre de requêtes HTTP, méthode, route normalisée, codes de statut, durée des requêtes et requêtes en cours |
 | `postgres` | Disponibilité PostgreSQL et statistiques exposées par `postgres_exporter`, dont les connexions et statistiques des bases |
-| `keycloak` | Métriques natives publiées par Keycloak sur le port de management 9000 |
+| `keycloak` | Métriques natives publiées par Keycloak sur le port de management 9000, plus les compteurs agrégés de connexions |
 | `prometheus` | État du collecteur lui-même |
 
 Le tableau Grafana **PME - Vue générale** affiche actuellement :
@@ -156,11 +156,14 @@ Le tableau Grafana **PME - Vue générale** affiche actuellement :
 - la latence API au percentile 95 (p95) ;
 - le nombre de connexions PostgreSQL ;
 - l'état de PostgreSQL ;
-- l'état de Keycloak.
+- l'état de Keycloak ;
+- le débit agrégé des connexions Keycloak réussies et des échecs de connexion.
+
+Keycloak expose aussi le compteur `keycloak_user_events_total`. Seuls les événements `login`, `logout`, `refresh_token` et `code_to_token` sont collectés. Les compteurs sont agrégés par realm ; aucun nom d'utilisateur, adresse e-mail, identifiant de session ou jeton n'est exposé. Ils sont remis à zéro au redémarrage de Keycloak.
 
 Deux règles Prometheus sont configurées : cible indisponible pendant une minute et taux d'erreurs serveur API supérieur à 5 % pendant deux minutes. Elles sont consultables dans Prometheus, mais aucun e-mail ou message n'est envoyé : Alertmanager n'est pas encore installé.
 
-Cette première version ne mesure pas les actions d'un utilisateur précis, les paniers, les ventes, les connexions réussies/échouées par compte, les logs centralisés, les traces distribuées, ni le CPU/RAM de chaque conteneur ou de l'hôte. Le frontend React n'expose pas encore de métriques propres. Les labels de l'API n'incluent ni identifiant utilisateur, ni e-mail, ni jeton.
+Cette première version ne mesure pas les connexions réussies/échouées par compte, les actions détaillées d'un utilisateur, les paniers, les ventes, les logs centralisés, les traces distribuées, ni le CPU/RAM de chaque conteneur ou de l'hôte. Le frontend React n'expose pas encore de métriques propres. Les labels de l'API n'incluent ni identifiant utilisateur, ni e-mail, ni jeton.
 
 Pour vérifier les cibles, ouvrir Prometheus → **Status → Targets**. Les quatre cibles attendues doivent être `UP`.
 
