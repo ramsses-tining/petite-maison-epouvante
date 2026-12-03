@@ -107,6 +107,7 @@ export default function AdminPanel({ auth, stores, onCatalogueChanged }) {
         token,
       );
       setStocks(stockRows);
+      setError("");
 
       if (selectedProductId) {
         const movementRows = await getProtectedJson(
