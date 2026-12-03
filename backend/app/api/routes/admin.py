@@ -41,11 +41,8 @@ def list_admin_products(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Product]:
     """Lister le catalogue complet pour l'administration."""
-    statement = (
-        select(Product)
-        .order_by(Product.name.asc(), Product.sku.asc())
-        .offset(offset)
-        .limit(limit)
+    statement = select(Product).order_by(Product.name.asc(), Product.sku.asc()).offset(offset).limit(
+        limit
     )
     return list(db.scalars(statement).all())
 
