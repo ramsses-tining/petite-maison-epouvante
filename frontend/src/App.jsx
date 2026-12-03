@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import AdminPanel from "./components/AdminPanel.jsx";
 
 import {
@@ -12,6 +12,8 @@ import {
 import { getProtectedJson, getPublicJson, postProtectedJson } from "./api/client.js";
 import { useAuth } from "./auth/AuthProvider.jsx";
 import CuriosityScene from "./components/CuriosityScene.jsx";
+
+const ProductArtifactScene = lazy(() => import("./components/ProductArtifactScene.jsx"));
 
 const PRODUCT_ART = {
   "PME-DEMO-001": "/images/grimoire.svg",
@@ -218,7 +220,16 @@ function ProductDialog({ product, stock, store, cartQuantity, onClose, onAdd }) 
         aria-labelledby="product-dialog-title"
       >
         <button className="dialog-close" onClick={onClose} aria-label="Fermer la fiche">×</button>
-        <img src={image} alt={"Illustration de " + product.name} />
+        <div className="dialog-art-stage">
+          <img
+            className="dialog-art-fallback"
+            src={image}
+            alt={"Illustration de " + product.name}
+          />
+          <Suspense fallback={null}>
+            <ProductArtifactScene product={product} />
+          </Suspense>
+        </div>
         <div className="dialog-copy">
           <p className="product-sku">{product.sku}</p>
           <h2 id="product-dialog-title">{product.name}</h2>
