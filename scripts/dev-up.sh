@@ -13,8 +13,8 @@ fi
 
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  chmod 600 .env
 fi
+chmod 600 .env
 
 ensure_secret() {
   local key="$1"
