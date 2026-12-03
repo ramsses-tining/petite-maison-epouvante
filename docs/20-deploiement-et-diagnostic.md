@@ -1,8 +1,8 @@
 # Déploiement de développement, démarrage et diagnostic
 
-Ce document décrit comment le dépôt **La Petite Maison de l'Épouvante** est construit et démarré dans GitHub Codespaces, ce que fait exactement `scripts/dev-up.sh`, comment vérifier chaque service et comment diagnostiquer l'erreur Keycloak `Invalid origin`.
+Ce document décrit comment le dépôt **La Petite Maison de l'Épouvante** est construit et démarré dans GitHub Codespaces, ce que fait exactement `scripts/dev-up.sh`, comment vérifier chaque service et comment diagnostiquer l'erreur Keycloak `Invalid origin`. La publication des versions dans GHCR est documentée séparément dans [docs/23-cicd-et-publication-ghcr.md](23-cicd-et-publication-ghcr.md).
 
-> **Périmètre actuel :** le déploiement décrit ici est un environnement de développement/démonstration avec Docker Compose et Codespaces. Le dépôt ne contient pas encore de chaîne de déploiement en production. Le script `dev-up.sh` ne doit pas être utilisé comme procédure de mise en production.
+> **Périmètre actuel :** le démarrage décrit ici est un environnement de développement/démonstration avec Docker Compose et Codespaces. Une première étape CD publie désormais les images versionnées dans GHCR, mais aucun déploiement automatique sur serveur ou cluster n'est encore configuré. Le script `dev-up.sh` ne doit pas être utilisé comme procédure de mise en production.
 
 ## 1. Architecture démarrée
 
@@ -240,7 +240,7 @@ SonarQube Cloud est réservé à la branche `main` et aux Pull Requests ciblant 
 
 Le workflow `.github/workflows/security.yml` exécute CodeQL, Gitleaks et Trivy sur les Pull Requests et pushes vers `develop` et `main`, ainsi que lors de son exécution planifiée hebdomadaire.
 
-Ces workflows réalisent de la CI (construction, tests et contrôles). Ils ne publient pas une version de production et ne déploient pas automatiquement l'application sur un serveur externe.
+Ces deux workflows réalisent la CI (construction, tests et contrôles). Le workflow `.github/workflows/release-images.yml` réalise la première étape CD : sur un tag stable `vX.Y.Z`, il vérifie les résultats CI/Security du commit sur `main`, construit les cinq images pour `amd64` et `arm64`, puis les publie dans GHCR avec SBOM et provenance attestée. Cette publication d'artefacts n'est pas un déploiement ; aucun serveur ou cluster externe n'est encore ciblé. Voir [docs/23-cicd-et-publication-ghcr.md](23-cicd-et-publication-ghcr.md).
 
 ## 9. Arrêter, redémarrer et conserver les données
 
@@ -264,4 +264,4 @@ docker compose stop grafana prometheus postgres-exporter
 
 L'environnement actuel est un prototype de développement : Keycloak est démarré en mode développement, les ports sont transférés par Codespaces, les secrets sont conservés dans un fichier local `.env`, et les services sont démarrés via Compose.
 
-Une mise en production demanderait notamment des domaines DNS stables, TLS géré, un reverse proxy maîtrisé, un démarrage Keycloak en mode production, une gestion centralisée des secrets, des sauvegardes/restaurations PostgreSQL et Keycloak, une politique de mises à jour des images et un pipeline de déploiement séparé. Aucun de ces éléments ne doit être considéré comme livré par `scripts/dev-up.sh`.
+Une mise en production demanderait notamment des domaines DNS stables, TLS géré, un reverse proxy maîtrisé, un frontend construit pour la production (sans serveur Vite de développement), un démarrage Keycloak en mode production avec stockage PostgreSQL, une gestion centralisée des secrets, des sauvegardes/restaurations PostgreSQL et Keycloak, une politique de mises à jour des images et une étape de déploiement contrôlée avec rollback. La publication GHCR ne livre pas ces éléments. L'étude de l'environnement K3s est suivie dans [l'issue #88](https://github.com/ramsses-tining/petite-maison-epouvante/issues/88) ; HTTPS, PKI et mTLS restent suivis dans [l'issue #57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57). Aucun de ces éléments ne doit être considéré comme livré par `scripts/dev-up.sh`.
