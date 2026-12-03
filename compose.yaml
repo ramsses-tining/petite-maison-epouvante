@@ -34,6 +34,10 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
+      KC_FEATURE_USER_EVENT_METRICS: enabled
+      KC_EVENT_METRICS_USER_ENABLED: "true"
+      KC_EVENT_METRICS_USER_EVENTS: login,logout,refresh_token,code_to_token
+      KC_EVENT_METRICS_USER_TAGS: realm
     ports:
       - "127.0.0.1:8081:8080"
     volumes:
