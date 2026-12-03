@@ -103,6 +103,7 @@ def test_configure_client_provisions_both_clients(monkeypatch) -> None:
         {},
     ]
     calls = []
+
     def fake_request_json(url, **kwargs):
         calls.append((url, kwargs))
         return responses.pop(0)
