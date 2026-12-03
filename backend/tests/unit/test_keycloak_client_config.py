@@ -67,6 +67,7 @@ def test_configure_admin_console_origin_preserves_settings(monkeypatch) -> None:
         {},
     ]
     calls = []
+
     def fake_request_json(url, **kwargs):
         calls.append((url, kwargs))
         return responses.pop(0)
