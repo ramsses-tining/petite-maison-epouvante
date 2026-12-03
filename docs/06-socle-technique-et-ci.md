@@ -1,5 +1,26 @@
 # Socle technique et première intégration continue
 
+## Vue d'ensemble — socle exécutable
+
+Le schéma montre les principaux services du socle de développement. Les communications internes représentées ici ne sont pas toutes chiffrées : le détail des frontières TLS et mTLS est documenté dans [l'architecture de transport et de supervision](18-architecture-transport-et-observabilite.md).
+
+```mermaid
+flowchart LR
+    browser["🌐 Navigateur"] -->|"Port transféré"| react["🛍️ React / Vite<br/>5173"]
+    browser <-->|"Connexion OIDC"| kc["🪪 Keycloak<br/>8081"]
+    react -->|"/api · proxy Vite"| api["🛡️ FastAPI<br/>8000"]
+    api -->|"SQLAlchemy / Psycopg"| pg[("🗄️ PostgreSQL<br/>5432")]
+    api -->|"JWKS / OIDC"| kc
+    ci["⚙️ GitHub Actions"] -->|Tests + build| api
+    ci -->|Migrations + smoke tests| pg
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef service fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class browser client;
+    class react,api,kc,ci service;
+    class pg data;
+```
+
 ## 1. Objectif de cette étape
 
 Cette première tranche met en place une base exécutable pour le backend. Elle ne contient pas encore les fonctionnalités commerciales : elle sert à vérifier que l'environnement, l'application, les tests et la chaîne CI peuvent fonctionner ensemble.

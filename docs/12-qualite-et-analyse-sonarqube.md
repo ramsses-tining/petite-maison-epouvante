@@ -1,5 +1,25 @@
 # Qualité et analyse SonarQube Cloud
 
+## Vue d'ensemble — contrôles de qualité
+
+Les contrôles sont complémentaires : Ruff vérifie rapidement le code, Pytest valide les comportements et la couverture, puis SonarQube Cloud apporte une analyse supplémentaire lorsque l'intégration est disponible.
+
+```mermaid
+flowchart LR
+    pr["🔀 Pull Request"] --> ruff["🧹 Ruff<br/>Analyse et formatage"]
+    pr --> pytest["🧪 Pytest<br/>Tests + couverture"]
+    ruff --> result["📋 Résultats CI"]
+    pytest --> result
+    pytest --> report["📈 Rapport Cobertura"]
+    report --> sonar["🔎 SonarQube Cloud"]
+    sonar --> result
+    result --> decision{"Vérifications satisfaites ?"}
+    classDef step fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef quality fill:#EAF7F0,stroke:#299764,color:#14532D;
+    class pr,ruff,pytest,report,sonar step;
+    class result,decision quality;
+```
+
 ## 1. Objectif
 
 SonarQube Cloud complète les contrôles déjà exécutés dans GitHub Actions :

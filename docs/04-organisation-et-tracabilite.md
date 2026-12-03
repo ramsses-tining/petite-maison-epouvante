@@ -1,5 +1,26 @@
 # Organisation du travail et traçabilité
 
+## Vue d'ensemble — traçabilité d'une évolution
+
+Chaque évolution doit pouvoir être reliée à son besoin, à son code, à ses contrôles et à sa décision d'intégration. La PR constitue le point de revue commun.
+
+```mermaid
+flowchart LR
+    issue["🎯 Issue<br/>Besoin + critères"] --> branch["🌿 Branche de travail"]
+    branch --> commits["🧾 Commits"]
+    commits --> pr["🔀 Pull Request"]
+    pr --> checks["⚙️ CI + sécurité"]
+    checks --> review["🔎 Auto-revue du diff"]
+    review --> decision{"Contrôles et critères validés ?"}
+    decision -->|Oui| merge["✅ Fusion dans develop"]
+    decision -->|Non| fix["🛠️ Correction sur la branche"]
+    fix --> pr
+    classDef step fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef result fill:#EAF7F0,stroke:#299764,color:#14532D;
+    class issue,branch,commits,pr,checks,review,fix step;
+    class merge result;
+```
+
 ## 1. Déroulement des évolutions
 
 Les évolutions seront réalisées par petites étapes. Une fonctionnalité doit être décrite avant d'être développée, puis testée et relue avant d'être intégrée.

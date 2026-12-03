@@ -2,6 +2,39 @@
 
 Ce guide permet de démarrer PostgreSQL, FastAPI, Keycloak et la boutique React dans un Codespace, puis de consulter les produits et de se connecter avec son propre compte.
 
+## Vue d'ensemble — services dans Codespaces
+
+Le navigateur accède aux ports transférés en visibilité privée. À l'intérieur du Codespace, React relaie les appels `/api` vers FastAPI ; l'API échange avec PostgreSQL et Keycloak sur le réseau Docker.
+
+```mermaid
+flowchart TB
+    subgraph Browser["🌐 Navigateur de l'utilisateur"]
+        user["👤 Client"]
+    end
+    subgraph Codespace["☁️ GitHub Codespaces · ports privés"]
+        subgraph Compose["🐳 Docker Compose"]
+            web["🛍️ React / Vite<br/>5173"]
+            api["🛡️ FastAPI<br/>8000"]
+            kc["🪪 Keycloak<br/>8080 interne"]
+            db[("🗄️ PostgreSQL<br/>5432")]
+            web -->|"/api"| api
+            api -->|"SQL"| db
+            api -->|"JWKS"| kc
+        end
+        ports["🔀 Transfert de ports<br/>5173 · 8000 · 8081"]
+    end
+    user -->|"HTTPS vers le port 5173"| ports
+    user <-->|"HTTPS / OIDC · port 8081"| ports
+    ports --> web
+    ports --> kc
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class user client;
+    class web,api,kc,ports app;
+    class db data;
+```
+
 ## 1. Ouvrir Codespaces
 
 1. Ouvrir le dépôt GitHub : https://github.com/ramsses-tining/petite-maison-epouvante

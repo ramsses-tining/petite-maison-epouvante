@@ -1,5 +1,24 @@
 # Connexion de l'API à PostgreSQL et migrations
 
+## Vue d'ensemble — accès aux données et évolution du schéma
+
+SQLAlchemy gère les sessions utilisées par l'API. Alembic suit une voie distincte : il transforme les révisions versionnées en changements de schéma appliqués à PostgreSQL.
+
+```mermaid
+flowchart LR
+    route["🛡️ Route FastAPI"] --> session["🧩 Session SQLAlchemy"]
+    session --> driver["🔌 Psycopg 3"]
+    driver --> db[("🗄️ PostgreSQL")]
+    models["🧱 Modèles SQLAlchemy"] --> revision["📝 Révision Alembic"]
+    revision --> upgrade["⚙️ alembic upgrade head"]
+    upgrade --> schema[("📐 Schéma PostgreSQL")]
+    db --- schema
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class route,session,driver,models,revision,upgrade app;
+    class db,schema data;
+```
+
 ## 1. Objectif
 
 Cette étape relie FastAPI au service PostgreSQL avec SQLAlchemy et ajoute Alembic pour faire évoluer le schéma de la base sans modifier les tables à la main.
