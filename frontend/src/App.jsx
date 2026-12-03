@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { getProtectedJson, getPublicJson } from "./api/client.js";
+import {
+  addProductToCart,
+  buildOrderPayload,
+  calculateCartTotal,
+  getCartCount,
+  removeCartItem,
+  updateCartItemQuantity,
+} from "./cart.js";
+import { getProtectedJson, getPublicJson, postProtectedJson } from "./api/client.js";
 import { useAuth } from "./auth/AuthProvider.jsx";
 
 const PRODUCT_ART = {
@@ -9,17 +17,36 @@ const PRODUCT_ART = {
   "PME-DEMO-003": "/images/archives.svg",
 };
 
-function formatPrice(product) {
-  const amount = Number(product.price);
-  if (!Number.isFinite(amount)) return "Prix non disponible";
+function formatMoney(value, currency = "EUR") {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "Montant non disponible";
 
   return new Intl.NumberFormat("fr-FR", {
     style: "currency",
-    currency: product.currency || "EUR",
+    currency,
   }).format(amount);
 }
 
-function Header({ auth, profile, onLogin, onLogout }) {
+function formatPrice(product) {
+  return formatMoney(product.price, product.currency || "EUR");
+}
+
+function formatOrderDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date indisponible";
+
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function orderStatusLabel(status) {
+  if (status === "PENDING_PAYMENT") return "En attente de paiement";
+  return status || "Statut indisponible";
+}
+
+function Header({ auth, profile, cartCount, onLogin, onLogout }) {
   return (
     <header className="site-header">
       <a className="brand" href="#accueil" aria-label="Retour à l'accueil">
@@ -32,7 +59,8 @@ function Header({ auth, profile, onLogin, onLogout }) {
 
       <nav className="main-nav" aria-label="Navigation principale">
         <a href="#catalogue">La boutique</a>
-        <a href="#maison">La maison</a>
+        <a href="#panier">Mon panier <span className="nav-count">{cartCount}</span></a>
+        <a href="#espace-client">Mes commandes</a>
       </nav>
 
       <div className="header-account">
@@ -111,8 +139,11 @@ function StockStatus({ stock, loading }) {
   );
 }
 
-function ProductCard({ product, stock, stockLoading, onOpen }) {
+function ProductCard({ product, stock, stockLoading, cartQuantity, onOpen, onAdd }) {
   const image = PRODUCT_ART[product.sku] || "/images/archives.svg";
+  const canAdd = Boolean(
+    stock && stock.available && !stockLoading && cartQuantity < Math.min(stock.quantity, 99),
+  );
 
   return (
     <article className="product-card">
@@ -140,17 +171,28 @@ function ProductCard({ product, stock, stockLoading, onOpen }) {
           <strong className="product-price">{formatPrice(product)}</strong>
           <StockStatus stock={stock} loading={stockLoading} />
         </div>
-        <button className="text-link" onClick={() => onOpen(product)}>
-          Voir la fiche <span aria-hidden="true">→</span>
-        </button>
+        <div className="product-actions">
+          <button
+            className="button button-outline button-small"
+            onClick={() => onAdd(product)}
+            disabled={!canAdd}
+          >
+            {cartQuantity > 0 ? "Dans le panier · " + cartQuantity : "Ajouter au panier"}
+            <span aria-hidden="true">＋</span>
+          </button>
+          <button className="text-link" onClick={() => onOpen(product)}>
+            Voir la fiche <span aria-hidden="true">→</span>
+          </button>
+        </div>
       </div>
     </article>
   );
 }
 
-function ProductDialog({ product, stock, store, onClose }) {
+function ProductDialog({ product, stock, store, cartQuantity, onClose, onAdd }) {
   if (!product) return null;
   const image = PRODUCT_ART[product.sku] || "/images/archives.svg";
+  const canAdd = Boolean(stock && stock.available && cartQuantity < Math.min(stock.quantity, 99));
 
   return (
     <div
@@ -178,11 +220,235 @@ function ProductDialog({ product, stock, store, onClose }) {
             <StockStatus stock={stock} loading={!stock} />
             {store && <small>{store.name} · {store.city}</small>}
           </div>
+          <button
+            className="button button-red dialog-add"
+            disabled={!canAdd}
+            onClick={() => {
+              onAdd(product);
+              onClose();
+            }}
+          >
+            Ajouter au panier <span aria-hidden="true">＋</span>
+          </button>
           <p className="dialog-footnote">
             Les stocks affichés proviennent des données fictives du prototype.
           </p>
         </div>
       </section>
+    </div>
+  );
+}
+
+function CartSection({
+  cart,
+  store,
+  auth,
+  profile,
+  submitting,
+  error,
+  notice,
+  lastOrder,
+  onQuantityChange,
+  onRemove,
+  onClear,
+  onCheckout,
+  onLogin,
+}) {
+  const canPlaceOrder = profile?.roles?.includes("customer") || false;
+  const cartTotal = cart.length ? calculateCartTotal(cart) : 0;
+
+  return (
+    <section className="cart-section" id="panier">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow"><span /> Votre sélection</p>
+          <h2>Le panier <em>nocturne.</em></h2>
+          <p className="section-description">
+            Les quantités sont vérifiées une dernière fois au moment de la commande.
+          </p>
+        </div>
+        <div className="catalogue-count">
+          <strong>{String(cart.length).padStart(2, "0")}</strong>
+          <span>référence{cart.length > 1 ? "s" : ""}<br />sélectionnée{cart.length > 1 ? "s" : ""}</span>
+        </div>
+      </div>
+
+      {lastOrder && (
+        <div className="order-confirmation" role="status">
+          <span className="confirmation-symbol" aria-hidden="true">✓</span>
+          <div>
+            <strong>Commande enregistrée</strong>
+            <p>
+              Référence {lastOrder.id} · {formatMoney(lastOrder.total_amount, lastOrder.currency || "EUR")}
+              {" · "}{formatOrderDate(lastOrder.created_at)}
+            </p>
+            <small>Statut : {orderStatusLabel(lastOrder.status)}. Aucun paiement bancaire n'a été effectué.</small>
+          </div>
+        </div>
+      )}
+
+      {notice && <p className="cart-notice" role="status">{notice}</p>}
+      {error && <p className="order-error" role="alert">{error}</p>}
+
+      {cart.length === 0 ? (
+        <div className="cart-empty">
+          <span aria-hidden="true">✧</span>
+          <div>
+            <strong>Ton panier est encore vide.</strong>
+            <p>Choisis un ouvrage dans la boutique pour commencer ta sélection.</p>
+          </div>
+          <a className="text-link" href="#catalogue">Découvrir le catalogue →</a>
+        </div>
+      ) : (
+        <div className="cart-layout">
+          <div className="cart-items">
+            {cart.map((item) => (
+              <article className="cart-item" key={item.productId}>
+                <img
+                  src={PRODUCT_ART[item.product.sku] || "/images/archives.svg"}
+                  alt=""
+                />
+                <div className="cart-item-copy">
+                  <p className="product-sku">{item.product.sku}</p>
+                  <h3>{item.product.name}</h3>
+                  <span>{formatPrice(item.product)}</span>
+                </div>
+                <div className="quantity-control" aria-label={"Quantité de " + item.product.name}>
+                  <button
+                    type="button"
+                    onClick={() => onQuantityChange(item.productId, item.quantity - 1)}
+                    disabled={item.quantity <= 1}
+                    aria-label="Diminuer la quantité"
+                  >
+                    −
+                  </button>
+                  <span>{item.quantity}</span>
+                  <button
+                    type="button"
+                    onClick={() => onQuantityChange(item.productId, item.quantity + 1)}
+                    disabled={item.quantity >= item.maxQuantity}
+                    aria-label="Augmenter la quantité"
+                  >
+                    +
+                  </button>
+                </div>
+                <strong className="cart-line-total">
+                  {formatMoney(Number(item.product.price) * item.quantity, item.product.currency || "EUR")}
+                </strong>
+                <button
+                  type="button"
+                  className="remove-cart-item"
+                  onClick={() => onRemove(item.productId)}
+                >
+                  Retirer
+                </button>
+              </article>
+            ))}
+          </div>
+
+          <aside className="cart-summary">
+            <p className="eyebrow"><span /> Récapitulatif</p>
+            <div className="summary-row">
+              <span>Magasin de retrait</span>
+              <strong>{store ? store.name + " · " + store.city : "Non disponible"}</strong>
+            </div>
+            <div className="summary-row">
+              <span>Articles</span>
+              <strong>{getCartCount(cart)}</strong>
+            </div>
+            <div className="summary-total">
+              <span>Sous-total indicatif</span>
+              <strong>{formatMoney(cartTotal)}</strong>
+            </div>
+            <p className="summary-note">
+              Le montant définitif est recalculé par l'API depuis les prix enregistrés dans le catalogue.
+            </p>
+            {!auth.ready ? (
+              <button className="button button-red checkout-button" disabled>
+                Vérification de la session…
+              </button>
+            ) : !auth.authenticated ? (
+              <button className="button button-red checkout-button" onClick={onLogin}>
+                Se connecter pour commander <span aria-hidden="true">↗</span>
+              </button>
+            ) : !profile ? (
+              <button className="button button-red checkout-button" disabled>
+                Vérification du compte…
+              </button>
+            ) : !canPlaceOrder ? (
+              <p className="role-warning" role="alert">
+                Ce compte n'a pas le rôle client nécessaire pour créer une commande.
+              </p>
+            ) : (
+              <button
+                className="button button-red checkout-button"
+                onClick={onCheckout}
+                disabled={submitting || !store}
+              >
+                {submitting ? "Enregistrement…" : "Confirmer la commande"}
+                {!submitting && <span aria-hidden="true">→</span>}
+              </button>
+            )}
+            <button className="clear-cart-button" onClick={onClear} disabled={submitting}>
+              Vider le panier
+            </button>
+            <small className="no-payment-note">
+              Prototype de démonstration : aucun paiement réel.
+            </small>
+          </aside>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function OrderHistory({ authenticated, profile, orders, loading, error }) {
+  if (!authenticated || !profile) return null;
+  if (!profile.roles?.includes("customer")) return null;
+
+  return (
+    <div className="order-history">
+      <div className="history-heading">
+        <div>
+          <p className="eyebrow"><span /> Votre espace</p>
+          <h3>Mes commandes</h3>
+        </div>
+        <span>{orders.length} commande{orders.length > 1 ? "s" : ""}</span>
+      </div>
+
+      {loading ? (
+        <p className="history-empty">Chargement de ton historique…</p>
+      ) : error ? (
+        <p className="inline-error" role="alert">{error}</p>
+      ) : orders.length === 0 ? (
+        <p className="history-empty">Aucune commande pour le moment. Tes prochaines commandes apparaîtront ici.</p>
+      ) : (
+        <div className="order-list">
+          {orders.map((order) => (
+            <article className="order-card" key={order.id}>
+              <div className="order-card-heading">
+                <strong>Commande · {order.id.slice(0, 8).toUpperCase()}</strong>
+                <span>{formatOrderDate(order.created_at)}</span>
+              </div>
+              <ul>
+                {order.items.map((item) => (
+                  <li key={item.id}>
+                    <span>{item.product_name} · {item.quantity} × {formatMoney(item.unit_price, order.currency)}</span>
+                    <strong>{formatMoney(item.line_total, order.currency)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <div className="order-card-total">
+                <span>{orderStatusLabel(order.status)}</span>
+                <strong>{formatMoney(order.total_amount, order.currency)}</strong>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      <p className="history-note">
+        L'historique provient de l'API et est filtré côté serveur par ton identité Keycloak. Le prototype ne traite aucun paiement.
+      </p>
     </div>
   );
 }
@@ -195,12 +461,22 @@ export default function App() {
   const [availability, setAvailability] = useState({});
   const [catalogueLoading, setCatalogueLoading] = useState(true);
   const [stockLoading, setStockLoading] = useState(false);
+  const [stockRefreshKey, setStockRefreshKey] = useState(0);
   const [catalogueError, setCatalogueError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [cart, setCart] = useState([]);
+  const [cartStoreId, setCartStoreId] = useState("");
+  const [cartNotice, setCartNotice] = useState("");
+  const [orderError, setOrderError] = useState("");
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [lastOrder, setLastOrder] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -257,42 +533,65 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [products, selectedStoreId]);
+  }, [products, selectedStoreId, stockRefreshKey]);
 
   useEffect(() => {
     if (!auth.ready || !auth.authenticated) {
       setProfile(null);
       setProfileError("");
+      setOrders([]);
+      setOrdersError("");
+      setOrdersLoading(false);
       return undefined;
     }
 
     let active = true;
 
-    async function loadProfile() {
+    async function loadAccount() {
       try {
         const token = await auth.getAccessToken();
         if (!token) throw new Error("Le jeton de session n'est plus disponible.");
 
         const currentUser = await getProtectedJson("/auth/me", token);
-        if (active) {
-          setProfile(currentUser);
-          setProfileError("");
+        if (!active) return;
+        setProfile(currentUser);
+        setProfileError("");
+
+        if (currentUser.roles?.includes("customer")) {
+          setOrdersLoading(true);
+          try {
+            const orderRows = await getProtectedJson("/orders?limit=20&offset=0", token);
+            if (active) {
+              setOrders(orderRows);
+              setOrdersError("");
+            }
+          } catch (error) {
+            if (active) setOrdersError(error.message || "L'historique n'a pas pu être chargé.");
+          } finally {
+            if (active) setOrdersLoading(false);
+          }
+        } else {
+          setOrders([]);
+          setOrdersError("");
+          setOrdersLoading(false);
         }
       } catch (error) {
         if (active) {
           setProfile(null);
           setProfileError(error.message || "Le profil n'a pas pu être vérifié.");
+          setOrdersLoading(false);
         }
       }
     }
 
-    loadProfile();
+    loadAccount();
     return () => {
       active = false;
     };
   }, [auth.ready, auth.authenticated, auth.getAccessToken]);
 
   const selectedStore = stores.find((store) => store.id === selectedStoreId) || null;
+  const cartStore = stores.find((store) => store.id === cartStoreId) || null;
 
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("fr-FR");
@@ -323,9 +622,98 @@ export default function App() {
     }
   }
 
+  function handleAddToCart(product) {
+    try {
+      const stock = availability[product.id];
+      const nextCart = addProductToCart(cart, product, stock?.quantity);
+      if (cart.length === 0) setCartStoreId(selectedStoreId);
+      setCart(nextCart);
+      setCartNotice(product.name + " a été ajouté au panier.");
+      setOrderError("");
+    } catch (error) {
+      setOrderError(error.message || "Cet article n'a pas pu être ajouté.");
+    }
+  }
+
+  function handleQuantityChange(productId, quantity) {
+    try {
+      setCart(updateCartItemQuantity(cart, productId, quantity));
+      setOrderError("");
+    } catch (error) {
+      setOrderError(error.message || "La quantité n'a pas pu être modifiée.");
+    }
+  }
+
+  function handleRemoveFromCart(productId) {
+    const nextCart = removeCartItem(cart, productId);
+    setCart(nextCart);
+    if (nextCart.length === 0) setCartStoreId("");
+    setOrderError("");
+    setCartNotice("L'article a été retiré du panier.");
+  }
+
+  function handleClearCart() {
+    setCart([]);
+    setCartStoreId("");
+    setOrderError("");
+    setCartNotice("Le panier a été vidé.");
+  }
+
+  async function handleCheckout() {
+    if (!auth.ready || submittingOrder) return;
+    if (!auth.authenticated) {
+      await handleLogin();
+      return;
+    }
+    if (!profile?.roles?.includes("customer")) {
+      setOrderError("Ton compte doit posséder le rôle customer pour créer une commande.");
+      return;
+    }
+
+    setSubmittingOrder(true);
+    setOrderError("");
+    setCartNotice("");
+
+    try {
+      const token = await auth.getAccessToken();
+      if (!token) throw new Error("La session a expiré. Reconnecte-toi puis réessaie.");
+
+      const payload = buildOrderPayload(cart, cartStoreId);
+      const createdOrder = await postProtectedJson("/orders", token, payload);
+      setLastOrder(createdOrder);
+      setCart([]);
+      setCartStoreId("");
+      setCartNotice("La commande a bien été enregistrée.");
+      setStockRefreshKey((value) => value + 1);
+
+      try {
+        const orderRows = await getProtectedJson("/orders?limit=20&offset=0", token);
+        setOrders(orderRows);
+        setOrdersError("");
+      } catch (error) {
+        setOrdersError(error.message || "La commande est créée, mais l'historique n'a pas pu être actualisé.");
+      }
+    } catch (error) {
+      setOrderError(
+        (error.message || "La commande n'a pas pu être enregistrée.")
+        + " Le panier a été conservé : vérifie les disponibilités avant de réessayer.",
+      );
+    } finally {
+      setSubmittingOrder(false);
+    }
+  }
+
+  const cartCount = getCartCount(cart);
+
   return (
     <>
-      <Header auth={auth} profile={profile} onLogin={handleLogin} onLogout={handleLogout} />
+      <Header
+        auth={auth}
+        profile={profile}
+        cartCount={cartCount}
+        onLogin={handleLogin}
+        onLogout={handleLogout}
+      />
       <main>
         <Hero />
 
@@ -366,7 +754,7 @@ export default function App() {
               <select
                 value={selectedStoreId}
                 onChange={(event) => setSelectedStoreId(event.target.value)}
-                disabled={stores.length === 0}
+                disabled={stores.length === 0 || cart.length > 0}
               >
                 {stores.map((store) => (
                   <option value={store.id} key={store.id}>
@@ -380,6 +768,7 @@ export default function App() {
           {selectedStore && (
             <p className="stock-caption">
               Disponibilités de démonstration pour <strong>{selectedStore.name}</strong>.
+              {cart.length > 0 && " Vide le panier pour changer de magasin."}
             </p>
           )}
 
@@ -403,22 +792,39 @@ export default function App() {
                   product={product}
                   stock={availability[product.id]}
                   stockLoading={stockLoading}
+                  cartQuantity={cart.find((item) => item.productId === product.id)?.quantity || 0}
                   onOpen={setSelectedProduct}
+                  onAdd={handleAddToCart}
                 />
               ))}
             </div>
           )}
         </section>
 
-        <section className="account-panel">
+        <CartSection
+          cart={cart}
+          store={cartStore}
+          auth={auth}
+          profile={profile}
+          submitting={submittingOrder}
+          error={orderError}
+          notice={cartNotice}
+          lastOrder={lastOrder}
+          onQuantityChange={handleQuantityChange}
+          onRemove={handleRemoveFromCart}
+          onClear={handleClearCart}
+          onCheckout={handleCheckout}
+          onLogin={handleLogin}
+        />
+
+        <section className="account-panel" id="espace-client">
           <div className="account-symbol" aria-hidden="true">✧</div>
           <div>
             <p className="eyebrow">Votre espace</p>
             <h2>Les portes sont ouvertes<br />aux <em>curieux.</em></h2>
             <p>
-              Connecte-toi avec ton compte pour vérifier ton identité auprès de la
-              maison. Les prochains espaces client et commandes arriveront dans
-              les prochaines étapes du projet.
+              Connecte-toi pour retrouver tes commandes. La création d'une commande
+              est réservée aux comptes qui possèdent le rôle client.
             </p>
 
             {auth.authenticated && profile ? (
@@ -437,6 +843,14 @@ export default function App() {
             {profileError && <p className="inline-error" role="alert">{profileError}</p>}
             {auth.error && <p className="inline-error" role="status">{auth.error}</p>}
             {actionError && <p className="inline-error" role="alert">{actionError}</p>}
+
+            <OrderHistory
+              authenticated={auth.authenticated}
+              profile={profile}
+              orders={orders}
+              loading={ordersLoading}
+              error={ordersError}
+            />
           </div>
           <span className="account-watermark" aria-hidden="true">PME</span>
         </section>
@@ -450,7 +864,7 @@ export default function App() {
             <small>de l'Épouvante</small>
           </span>
         </a>
-        <p>Prototype de boutique — Catalogue et stocks fictifs, aucun paiement réel.</p>
+        <p>Prototype de boutique — Catalogue, stocks et commandes de démonstration. Aucun paiement réel.</p>
         <a href="#accueil" className="back-top">Retour en haut ↑</a>
       </footer>
 
@@ -458,6 +872,8 @@ export default function App() {
         product={selectedProduct}
         stock={selectedProduct ? availability[selectedProduct.id] : null}
         store={selectedStore}
+        cartQuantity={selectedProduct ? (cart.find((item) => item.productId === selectedProduct.id)?.quantity || 0) : 0}
+        onAdd={handleAddToCart}
         onClose={() => setSelectedProduct(null)}
       />
     </>
