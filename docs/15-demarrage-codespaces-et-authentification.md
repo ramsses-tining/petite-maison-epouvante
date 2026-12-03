@@ -139,6 +139,21 @@ Vérifier aussi que le champ `issuer` de la découverte OIDC correspond au domai
 
 Si l'écran d'administration affiche encore « service actuellement instable », ouvrir les outils développeur du navigateur (**F12 → Network**), recharger la page et relever la première requête en échec (URL et statut HTTP) vers le port 8081. Ne pas copier de cookie, de jeton ou d'en-tête `Authorization` dans un message. Le provisionneur ajoute aussi l'origine exacte `KEYCLOAK_PUBLIC_URL` au client `security-admin-console` du realm `master`, sans wildcard. Les avertissements du navigateur sur les iframes `allow-scripts` et `allow-same-origin` proviennent du mécanisme de session/SSO de Keycloak ; ils ne prouvent pas à eux seuls une faille exploitable et ne sont pas la cause du HTTP 403. Si le 403 persiste, relever dans **F12 → Network → requête en échec → Request Headers** la valeur `Origin` (uniquement cette valeur) et le corps de réponse. Ne pas copier de cookie, de jeton, de code d'autorisation ni d'en-tête `Authorization`.
 
+Si Keycloak renvoie encore `Invalid origin`, afficher temporairement la manière dont il interprète l'URL publique et les en-têtes du proxy. Le diagnostic doit rester désactivé en dehors de cette vérification :
+
+```bash
+KEYCLOAK_HOSTNAME_DEBUG=true docker compose --profile observability up -d --force-recreate keycloak
+KEYCLOAK_URL="$(grep '^KEYCLOAK_PUBLIC_URL=' .env | cut -d= -f2-)"
+curl -fsS "$KEYCLOAK_URL/realms/master/hostname-debug"
+```
+
+Dans la page, comparer les sections **Frontend**, **Backend**, **Admin** et **Header**. L'URL Frontend doit être l'URL HTTPS du port 8081, et les en-têtes doivent refléter le domaine public transmis par Codespaces. Ne publier que les lignes non sensibles de ce diagnostic ; ne jamais publier de cookies ou de jetons. Désactiver ensuite immédiatement le diagnostic :
+
+```bash
+KEYCLOAK_HOSTNAME_DEBUG=false docker compose --profile observability up -d --force-recreate keycloak
+```
+
+
 ## 7. Ce que la supervision observe réellement
 
 La pile est démarrée avec le profil `observability`. Prometheus interroge ses quatre cibles toutes les 15 secondes :
