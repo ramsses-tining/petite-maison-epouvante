@@ -103,9 +103,7 @@ def build_payload(
     """Construire une demande de commande de démonstration."""
     return {
         "store_id": str(STORE_ID),
-        "items": items
-        if items is not None
-        else [{"product_id": str(PRODUCT_A_ID), "quantity": 2}],
+        "items": items if items is not None else [{"product_id": str(PRODUCT_A_ID), "quantity": 2}],
     }
 
 
