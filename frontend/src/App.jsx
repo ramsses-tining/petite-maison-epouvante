@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import AdminPanel from "./components/AdminPanel.jsx";
 
 import {
   addProductToCart,
@@ -10,7 +11,6 @@ import {
 } from "./cart.js";
 import { getProtectedJson, getPublicJson, postProtectedJson } from "./api/client.js";
 import { useAuth } from "./auth/AuthProvider.jsx";
-import AdminPanel from "./components/AdminPanel.jsx";
 import CuriosityScene from "./components/CuriosityScene.jsx";
 
 const PRODUCT_ART = {
