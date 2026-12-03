@@ -87,6 +87,8 @@ Le client public pme-web utilise Authorization Code avec PKCE S256. Chaque Codes
 
 Remplacer le nom et le domaine par l'adresse réelle du port 5173 dans l'onglet Ports. L'URL doit se terminer par /. Enregistrer les modifications.
 
+Dans Valid Post Logout Redirect URIs, conserver le signe + pour réutiliser les mêmes adresses que Valid redirect URIs. Cette valeur est également présente dans l'export du realm du dépôt. Si tu as déjà un realm importé avant cette modification, ajoute-la manuellement dans ce champ.
+
 Ne pas mettre de joker dans le nom d'hôte. Pour un Codespace existant, cette modification manuelle est nécessaire même si le fichier de realm du dépôt contient déjà les callbacks locaux localhost:5173.
 
 ## 6. Créer ton compte client

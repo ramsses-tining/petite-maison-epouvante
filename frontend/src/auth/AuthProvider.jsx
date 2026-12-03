@@ -15,6 +15,7 @@ const keycloak = new Keycloak({
 });
 
 const AuthContext = createContext(null);
+let keycloakInitPromise = null;
 
 function readUsername() {
   const value = keycloak.tokenParsed?.preferred_username;
@@ -65,12 +66,15 @@ export function AuthProvider({ children }) {
       }
     };
 
-    keycloak
-      .init({
+    if (!keycloakInitPromise) {
+      keycloakInitPromise = keycloak.init({
         onLoad: "check-sso",
         pkceMethod: "S256",
         checkLoginIframe: false,
-      })
+      });
+    }
+
+    keycloakInitPromise
       .then(refreshSession)
       .catch(() => {
         if (active) {
