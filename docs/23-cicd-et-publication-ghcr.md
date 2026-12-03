@@ -34,7 +34,7 @@ flowchart TB
     build --> sbom["SBOM + provenance"]
     images --> ghcr["GitHub Container Registry"]
     sbom --> attestation["Attestation GitHub vérifiable"]
-    ghcr --> next["Déploiement staging / K3s à réaliser"]
+    ghcr --> next["Déploiement Compose sur VM à réaliser"]
     attestation --> next
 ```
 
@@ -116,13 +116,13 @@ Les images représentent les Dockerfiles actuels du prototype Compose. Elles ne 
 - le frontend s'appuie toujours sur le serveur de développement Vite ;
 - Keycloak démarre avec `start-dev` et son stockage H2 local ;
 - la stratégie de PostgreSQL persistant, les sauvegardes et la restauration en environnement hébergé restent à mettre en place ;
-- aucun Ingress, DNS, certificat public, gestionnaire de secrets ou contrôle réseau Kubernetes n'est défini ;
+- aucun domaine DNS, certificat public, gestionnaire de secrets ni environnement hébergé n'est défini ;
 - les migrations Alembic devront être exécutées par une étape contrôlée avant la mise à jour de l'API.
 
 Ces limites sont volontaires : publier des images versionnées est une première étape utile, mais il serait incorrect de présenter cette étape comme une mise en production.
 
-## 8. Prochaine étape : staging K3s
+## 8. Prochaine étape : déploiement hébergé léger avec Compose
 
-L'issue [#88 — Étudier et préparer un environnement de recette K3s](https://github.com/ramsses-tining/petite-maison-epouvante/issues/88) suit la suite du travail : choisir la cible d'hébergement, préparer les manifests, les volumes, les secrets, l'Ingress TLS, les probes, les ressources, les sauvegardes, les migrations et le rollback.
+Kubernetes/K3s n'est pas retenu pour le périmètre actuel : une seule VM et Docker Compose suffisent pour une démonstration hébergée, avec moins de ressources et de maintenance. L'issue [#93 — Préparer un déploiement hébergé léger avec Docker Compose](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) suit les travaux nécessaires : choisir la VM et le domaine, produire une image frontend de production, passer Keycloak en mode production avec PostgreSQL, configurer le reverse proxy et TLS, gérer les secrets, préparer les sauvegardes/restaurations, orchestrer les migrations et tester le rollback.
 
-Le sujet HTTPS, PKI interne et mTLS reste suivi séparément dans l'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57).
+Le mTLS et la PKI interne ne seront ajoutés que si la cible ou le modèle de menace les justifie ; le sujet est suivi dans l'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57).
