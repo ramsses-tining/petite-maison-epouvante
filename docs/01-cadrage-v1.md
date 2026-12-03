@@ -1,5 +1,27 @@
 # Cadrage fonctionnel de la V1
 
+## Vue d'ensemble — parcours métier V1
+
+Ce schéma représente le parcours fonctionnel visé. Il ne signifie pas que le paiement ou une intégration aux caisses de l'entreprise sont disponibles.
+
+```mermaid
+flowchart LR
+    client["👤 Client"] --> catalogue["🛍️ Catalogue"]
+    catalogue --> magasin["🏬 Choix du magasin"]
+    magasin --> disponibilite["📦 Consultation du stock"]
+    disponibilite --> decision{"Quantité suffisante ?"}
+    decision -->|Oui| commande["🧾 Création de commande"]
+    decision -->|Non| refus["⚠️ Refus avec message clair"]
+    commande --> reservation["🔒 Réservation atomique du stock"]
+    reservation --> historique["📚 Historique du client"]
+    classDef actor fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef decision fill:#FFF7E6,stroke:#D97706,color:#78350F;
+    class client actor;
+    class catalogue,magasin,disponibilite,commande,reservation,historique app;
+    class decision,refus decision;
+```
+
 ## 1. Contexte
 
 La Petite Maison de l'Épouvante vend des produits liés aux univers horrifiques et fantastiques, publie un fanzine et organise un festival. L'entreprise possède plusieurs magasins, chacun avec son propre stock. Le contexte fourni décrit un système d'information fragmenté, des applications de gestion séparées et des échanges de données encore réalisés manuellement par fichiers CSV.

@@ -1,5 +1,34 @@
 # Sécurité du code, des dépendances et des images
 
+## Vue d'ensemble — chaîne de contrôles DevSecOps
+
+La PR déclenche plusieurs analyses indépendantes. Les images sont construites et inspectées, mais le workflow décrit ici ne publie pas les images dans un registre et ne déploie pas l'application.
+
+```mermaid
+flowchart TB
+    pr["🔀 Pull Request / commit"] --> codeql["🛡️ CodeQL<br/>SAST Python"]
+    pr --> leaks["🔑 Gitleaks<br/>Secrets Git"]
+    pr --> trivyFs["📂 Trivy filesystem"]
+    pr --> trivyIaC["🏗️ Trivy config<br/>Docker / Compose"]
+    pr --> zizmor["⚙️ zizmor<br/>GitHub Actions"]
+    pr --> build["🐳 Build des images"]
+    build --> trivyImage["🔍 Trivy image"]
+    build --> sbom["📦 SBOM CycloneDX"]
+    codeql --> checks["✅ Résultats de sécurité"]
+    leaks --> checks
+    trivyFs --> checks
+    trivyIaC --> checks
+    zizmor --> checks
+    trivyImage --> checks
+    sbom --> checks
+    classDef source fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef scan fill:#FFF7E6,stroke:#D97706,color:#78350F;
+    classDef result fill:#EAF7F0,stroke:#299764,color:#14532D;
+    class pr,build source;
+    class codeql,leaks,trivyFs,trivyIaC,zizmor,trivyImage,sbom scan;
+    class checks result;
+```
+
 ## 1. Objectif
 
 La sécurité est contrôlée pendant le développement et avant toute livraison. La CI construit les images nécessaires aux vérifications, mais ne les publie dans aucun registre et ne déploie aucun service.

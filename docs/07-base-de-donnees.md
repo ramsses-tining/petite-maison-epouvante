@@ -1,5 +1,35 @@
 # Base de données PostgreSQL
 
+## Vue d'ensemble — modèle de données du catalogue
+
+La table d'association `store_stocks` porte la quantité disponible pour un couple produit/magasin. Elle évite de placer une quantité unique sur le produit alors que chaque magasin possède son propre stock.
+
+```mermaid
+erDiagram
+    PRODUCTS ||--o{ STORE_STOCKS : "est disponible dans"
+    STORES ||--o{ STORE_STOCKS : "possède"
+    PRODUCTS {
+        UUID id PK
+        string sku
+        string name
+        numeric unit_price
+        boolean is_active
+    }
+    STORES {
+        UUID id PK
+        string code
+        string name
+        string city
+        boolean is_active
+    }
+    STORE_STOCKS {
+        UUID store_id PK, FK
+        UUID product_id PK, FK
+        integer quantity
+        datetime updated_at
+    }
+```
+
 ## 1. Objectif
 
 PostgreSQL est le service de persistance du prototype. Il est lancé avec Docker Compose, puis utilisé par FastAPI à travers SQLAlchemy et Psycopg 3. Alembic gère les changements de schéma. Les migrations créent maintenant les tables du catalogue, des magasins et des stocks.

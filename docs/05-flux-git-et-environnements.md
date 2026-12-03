@@ -67,25 +67,28 @@ Dans le cadre du prototype, ces environnements pourront être simulés ou tempor
 
 ## 7. Schéma du flux
 
-```text
-Issue
-  |
-  v
-feat/*, fix/*, docs/*, test/*  (créées depuis develop)
-  |
-  | Pull Request + contrôles CI
-  v
-develop  --------------------> environment: development
-  |
-  | préparation d'une version
-  v
-release/v0.1.0  -------------> environment: staging
-  |
-  | validation + Pull Request
-  v
-main + tag v0.1.0 -----------> environment: production
-  |
-  +---- report des corrections vers develop
+```mermaid
+flowchart TB
+    issue["🎯 Issue"] --> work["🌿 feat/* · fix/* · docs/* · test/*"]
+    work --> pr["🔀 Pull Request vers develop"]
+    pr --> ci["⚙️ CI + contrôles de sécurité"]
+    ci --> decision{"Contrôles verts ?"}
+    decision -->|Non| fix["🛠️ Corrections sur la branche"]
+    fix --> pr
+    decision -->|Oui| develop["🌱 develop"]
+    develop --> release["🏷️ release/vX.Y.Z"]
+    release --> staging["🧪 Staging / recette"]
+    staging --> validation{"Validation finale ?"}
+    validation -->|Non| release
+    validation -->|Oui| main["🚀 main + tag de version"]
+    main --> production["📦 Production / démonstration"]
+    main -.->|Report des corrections| develop
+    classDef branch fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef checks fill:#FFF7E6,stroke:#D97706,color:#78350F;
+    classDef success fill:#EAF7F0,stroke:#299764,color:#14532D;
+    class issue,work,pr,develop,release,main branch;
+    class ci,decision,staging,validation,fix checks;
+    class production success;
 ```
 
 ## 8. Règles de gouvernance adaptées au projet

@@ -13,6 +13,72 @@ Les objectifs sont :
 
 Cette architecture ne transforme pas le prototype en plateforme prête pour des clients réels. La mise en production nécessitera également une cible d'hébergement, un domaine, des sauvegardes, une gestion opérationnelle des secrets et une procédure de réponse aux incidents.
 
+## Schémas d'architecture — actuel et cible
+
+Les trois vues ci-dessous séparent les flux actuellement observés dans Codespaces de la cible envisagée. Les composants Caddy/Traefik, la PKI/mTLS et la pile Prometheus/Grafana sont des **éléments de conception**, pas des services déjà déployés dans le Compose actuel.
+
+### 1. État actuel dans Codespaces
+
+```mermaid
+flowchart LR
+    browser["🌐 Navigateur"] -->|"HTTPS public · TLS GitHub"| forward["☁️ Transfert de ports Codespaces"]
+    forward -->|"Port 5173"| react["🛍️ React / Vite"]
+    forward -->|"Port 8081"| keycloak["🪪 Keycloak"]
+    react -->|"/api · HTTP interne"| api["🛡️ FastAPI"]
+    api -->|"JWKS · HTTP interne"| keycloak
+    api -->|"PostgreSQL · pas de TLS explicite"| db[("🗄️ PostgreSQL")]
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class browser client;
+    class forward,react,keycloak,api app;
+    class db data;
+```
+
+### 2. Cible HTTPS public et mTLS interne
+
+```mermaid
+flowchart LR
+    browser["🌐 Navigateur du client<br/>Certificat reconnu"] -->|"HTTPS · TLS public"| proxy["🔐 Reverse proxy<br/>Caddy / Traefik"]
+    proxy -->|"/ · interface web"| react["🛍️ React"]
+    proxy -->|"/auth · OIDC"| keycloak["🪪 Keycloak"]
+    proxy -->|"/api · routage"| api["🛡️ API FastAPI"]
+    browser <-->|"Redirection et session OIDC"| keycloak
+    api -->|"JWKS · TLS vérifié"| keycloak
+    api <-->|"mTLS · certificat serveur + client"| db[("🗄️ PostgreSQL")]
+    classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef edge fill:#FFF7E6,stroke:#D97706,color:#78350F;
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class browser client;
+    class proxy edge;
+    class react,keycloak,api app;
+    class db data;
+```
+
+**Lecture du schéma :** le certificat public protège le trajet navigateur–reverse proxy. Le mTLS est réservé au flux technique API–PostgreSQL ; le navigateur n'a pas de certificat client individuel. L'API vérifie aussi le certificat TLS de Keycloak lors de la récupération des JWKS.
+
+### 3. Cible de supervision
+
+```mermaid
+flowchart LR
+    api["🛡️ FastAPI<br/>Métriques applicatives"] --> prometheus["📈 Prometheus"]
+    pgexporter["🐘 postgres_exporter"] -->|"Métriques DB"| prometheus
+    db[("🗄️ PostgreSQL")] --> pgexporter
+    keycloak["🪪 Keycloak<br/>Métriques activées"] --> prometheus
+    cadvisor["🐳 cAdvisor<br/>Ressources conteneurs"] --> prometheus
+    prometheus --> grafana["📊 Grafana<br/>Tableaux de bord"]
+    prometheus --> alerts["🚨 Règles d'alerte"]
+    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
+    classDef monitor fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
+    class api,keycloak,cadvisor,pgexporter app;
+    class prometheus,grafana,alerts monitor;
+    class db data;
+```
+
+La supervision sera activable via un profil Compose dédié. Prometheus et Grafana resteront privés ; aucun port de tableau de bord ne sera exposé publiquement par défaut.
+
 ## 2. État constaté dans le dépôt au 3 décembre 2026
 
 ### 2.1 Accès navigateur dans Codespaces

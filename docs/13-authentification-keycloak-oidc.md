@@ -1,5 +1,29 @@
 # Authentification Keycloak et OpenID Connect
 
+## Vue d'ensemble — connexion OIDC avec PKCE
+
+Le navigateur réalise le parcours OIDC avec Keycloak. FastAPI ne reçoit jamais le mot de passe : il valide le jeton Bearer, son audience et les rôles nécessaires à la route appelée.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as 👤 Client
+    participant Web as 🛍️ React
+    participant IdP as 🪪 Keycloak
+    participant API as 🛡️ FastAPI
+    Client->>Web: Ouvre la boutique et clique sur Connexion
+    Web->>IdP: Redirection Authorization Code + PKCE S256
+    IdP-->>Client: Formulaire d'authentification
+    Client->>IdP: Saisie des identifiants
+    IdP-->>Web: Retour avec code d'autorisation
+    Web->>IdP: Échange du code avec code_verifier
+    IdP-->>Web: Access token
+    Web->>API: GET /auth/me avec Bearer token
+    API->>IdP: Récupération JWKS si nécessaire
+    IdP-->>API: Clés publiques de signature
+    API-->>Web: Identité et rôles validés
+```
+
 ## 1. Objectif
 
 L'identité des utilisateurs est gérée par Keycloak, séparément du code métier FastAPI. L'API ne reçoit pas les mots de passe : elle vérifie les jetons d'accès (Bearer) émis par le realm `pme`.

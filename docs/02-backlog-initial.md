@@ -2,6 +2,23 @@
 
 Ce backlog est volontairement court. Il sera ajusté à partir des premiers essais et des décisions d'architecture. Les critères ci-dessous serviront ensuite à écrire les tests d'acceptation.
 
+## Vue d'ensemble — dépendances fonctionnelles
+
+Les premières User Stories suivent le parcours principal : découvrir les produits, vérifier le stock, commander, puis retrouver ses commandes. L'administration du catalogue reste un chantier distinct.
+
+```mermaid
+flowchart LR
+    us01["🛍️ US-01<br/>Consulter le catalogue"] --> us02["📦 US-02<br/>Voir la disponibilité"]
+    us02 --> us03["🧾 US-03<br/>Créer une commande"]
+    us03 --> us04["📚 US-04<br/>Consulter ses commandes"]
+    us05["🛠️ US-05<br/>Administrer le catalogue"]
+    us05 -.-> us01
+    classDef story fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef admin fill:#FFF7E6,stroke:#D97706,color:#78350F;
+    class us01,us02,us03,us04 story;
+    class us05 admin;
+```
+
 ## US-01 – Consulter le catalogue
 
 **En tant que visiteur**, je veux consulter les produits proposés afin de connaître les articles disponibles sur la plateforme.
