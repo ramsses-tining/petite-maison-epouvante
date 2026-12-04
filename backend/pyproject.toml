@@ -9,6 +9,7 @@ description = "API de démonstration de la plateforme La Petite Maison de l'Épo
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi[standard]==0.163.1",
+    "kafka-python==3.0.13",
     "SQLAlchemy>=2.1,<2.2",
     "alembic>=1.20,<1.21",
     "psycopg[binary]>=3.3,<3.4",

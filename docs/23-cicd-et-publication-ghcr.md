@@ -51,7 +51,7 @@ La livraison de développement ne part qu'après la réussite des deux workflows
 
 ## 3. Images publiées
 
-Les cinq composants sont publiés dans les packages GHCR suivants :
+Les cinq composants applicatifs sont publiés dans les packages GHCR suivants. Le broker Kafka reste une image officielle amont, référencée par tag et digest dans Compose et scannée par Trivy ; il ne fait pas partie des packages PME :
 
 | Composant | Image GHCR |
 |---|---|
@@ -69,6 +69,8 @@ Chaque package reçoit les tags suivants selon le workflow :
 | Release stable, par exemple v0.1.0 | `v0.1.0` et `sha-<commit complet>` |
 
 Le tag `develop` est mobile : il désigne le dernier commit de développement dont les contrôles CI et Security ont réussi. Le tag SHA identifie précisément la construction correspondante. Aucun tag `latest` n'est créé. Pour un futur déploiement, il faudra référencer les images par digest OCI, pas uniquement par tag.
+
+L'image API reste un package unique : elle contient FastAPI, les migrations Alembic, le worker `outbox-relay` et le worker `order-audit-consumer`. Compose et la future configuration K3s lancent chaque processus avec sa commande dédiée ; la CD ne publie donc pas d'image distincte pour les workers Kafka. Une fusion de leur code dans `develop` déclenche le pipeline normal et reconstruit notamment le package API après CI et Security.
 
 La visibilité des packages GHCR doit être vérifiée dans GitHub après la première publication. Les packages peuvent rester privés pour les besoins internes ; leur visibilité publique doit être choisie explicitement dans les paramètres du package.
 
@@ -152,13 +154,22 @@ Ces limites sont volontaires : la livraison d'images validées et versionnées e
 
 Le Compose actuel reste l'environnement reproductible de développement. Pour l'environnement hébergé, la cible est désormais un cluster K3s hautement disponible, car le projet doit démontrer la tolérance à la panne de nœuds, la réplication des services critiques et la restauration des données.
 
-Le travail est séparé en deux issues :
+Le travail est séparé entre cadrage, intégration métier et déploiement :
 
 - [#102 — Cadrer l'architecture K3s HA, la réplication PostgreSQL et le plan de reprise](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) : choisir la topologie, les ressources, le stockage, le RPO/RTO, la sécurité, les stratégies de backup et les tests.
-- [#93 — Déployer la plateforme sur K3s HA avec sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : déployer le cluster, les replicas applicatifs, PostgreSQL avec failover, les sauvegardes automatiques et les procédures de restauration.
+- [#93 — Déployer la plateforme sur K3s HA avec PostgreSQL, Kafka et sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : déployer le cluster, les replicas applicatifs, PostgreSQL avec failover, Kafka/Strimzi, les sauvegardes automatiques et les procédures de restauration.
+- [#104 — Ajouter le flux métier Kafka avec Transactional Outbox](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) : intégrer l'événement de commande, son relais, les consommateurs idempotents et les tests de reprise.
 
 La CD GHCR est déjà opérationnelle et publie les cinq images de développement. La prochaine évolution consistera à ajouter des manifests Helm/Kustomize et un workflow de déploiement vers K3s, en utilisant les images par digest et avec une promotion maîtrisée.
 
-Kafka n'est pas prévu à ce stade : aucun besoin d'événementiel ou de traitement asynchrone n'est identifié dans le parcours actuel. Il sera réévalué uniquement si un vrai cas d'usage le justifie.
+Kafka fait désormais partie de la cible d'architecture et du backlog applicatif :
+
+- [#102 — Architecture K3s HA, Kafka, PostgreSQL répliqué et plan de reprise](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) ;
+- [#93 — Déploiement K3s HA avec PostgreSQL, Kafka et sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) ;
+- [#104 — Flux métier Kafka avec Transactional Outbox et consommateurs idempotents](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104).
+
+L'API écrit `order.created` dans `outbox_events` au sein de la transaction de commande. Le profil Compose `kafka` démarre le broker Apache Kafka KRaft local, le worker `outbox-relay` et le worker `order-audit-consumer`. Les deux workers partagent exactement la même image API PME et utilisent des commandes d'entrée distinctes ; aucune image applicative supplémentaire n'est nécessaire. L'image officielle Kafka 4.4.0 est épinglée par digest et analysée par Trivy. Elle n'est pas republiée dans un package PME : GHCR conserve les cinq images applicatives existantes. La cible K3s hébergée utilisera Strimzi, et non ce broker local mono-nœud.
+
+À chaque fusion vers `develop`, la CD attend la réussite de CI et Security sur le même SHA, puis reconstruit et publie l'image API avec les tags `develop` et `sha-<commit>`, sa SBOM et sa provenance. La CD de release reprendra la même image sur un tag stable. Cela ne constitue pas encore le déploiement K3s : le workflow de déploiement sera ajouté lorsque le cluster, les secrets et le stockage seront définis.
 
 Le transport TLS, le durcissement des namespaces, RBAC et NetworkPolicies, ainsi que l'observabilité des nœuds et sauvegardes restent suivis dans l'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57).
