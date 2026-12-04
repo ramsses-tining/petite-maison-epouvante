@@ -134,7 +134,6 @@ jobs:
         shell: bash
         run: |
           docker compose config --quiet
-          docker compose --profile kafka build api db keycloak frontend grafana kafka
           for attempt in 1 2 3; do
             if docker pull apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4 && \
               docker compose --profile kafka pull keycloak-data-permissions prometheus postgres-exporter; then
@@ -147,6 +146,7 @@ jobs:
             echo "Pull des images externes échoué (tentative $attempt/3) ; nouvel essai."
             sleep "$((attempt * 10))"
           done
+          docker compose --profile kafka build api db keycloak frontend grafana kafka
 
       - name: Générer les SBOM CycloneDX des images
         shell: bash
