@@ -184,8 +184,7 @@ def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
     secret_file = root / ".local/k8s-demo-secrets.env"
     assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
     secrets = dict(
-        line.split("=", maxsplit=1)
-        for line in secret_file.read_text(encoding="utf-8").splitlines()
+        line.split("=", maxsplit=1) for line in secret_file.read_text(encoding="utf-8").splitlines()
     )
     assert secrets["POSTGRES_PASSWORD"] == "existing-postgres"
     assert secrets["KEYCLOAK_ADMIN_PASSWORD"] == "existing-keycloak"
