@@ -710,4 +710,7 @@ jobs:
           PY
       - name: Arrêter les conteneurs
         if: always()
-        run: docker compose --profile observability --profile kafka down --volumes
+        run: |
+          POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-ci-cleanup-only}" \
+          KEYCLOAK_ADMIN_PASSWORD="${KEYCLOAK_ADMIN_PASSWORD:-ci-cleanup-only}" \
+          docker compose --profile observability --profile kafka down --volumes
