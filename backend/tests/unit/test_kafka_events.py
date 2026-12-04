@@ -89,13 +89,14 @@ def encode_envelope(envelope: dict[str, object]) -> bytes:
 
 
 def test_event_contract_serializes_outbox_envelope() -> None:
+    order_id = uuid4()
     event = OutboxEvent(
         id=uuid4(),
         event_type="order.created",
         schema_version=1,
         aggregate_type="order",
-        aggregate_id=uuid4(),
-        payload=build_envelope()["payload"],
+        aggregate_id=order_id,
+        payload=build_envelope(order_id=order_id)["payload"],
         created_at=datetime.now(UTC),
     )
     parsed = parse_order_created_event(serialize_outbox_event(event))
