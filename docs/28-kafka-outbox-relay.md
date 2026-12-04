@@ -46,7 +46,7 @@ docker compose exec -T outbox-relay python -m app.ops.kafka_topic_init
 docker compose --profile kafka stop outbox-relay kafka-init kafka
 ~~~
 
-Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
+Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. Les données du broker local sont éphémères et sont perdues lorsque le conteneur est recréé. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
 
 ## CI, sécurité et CD
 
