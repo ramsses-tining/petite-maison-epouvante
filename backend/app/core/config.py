@@ -6,7 +6,19 @@ from sqlalchemy import URL
 
 
 def get_database_url() -> URL:
-    """Construire l'URL PostgreSQL depuis les variables d'environnement."""
+    """Construire l'URL PostgreSQL, avec TLS facultatif selon l'environnement."""
+    tls_parameters = (
+        ("sslmode", "POSTGRES_SSLMODE"),
+        ("sslrootcert", "POSTGRES_SSLROOTCERT"),
+        ("sslcert", "POSTGRES_SSLCERT"),
+        ("sslkey", "POSTGRES_SSLKEY"),
+    )
+    query: dict[str, str] = {}
+    for parameter, environment_variable in tls_parameters:
+        value = environ.get(environment_variable)
+        if value:
+            query[parameter] = value
+
     return URL.create(
         drivername="postgresql+psycopg",
         username=environ.get("POSTGRES_USER", "pme_app"),
@@ -17,6 +29,7 @@ def get_database_url() -> URL:
         host=environ.get("POSTGRES_HOST", "db"),
         port=int(environ.get("POSTGRES_PORT", "5432")),
         database=environ.get("POSTGRES_DB", "petite_maison"),
+        query=query,
     )
 
 
