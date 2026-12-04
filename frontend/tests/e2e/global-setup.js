@@ -82,7 +82,7 @@ async function adminRequest(token, path, { method = "GET", body } = {}) {
   return response;
 }
 
-async function createTestUser(token, roleName, suffix) {
+async function createTestUser(token, roleName, suffix, createdUsers) {
   const username = `pme-e2e-${roleName}-${suffix}`;
   const password = randomBytes(32).toString("base64url");
   const userResponse = await adminRequest(token, "users", {
@@ -102,10 +102,16 @@ async function createTestUser(token, roleName, suffix) {
   if (!location) {
     throw new Error("Keycloak n'a pas fourni l'identifiant du compte E2E.");
   }
-  const userId = new URL(location).pathname.split("/").filter(Boolean).at(-1);
+  const userId = new URL(location, KEYCLOAK_URL).pathname
+    .split("/")
+    .filter(Boolean)
+    .at(-1);
   if (!userId) {
     throw new Error("L'identifiant du compte E2E est invalide.");
   }
+
+  const createdUser = { id: userId, username, password };
+  createdUsers.push(createdUser);
 
   await adminRequest(token, `users/${userId}/reset-password`, {
     method: "PUT",
@@ -122,7 +128,7 @@ async function createTestUser(token, roleName, suffix) {
     body: [{ id: role.id, name: role.name }],
   });
 
-  return { id: userId, username, password };
+  return createdUser;
 }
 
 async function deleteTestUsers(users) {
@@ -164,10 +170,8 @@ export default async function globalSetup() {
   const users = [];
 
   try {
-    const customer = await createTestUser(token, "customer", suffix);
-    users.push(customer);
-    const admin = await createTestUser(token, "admin", suffix);
-    users.push(admin);
+    const customer = await createTestUser(token, "customer", suffix, users);
+    const admin = await createTestUser(token, "admin", suffix, users);
 
     process.env.E2E_CUSTOMER_USERNAME = customer.username;
     process.env.E2E_CUSTOMER_PASSWORD = customer.password;
