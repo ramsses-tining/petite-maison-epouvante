@@ -272,6 +272,22 @@ jobs:
           done
           echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
 
+      - name: Pré-télécharger BusyBox avec retries pour le provisionnement Keycloak
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if docker compose pull keycloak-data-permissions; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Pull BusyBox échoué (tentative $attempt/3) ; nouvel essai."
+              sleep "$((attempt * 10))"
+            fi
+          done
+          echo "Impossible de récupérer BusyBox après trois tentatives."
+          exit 1
+
       - name: Construire et démarrer les services
         run: docker compose up --build --detach
 
@@ -477,6 +493,42 @@ jobs:
           E2E_API_URL: http://127.0.0.1:8000
         run: npm run test:e2e
 
+      - name: Vérifier la reprise de l'Outbox après démarrage de Kafka
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # L'événement est créé avant le démarrage du broker : l'API ne dépend pas de Kafka.
+          event_id="$(docker compose exec -T api python -m app.ops.kafka_outbox_smoke seed)"
+          if [[ ! "$event_id" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+            echo "Identifiant d'événement de test invalide : $event_id"
+            exit 1
+          fi
+
+          for attempt in 1 2 3; do
+            if docker pull apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              echo "Impossible de récupérer la base Kafka Native après trois tentatives."
+              exit 1
+            fi
+            echo "Pull de la base Kafka échoué (tentative $attempt/3) ; nouvel essai."
+            sleep "$((attempt * 10))"
+          done
+
+          docker compose --profile kafka build kafka
+
+          if ! docker compose --profile kafka up --detach kafka outbox-relay; then
+            docker compose --profile kafka logs --no-color kafka kafka-init outbox-relay || true
+            exit 1
+          fi
+
+          if ! docker compose exec -T api python -m app.ops.kafka_outbox_smoke verify "$event_id"; then
+            docker compose --profile kafka logs --no-color kafka kafka-init outbox-relay || true
+            exit 1
+          fi
+
       - name: Archiver le rapport des tests navigateur
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -658,4 +710,7 @@ jobs:
           PY
       - name: Arrêter les conteneurs
         if: always()
-        run: docker compose --profile observability down --volumes
+        run: |
+          POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-ci-cleanup-only}" \
+          KEYCLOAK_ADMIN_PASSWORD="${KEYCLOAK_ADMIN_PASSWORD:-ci-cleanup-only}" \
+          docker compose --profile observability --profile kafka down --volumes

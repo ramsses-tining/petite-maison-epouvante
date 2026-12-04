@@ -51,7 +51,7 @@ La livraison de développement ne part qu'après la réussite des deux workflows
 
 ## 3. Images publiées
 
-Les cinq composants sont publiés dans les packages GHCR suivants :
+Les cinq composants applicatifs sont publiés dans les packages GHCR suivants. Le broker Kafka reste une image officielle amont, référencée par tag et digest dans Compose et scannée par Trivy ; il ne fait pas partie des packages PME :
 
 | Composant | Image GHCR |
 |---|---|
@@ -166,7 +166,7 @@ Kafka fait désormais partie de la cible d'architecture et du backlog applicatif
 - [#93 — Déploiement K3s HA avec PostgreSQL, Kafka et sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) ;
 - [#104 — Flux métier Kafka avec Transactional Outbox et consommateurs idempotents](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104).
 
-La première étape applicative ajoute `outbox_events` dans PostgreSQL et écrit `order.created` dans la même transaction que la commande. Le relais et le consommateur Kafka restent à implémenter. Ils réutiliseront l'image API, avec une commande de démarrage distincte pour le worker : la CD existante continuera donc à publier un artefact API unique contenant le code de l'API, les migrations et le relais. Ce choix évite de maintenir deux images applicatives presque identiques.
+L'API écrit `order.created` dans `outbox_events` au sein de la transaction de commande. Le profil Compose `kafka` démarre le broker Apache Kafka KRaft local et le worker `outbox-relay`. Le worker partage exactement la même image API PME et utilise une commande d'entrée différente ; aucune deuxième image applicative n'est nécessaire. L'image officielle Kafka 4.4.0 est épinglée par digest et analysée par Trivy. Elle n'est pas republiée dans un package PME : GHCR conserve les cinq images applicatives existantes. La cible K3s hébergée utilisera Strimzi, et non ce broker local mono-nœud.
 
 À chaque fusion vers `develop`, la CD attend la réussite de CI et Security sur le même SHA, puis reconstruit et publie l'image API avec les tags `develop` et `sha-<commit>`, sa SBOM et sa provenance. La CD de release reprendra la même image sur un tag stable. Cela ne constitue pas encore le déploiement K3s : le workflow de déploiement sera ajouté lorsque le cluster, les secrets et le stockage seront définis.
 

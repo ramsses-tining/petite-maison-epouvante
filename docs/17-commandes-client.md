@@ -12,6 +12,8 @@ sequenceDiagram
     participant API as 🛡️ FastAPI
     participant KC as 🪪 Keycloak
     participant DB as 🗄️ PostgreSQL
+    participant Relay as 🔁 Worker Outbox
+    participant Kafka as 📨 Kafka
     Client->>Web: Valide son panier
     Web->>API: POST /orders + Bearer token
     API->>KC: Vérifie signature, audience et rôles (JWKS)
@@ -22,6 +24,11 @@ sequenceDiagram
     alt Toutes les quantités sont disponibles
         API->>DB: Enregistre orders, order_items et outbox_events
         API-->>Web: 201 Created + commande
+        Note over Relay,Kafka: Traitement asynchrone après le retour HTTP
+        Relay->>DB: Lit les événements non publiés
+        Relay->>Kafka: Publie avec la clé UUID de la commande
+        Kafka-->>Relay: Accusé de réception
+        Relay->>DB: Renseigne published_at
     else Stock insuffisant
         API->>DB: Rollback de la transaction
         API-->>Web: 409 Conflict
@@ -103,7 +110,7 @@ La création d'une commande ajoute maintenant un événement `order.created` dan
 
 L'enveloppe stockée contient un identifiant UUID, un type d'événement, une version de schéma, le type et l'identifiant de l'agrégat, un payload JSON minimal et la date de création. Le payload actuel contient uniquement l'identifiant de commande, le magasin, le statut, le total, la devise et le nombre de lignes. Le sujet OIDC du client, les jetons et les coordonnées personnelles ne sont pas publiés dans cet événement.
 
-Cette table est le journal de sortie durable. À ce stade, aucun relais ne publie encore vers Kafka : si la commande est validée, l'événement reste disponible dans PostgreSQL pour le prochain lot. Si la transaction échoue, l'événement est annulé avec elle. Le worker Kafka et le consommateur idempotent seront ajoutés ensuite dans le cadre de l'issue #104.
+Cette table est le journal de sortie durable. Le profil Compose optionnel `kafka` démarre un broker KRaft local et un worker relais indépendant. L'API peut enregistrer une commande même si Kafka n'est pas démarré ; le worker rattrape ensuite les événements en attente. Il publie `order.created` dans `orders.created.v1` avec l'UUID de commande comme clé, attend l'accusé de réception Kafka, puis renseigne `published_at` dans PostgreSQL. Une erreur laisse l'événement en attente et déclenche un nouvel essai avec temporisation exponentielle. Une panne après l'ACK mais avant le commit PostgreSQL peut produire un doublon : le consommateur de la prochaine étape devra dédupliquer sur `event_id`.
 
 ## 7. Tests
 
