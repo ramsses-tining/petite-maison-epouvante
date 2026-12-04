@@ -195,7 +195,10 @@ services:
 
 
   kafka:
-    image: apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4
+    image: petite-maison-epouvante-kafka:4.4.0-pme.1
+    build:
+      context: ./infra/kafka
+      dockerfile: Dockerfile
     profiles:
       - kafka
     hostname: kafka
