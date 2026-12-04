@@ -1,0 +1,142 @@
+# Surcharge optionnelle : à utiliser uniquement avec compose.yaml.
+# Les certificats sources sont générés dans .local/mtls par le script dédié.
+services:
+  postgres-mtls-certs-init:
+    image: petite-maison-epouvante-postgres:18.7.0-pme.1
+    build:
+      context: ./infra/postgres
+      dockerfile: Dockerfile
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - |
+        uid="$$(id -u postgres)"
+        gid="$$(id -g postgres)"
+        mkdir -p /certificates
+        cp /source/ca.crt /certificates/ca.crt
+        cp /source/postgres-server.crt /certificates/server.crt
+        cp /source/postgres-server.key /certificates/server.key
+        chown "$$uid:$$gid" /certificates/*
+        chmod 0644 /certificates/ca.crt /certificates/server.crt
+        chmod 0600 /certificates/server.key
+    volumes:
+      - type: bind
+        source: ./.local/mtls/ca.crt
+        target: /source/ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.local/mtls/postgres-server.crt
+        target: /source/postgres-server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.local/mtls/postgres-server.key
+        target: /source/postgres-server.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - postgres_mtls_certs:/certificates
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+
+  api-mtls-certs-init:
+    image: petite-maison-epouvante-api:0.1.0
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - |
+        uid="$$(id -u app)"
+        gid="$$(id -g app)"
+        mkdir -p /certificates
+        cp /source/ca.crt /certificates/ca.crt
+        cp /source/api-client.crt /certificates/api-client.crt
+        cp /source/api-client.key /certificates/api-client.key
+        chown "$$uid:$$gid" /certificates/*
+        chmod 0444 /certificates/ca.crt /certificates/api-client.crt
+        chmod 0400 /certificates/api-client.key
+    volumes:
+      - type: bind
+        source: ./.local/mtls/ca.crt
+        target: /source/ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.local/mtls/api-client.crt
+        target: /source/api-client.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.local/mtls/api-client.key
+        target: /source/api-client.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - api_mtls_certs:/certificates
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+
+  db:
+    depends_on:
+      postgres-mtls-certs-init:
+        condition: service_completed_successfully
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - ssl_cert_file=/run/postgresql/mtls/server.crt
+      - -c
+      - ssl_key_file=/run/postgresql/mtls/server.key
+      - -c
+      - ssl_ca_file=/run/postgresql/mtls/ca.crt
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.mtls.conf
+    volumes:
+      - postgres_mtls_certs:/run/postgresql/mtls:ro
+      - ./infra/postgres/pg_hba.mtls.conf:/etc/postgresql/pg_hba.mtls.conf:ro
+
+  api:
+    depends_on:
+      api-mtls-certs-init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_SSLMODE: verify-full
+      POSTGRES_SSLROOTCERT: /run/secrets/postgres-mtls/ca.crt
+      POSTGRES_SSLCERT: /run/secrets/postgres-mtls/api-client.crt
+      POSTGRES_SSLKEY: /run/secrets/postgres-mtls/api-client.key
+    volumes:
+      - api_mtls_certs:/run/secrets/postgres-mtls:ro
+
+volumes:
+  api_mtls_certs:
+  postgres_mtls_certs:

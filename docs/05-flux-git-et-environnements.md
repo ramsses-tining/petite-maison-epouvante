@@ -91,7 +91,7 @@ flowchart TB
     gate -->|Oui| build["Buildx · amd64 + arm64"]
     build --> registry["GHCR · images versionnées"]
     build --> evidence["SBOM + provenance attestée"]
-    registry --> deploy["Déploiement staging / K3s à réaliser"]
+    registry --> deploy["Déploiement Compose sur VM à réaliser"]
     evidence --> deploy
     classDef branch fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     classDef checks fill:#FFF7E6,stroke:#D97706,color:#78350F;
@@ -116,4 +116,4 @@ Le projet étant individuel, la revue sera une auto-revue structurée : relire l
 
 ## 9. Mise en place progressive
 
-La branche `develop` est le point d'intégration des changements. La CD actuelle s'arrête à la publication d'images versionnées dans GHCR. Les environnements de déploiement ne seront configurés qu'après choix d'une cible d'hébergement, d'un domaine, d'un stockage persistant et d'une stratégie de sauvegarde. L'étude K3s est suivie dans [l'issue #88](https://github.com/ramsses-tining/petite-maison-epouvante/issues/88).
+La branche `develop` est le point d'intégration des changements. La CD actuelle s'arrête à la publication d'images versionnées dans GHCR. Pour le périmètre actuel, un cluster Kubernetes/K3s n'apporterait pas assez de valeur pour justifier ses ressources et sa maintenance. Un déploiement hébergé mono-hôte avec Docker Compose sera étudié après choix d'une VM, d'un domaine, d'un budget, d'un stockage persistant et d'une stratégie de sauvegarde ([issue #93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93)).

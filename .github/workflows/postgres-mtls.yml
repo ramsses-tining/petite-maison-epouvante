@@ -1,0 +1,59 @@
+name: Security - Vérifier le profil mTLS PostgreSQL
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - ".github/workflows/postgres-mtls.yml"
+      - "compose.yaml"
+      - "compose.mtls.yaml"
+      - "infra/postgres/**"
+      - "backend/app/core/config.py"
+      - "backend/tests/unit/test_database_config.py"
+      - "scripts/dev-up.sh"
+      - "scripts/dev-up-mtls.sh"
+      - "scripts/generate-mtls-certs.sh"
+      - "scripts/test-postgres-mtls.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-mtls-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-mtls:
+    name: Test réel API vers PostgreSQL avec mTLS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Vérifier la syntaxe des scripts
+        run: |
+          bash -n scripts/generate-mtls-certs.sh
+          bash -n scripts/dev-up-mtls.sh
+          bash -n scripts/dev-up.sh
+          bash -n scripts/test-postgres-mtls.sh
+
+      - name: Démarrer la pile avec mTLS
+        run: bash scripts/dev-up-mtls.sh
+
+      - name: Vérifier les connexions positives et négatives
+        run: bash scripts/test-postgres-mtls.sh
+
+      - name: Journaux utiles en cas d'échec
+        if: always()
+        run: |
+          docker compose -f compose.yaml -f compose.mtls.yaml logs --tail=100 api db postgres-mtls-certs-init api-mtls-certs-init || true
+
+      - name: Arrêter les conteneurs du test
+        if: always()
+        run: docker compose -f compose.yaml -f compose.mtls.yaml down --remove-orphans

@@ -64,6 +64,12 @@ ensure_secret KEYCLOAK_ADMIN_PASSWORD
 ensure_secret POSTGRES_EXPORTER_PASSWORD
 ensure_secret GRAFANA_ADMIN_PASSWORD
 
+# Le profil mTLS de démonstration n'active pas encore postgres_exporter.
+COMPOSE_PROFILE_ARGS=(--profile observability)
+if [[ "${PME_WITHOUT_OBSERVABILITY:-false}" == "true" ]]; then
+  COMPOSE_PROFILE_ARGS=()
+fi
+
 if [[ "${CODESPACES:-false}" == "true" || -n "${CODESPACE_NAME:-}" ]]; then
   # Ensure Compose passes the Codespaces context to the Keycloak client provisioner,
   # including environments where CODESPACE_NAME is set but CODESPACES is not.
@@ -92,15 +98,15 @@ else
   echo "Environnement local détecté : les URL localhost de .env et de Compose seront utilisées."
 fi
 
-docker compose --profile observability config --quiet
+docker compose "${COMPOSE_PROFILE_ARGS[@]}" config --quiet
 
 # Démarrer Keycloak d'abord, puis forcer le provisionneur ponctuel à recalculer
 # et enregistrer l'origine du Codespace courant, même s'il avait déjà réussi
 # lors d'un démarrage précédent avec une autre URL publique.
-docker compose --profile observability up --detach keycloak
-docker compose --profile observability up --build --detach --force-recreate keycloak-client-config
+docker compose "${COMPOSE_PROFILE_ARGS[@]}" up --detach keycloak
+docker compose "${COMPOSE_PROFILE_ARGS[@]}" up --build --detach --force-recreate keycloak-client-config
 
-config_container="$(docker compose --profile observability ps --all --quiet keycloak-client-config | head -n 1)"
+config_container="$(docker compose "${COMPOSE_PROFILE_ARGS[@]}" ps --all --quiet keycloak-client-config | head -n 1)"
 if [[ -z "$config_container" ]]; then
   echo "Le conteneur de provisionnement Keycloak est introuvable." >&2
   exit 1
@@ -118,12 +124,12 @@ done
 config_exit_code="$(docker inspect --format '{{.State.ExitCode}}' "$config_container" 2>/dev/null || true)"
 if [[ "$config_status" != "exited" || "$config_exit_code" != "0" ]]; then
   echo "Le provisionnement Keycloak a échoué ou n'a pas terminé correctement." >&2
-  docker compose --profile observability logs --no-color keycloak-client-config >&2 || true
+  docker compose "${COMPOSE_PROFILE_ARGS[@]}" logs --no-color keycloak-client-config >&2 || true
   exit 1
 fi
 
 # Le client OIDC est désormais configuré ; on peut démarrer le reste de la pile.
-docker compose --profile observability up --build --detach
+docker compose "${COMPOSE_PROFILE_ARGS[@]}" up --build --detach
 
 # Attendre la readiness réelle de FastAPI avant toute opération sur le schéma.
 # Le healthcheck /ready confirme que l'API peut joindre PostgreSQL.
@@ -172,7 +178,7 @@ fi
 
 echo
 echo "Démarrage terminé. Contrôle les services avec :"
-echo "  docker compose --profile observability ps"
+echo "  docker compose ps"
 echo
 echo "Les migrations PostgreSQL et les données de démonstration sont à jour."
 echo "Les URL exactes des clients Keycloak ont été configurées avant le démarrage."

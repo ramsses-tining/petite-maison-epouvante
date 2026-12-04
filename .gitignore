@@ -36,6 +36,7 @@ coverage/
 sonar-report/
 
 # Données locales et sauvegardes
+.local/mtls/
 data/local/
 backups/
 
