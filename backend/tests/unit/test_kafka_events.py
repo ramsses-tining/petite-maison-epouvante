@@ -1,6 +1,6 @@
 """Tests unitaires des contrats et workers Kafka."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -15,7 +15,6 @@ from app.events.contracts import parse_order_created_event, serialize_outbox_eve
 from app.events.order_audit_consumer import (
     handle_record,
     persist_order_event,
-    retry_attempt,
 )
 from app.events.outbox_relay import publish_one_pending_event
 from app.events.retry_policy import (
@@ -166,7 +165,7 @@ def test_relay_keeps_event_pending_after_publish_failure(
         assert stored is not None
         assert stored.published_at is None
         assert stored.attempts == 1
-        assert stored.next_attempt_at == now.replace(microsecond=0) + __import__("datetime").timedelta(seconds=5) or stored.next_attempt_at > now
+        assert stored.next_attempt_at == now + timedelta(seconds=5)
         assert "TimeoutError" in stored.last_error
 
 
@@ -203,8 +202,7 @@ def test_consumer_republishes_transient_database_errors(
     assert ("x-retry-attempt", b"1") in headers
 
 
-def test_consumer_routes_invalid_message_to_dead_letter(
-) -> None:
+def test_consumer_routes_invalid_message_to_dead_letter() -> None:
     record = SimpleNamespace(key=b"order-1", value=b"not-json", headers=None)
     producer = FakeProducer()
 

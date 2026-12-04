@@ -6,13 +6,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 import time
-from pathlib import Path
+from typing import Callable
 from uuid import uuid4
 from urllib.request import urlopen
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from kafka import KafkaConsumer
 from sqlalchemy import select
@@ -42,11 +39,11 @@ def read_metric(name: str) -> float:
     return float(match.group(1)) if match else 0.0
 
 
-def wait_until(predicate: object, description: str) -> None:
+def wait_until(predicate: Callable[[], bool], description: str) -> None:
     """Attendre une condition d'intégration ou échouer avec un diagnostic court."""
     deadline = time.monotonic() + TIMEOUT_SECONDS
     while time.monotonic() < deadline:
-        if predicate():  # type: ignore[operator]
+        if predicate():
             return
         time.sleep(1)
     raise SystemExit(f"Délai dépassé pendant le test Kafka : {description}")
