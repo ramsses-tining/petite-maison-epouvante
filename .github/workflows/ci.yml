@@ -20,6 +20,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  kustomize-validation:
+    name: Validation Kustomize des manifests Kubernetes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Construire et valider le rendu Kustomize
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/validate_kustomize.sh
+
   devcontainer-validation:
     name: Build et test du Dev Container Codespaces
     runs-on: ubuntu-24.04

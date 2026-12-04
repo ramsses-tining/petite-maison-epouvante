@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Prépare uniquement les secrets et ConfigMaps du laboratoire Kubernetes PME.
+# Le script refuse tout contexte autre que kind, k3d ou minikube afin d'éviter
+# une création accidentelle de ressources sur un cluster distant ou payant.
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+NAMESPACE="pme-demo"
+SECRET_FILE="$ROOT_DIR/.local/k8s-demo-secrets.env"
+
+for command_name in kubectl openssl python3; do
+  if ! command -v "$command_name" >/dev/null 2>&1; then
+    echo "Commande requise introuvable : $command_name" >&2
+    exit 1
+  fi
+done
+
+context="$(kubectl config current-context)"
+case "$context" in
+  kind-*|k3d-*|minikube)
+    ;;
+  *)
+    echo "Contexte Kubernetes refusé : $context" >&2
+    echo "Utilise uniquement un cluster local jetable (kind, k3d ou minikube)." >&2
+    exit 1
+    ;;
+esac
+
+if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
+  domain="$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
+  if [[ ! "$domain" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    echo "Le domaine de transfert Codespaces a un format inattendu." >&2
+    exit 1
+  fi
+  KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-8081.${domain}"
+  FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-5173.${domain}"
+  API_PUBLIC_URL="https://${CODESPACE_NAME}-8000.${domain}"
+  CODESPACES_VALUE="true"
+else
+  KEYCLOAK_PUBLIC_URL="http://localhost:8081"
+  FRONTEND_PUBLIC_URL="http://localhost:5173"
+  API_PUBLIC_URL="http://localhost:8000"
+  CODESPACES_VALUE="false"
+fi
+
+mkdir -p "$ROOT_DIR/.local"
+chmod 700 "$ROOT_DIR/.local"
+
+if [[ ! -f "$SECRET_FILE" ]]; then
+  umask 077
+  {
+    printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+    printf 'KEYCLOAK_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+    printf 'GRAFANA_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+  } > "$SECRET_FILE"
+  chmod 600 "$SECRET_FILE"
+fi
+
+if ! grep -q '^POSTGRES_PASSWORD=.' "$SECRET_FILE" \
+  || ! grep -q '^KEYCLOAK_ADMIN_PASSWORD=.' "$SECRET_FILE" \
+  || ! grep -q '^GRAFANA_ADMIN_PASSWORD=.' "$SECRET_FILE"; then
+  echo "Le fichier de secrets local est incomplet : $SECRET_FILE" >&2
+  exit 1
+fi
+
+kubectl apply -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${NAMESPACE}
+EOF
+
+kubectl create secret generic pme-demo-secrets \
+  --namespace "$NAMESPACE" \
+  --from-env-file="$SECRET_FILE" \
+  --dry-run=client \
+  -o yaml | kubectl apply -f -
+
+kubectl create configmap pme-public-urls \
+  --namespace "$NAMESPACE" \
+  --from-literal="KEYCLOAK_PUBLIC_URL=$KEYCLOAK_PUBLIC_URL" \
+  --from-literal="FRONTEND_PUBLIC_URL=$FRONTEND_PUBLIC_URL" \
+  --from-literal="API_PUBLIC_URL=$API_PUBLIC_URL" \
+  --from-literal="CODESPACES=$CODESPACES_VALUE" \
+  --dry-run=client \
+  -o yaml | kubectl apply -f -
+
+kubectl create configmap pme-keycloak-realm \
+  --namespace "$NAMESPACE" \
+  --from-file=realm-pme.json=infra/keycloak/realm-pme.json \
+  --dry-run=client \
+  -o yaml | kubectl apply -f -
+
+kubectl create configmap pme-grafana-dashboards \
+  --namespace "$NAMESPACE" \
+  --from-file=infra/observability/grafana/dashboards \
+  --dry-run=client \
+  -o yaml | kubectl apply -f -
+
+echo "Configuration de démonstration préparée sur le contexte local : $context"
+echo "Namespace : $NAMESPACE"
+echo "Boutique : $FRONTEND_PUBLIC_URL"
+echo "Keycloak : $KEYCLOAK_PUBLIC_URL"
+echo "Grafana : http://localhost:3000 (après port-forward)"
+echo "Secrets conservés localement dans .local/k8s-demo-secrets.env (chmod 600)."
+echo "Aucun déploiement, serveur ou cluster distant n'a été créé par ce script."
