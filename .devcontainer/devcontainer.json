@@ -20,7 +20,7 @@
       ]
     }
   },
-  "postCreateCommand": "python -m pip install --upgrade pip && python -m pip install -e './backend[dev]'",
+  "postCreateCommand": "uv sync --project backend --locked --extra dev",
   "forwardPorts": [
     8000,
     8081,

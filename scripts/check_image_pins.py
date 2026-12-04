@@ -22,6 +22,7 @@ DEVCONTAINER_FILE = Path(".devcontainer/devcontainer.json")
 DEVCONTAINER_LOCK_FILE = Path(".devcontainer/devcontainer-lock.json")
 
 FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE)
+FROM_ALIAS_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?\S+\s+AS\s+(\S+)", re.IGNORECASE)
 IMAGE_RE = re.compile(r"^\s*image:\s*['\"]?([^\s'\"]+)", re.IGNORECASE)
 FEATURE_VERSION_RE = re.compile(r"^(?P<name>.+):(?P<version>\d+\.\d+\.\d+)$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
@@ -145,6 +146,7 @@ def main() -> int:
         if not dockerfile.is_file():
             errors.append(f"{dockerfile}: fichier introuvable")
             continue
+        stage_aliases: set[str] = set()
         for line_number, line in enumerate(
             dockerfile.read_text(encoding="utf-8").splitlines(), start=1
         ):
@@ -152,22 +154,35 @@ def main() -> int:
             if not match:
                 continue
             reference = match.group(1)
+            alias_match = FROM_ALIAS_RE.match(line)
+            alias = alias_match.group(1).lower() if alias_match else None
+
+            # Un FROM qui référence un stage déjà défini est interne au Dockerfile :
+            # il ne télécharge pas une image externe et n'a pas de digest propre.
+            if reference.lower() in stage_aliases:
+                checked += 1
+                if alias:
+                    stage_aliases.add(alias)
+                continue
+
             # "scratch" est une image virtuelle réservée par Docker, sans registre
             # ni couches distantes à épingler. Toutes les vraies images restent
             # soumises à l'exigence tag + digest SHA-256 ci-dessous.
             if reference.lower() == "scratch":
                 checked += 1
-                continue
-            if reference.startswith("$"):
+            elif reference.startswith("$"):
                 errors.append(
                     f"{dockerfile}:{line_number}: FROM utilise une variable : {reference}"
                 )
-                continue
-            try:
-                require_digest(reference, f"{dockerfile}:{line_number}")
-                checked += 1
-            except ValueError as exc:
-                errors.append(str(exc))
+            else:
+                try:
+                    require_digest(reference, f"{dockerfile}:{line_number}")
+                    checked += 1
+                except ValueError as exc:
+                    errors.append(str(exc))
+
+            if alias:
+                stage_aliases.add(alias)
 
     if not COMPOSE_FILE.is_file():
         errors.append(f"{COMPOSE_FILE}: fichier introuvable")
