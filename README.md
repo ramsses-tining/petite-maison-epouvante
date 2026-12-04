@@ -40,6 +40,7 @@ La CI vérifie les tests, le build et les contrôles de sécurité. Une premièr
 - [Déploiement de développement, script de démarrage et diagnostic Keycloak](docs/20-deploiement-et-diagnostic.md)
 - [CI/CD et publication des images dans GHCR](docs/23-cicd-et-publication-ghcr.md)
 - [Dépendances reproductibles et mise à jour des lockfiles](docs/25-dependances-reproductibles.md)
+- [Tests E2E navigateur avec Playwright](docs/27-tests-e2e-playwright.md)
 
 ## Principes de travail
 
