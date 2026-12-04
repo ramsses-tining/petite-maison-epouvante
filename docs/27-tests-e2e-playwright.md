@@ -30,13 +30,16 @@ Ne pas installer une version différente de Playwright sans régénérer le lock
 
 ## 3. Scénarios automatisés
 
-La suite actuelle couvre quatre parcours :
+La suite couvre six tests navigateur :
 
-1. **Client et commande** : connexion réelle à Keycloak, vérification du profil client, ajout d'un produit de démonstration au panier, modification de quantité, retrait puis ajout, création d'une commande sans paiement bancaire, consultation de l'historique et déconnexion.
-2. **Contrôle d'accès** : un visiteur anonyme reçoit HTTP 401 sur l'API d'administration ; un client authentifié reçoit HTTP 403 ; l'interface ne présente pas le lien ni le panneau d'administration au client.
-3. **Administration** : connexion avec le rôle `admin`, création d'un produit unique, ajustement positif du stock avec motif, lecture du journal des mouvements, modification puis désactivation du produit ; un produit désactivé disparaît du catalogue public.
-4. **Interface et rendu** : vérification d'une largeur mobile, utilisation du champ de recherche au clavier et contrôle de l'illustration statique lorsque WebGL est indisponible.
-5. **Mouvement réduit** : activation de `prefers-reduced-motion` dans Chromium et vérification que la scène 3D ne planifie pas de boucle `requestAnimationFrame`. Le scénario est marqué comme ignoré si le runner ne peut pas créer de contexte WebGL.
+1. **Client et commande** : connexion réelle à Keycloak, vérification du profil, ajout d'un produit au panier, augmentation puis réduction de la quantité, création d'une commande sans paiement bancaire, consultation de l'historique et déconnexion. Ce parcours vérifie aussi qu'un visiteur reçoit HTTP 401 et qu'un client reçoit HTTP 403 sur l'API d'administration ; le lien et le panneau d'administration restent absents pour le client.
+2. **Retrait du panier** : dans un contexte navigateur isolé, le client ajoute un produit puis le retire ; le panier revient à zéro et le message de confirmation est affiché.
+3. **Administration** : connexion avec le rôle `admin`, création d'un produit unique, ajustement positif du stock avec motif, lecture du journal des mouvements, modification puis désactivation du produit ; le produit désactivé disparaît du catalogue public.
+4. **Interface mobile et clavier** : vérification d'une largeur de 390 pixels, du catalogue, du focus clavier et de la recherche.
+5. **Mouvement réduit** : activation de `prefers-reduced-motion` dans Chromium et vérification que la scène 3D ne planifie aucune boucle `requestAnimationFrame` lorsqu'un contexte WebGL est disponible.
+6. **Fallback WebGL** : blocage volontaire de WebGL dans le navigateur et contrôle de l'illustration statique de remplacement.
+
+Les six tests ont tous réussi dans le dernier run CI : 6 réussites, aucun échec et aucun scénario ignoré.
 
 Les tests sont exécutés avec un seul worker pour éviter que les commandes et les ajustements de stock se concurrencent dans la base de test. Chaque scénario utilise un contexte navigateur isolé.
 

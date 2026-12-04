@@ -38,7 +38,7 @@ Cette CD publie les artefacts OCI dans GHCR. Elle ne déploie pas encore la bout
 
 La [PR #101 — Playwright](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) ajoute des tests Chromium réels avec versions verrouillées, comptes Keycloak temporaires et données de test isolées.
 
-Les cinq premiers scénarios ont passé la CI : parcours client/commande, retrait du panier, administration, responsive/clavier et fallback WebGL. Un sixième scénario vient d'être ajouté pour vérifier que `prefers-reduced-motion` suspend la boucle d'animation 3D. Il doit encore passer dans le dernier run avant que l'issue [#89](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) soit clôturée.
+Les six scénarios ont passé la CI sur le commit synchronisé avec `develop` : parcours client/commande et droits 401/403, retrait du panier, administration, mobile/clavier, `prefers-reduced-motion` et fallback WebGL. Le run final a obtenu 6 réussites, 0 échec et 0 scénario ignoré. La CI et Security sont entièrement vertes ; l'issue [#89](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) sera clôturée à la fusion de la PR #101.
 
 Le rapport Playwright est archivé dans GitHub Actions pendant 14 jours. Les traces et vidéos sont désactivées pour ne pas conserver de cookies ou jetons.
 
