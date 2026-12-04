@@ -135,7 +135,7 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose build api db keycloak frontend grafana
-          docker compose pull keycloak-data-permissions prometheus postgres-exporter
+          docker compose --profile kafka pull kafka && docker compose pull keycloak-data-permissions prometheus postgres-exporter
 
       - name: Générer les SBOM CycloneDX des images
         shell: bash
@@ -171,6 +171,10 @@ jobs:
           trivy image --format cyclonedx \
             --output security-reports/sbom-postgres-exporter.cdx.json \
             prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
+
+          trivy image --format cyclonedx \
+            --output security-reports/sbom-kafka.cdx.json \
+            apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
 
       - name: Scanner toutes les images utilisées par Compose
         id: image-scan
@@ -224,6 +228,7 @@ jobs:
           scan_image prometheus prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a || failed=1
           scan_image grafana petite-maison-epouvante-grafana:13.3.2-pme.1 || failed=1
           scan_image postgres-exporter prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7 || failed=1
+          scan_image kafka apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f || failed=1
 
           if [ "$failed" -ne 0 ]; then
             echo "Au moins une image contient des vulnérabilités HIGH/CRITICAL ou une mauvaise configuration d'image."
@@ -299,6 +304,13 @@ jobs:
         with:
           sarif_file: security-reports/trivy-image-frontend.sarif
           category: trivy-image-frontend
+
+      - name: Publier le rapport SARIF Trivy - Kafka
+        if: always() && hashFiles('security-reports/trivy-image-kafka.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: security-reports/trivy-image-kafka.sarif
+          category: trivy-image-kafka
 
       - name: Archiver les rapports et SBOM
         if: always() && hashFiles('security-reports/**') != ''

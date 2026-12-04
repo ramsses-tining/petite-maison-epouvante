@@ -338,7 +338,7 @@ jobs:
       - name: Vérifier la création des tables métier
         shell: bash
         run: |
-          for expected_table in products stores store_stocks orders order_items stock_movements outbox_events; do
+          for expected_table in products stores store_stocks orders order_items stock_movements outbox_events order_event_audit; do
             table_name="$(docker compose exec -T db psql -U pme_app -d petite_maison -tAc "SELECT to_regclass('public.${expected_table}');" | tr -d '\r')"
 
             if [ "$table_name" != "$expected_table" ]; then
@@ -487,6 +487,30 @@ jobs:
             frontend/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Tester le flux Outbox vers Kafka, l'idempotence et la DLQ
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker compose --profile kafka up --detach kafka kafka-topics-init outbox-relay order-audit-consumer
+
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:9108/metrics >/dev/null \
+              && curl --fail --silent http://127.0.0.1:9109/metrics >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl --fail --silent --show-error http://127.0.0.1:9108/metrics >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:9109/metrics >/dev/null
+
+          PYTHONPATH=backend \
+          POSTGRES_HOST=127.0.0.1 \
+          KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9092 \
+          KAFKA_CONSUMER_METRICS_URL=http://127.0.0.1:9109/metrics \
+            uv run --project backend --locked --extra dev python scripts/test_kafka_order_flow.py
 
       - name: Démarrer la pile de supervision optionnelle
         run: docker compose --profile observability up --detach
@@ -658,4 +682,4 @@ jobs:
           PY
       - name: Arrêter les conteneurs
         if: always()
-        run: docker compose --profile observability down --volumes
+        run: docker compose --profile observability --profile kafka down --volumes
