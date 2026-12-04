@@ -6,8 +6,9 @@
 
 | Terminé | En revue | À tester | Prochaines tâches | Bloqué / à décider |
 |---|---|---|---|---|
-| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Publication des images develop [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Tests E2E navigateur [#89](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) | Déploiement mono-hôte [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) |
-| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) | Règles de protection GitHub [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) | TLS et alertes selon l'hébergement [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
+| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Publication des images develop [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Protection GitHub [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) | Déploiement mono-hôte [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) |
+| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) | Tests E2E navigateur [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) |  | TLS et alertes selon l'hébergement [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
+
 | Interface React d'administration [PR #84](https://github.com/ramsses-tining/petite-maison-epouvante/pull/84) |  |  |  |  |
 | Scène d'accueil 3D [PR #82](https://github.com/ramsses-tining/petite-maison-epouvante/pull/82) |  |  |  |  |
 | Fiches produit 3D [PR #85](https://github.com/ramsses-tining/petite-maison-epouvante/pull/85) |  |  |  |  |
@@ -32,9 +33,9 @@ La publication d'images n'est pas encore un déploiement sur un serveur. Aucun e
 
 Suivi : [#78 — Administration](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) et [#80 — 3D](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80).
 
-### 3. Automatiser les parcours navigateur
+### 3. Finaliser les parcours navigateur
 
-L'issue [#89 — Tests E2E](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) est la prochaine évolution applicative prioritaire : parcours catalogue, connexion Keycloak, panier, commande, historique et administration, avec comptes et données de test éphémères. Les versions Playwright et des navigateurs devront être épinglées.
+L'implémentation est portée par la [PR #101 — Tests E2E avec Playwright](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101). Elle couvre le catalogue, la connexion Keycloak, les droits 401/403, les quantités et le retrait du panier, la commande, l'historique, l'administration, le responsive, le clavier et le fallback WebGL. Playwright, Node/npm et Chromium sont verrouillés ; les comptes Keycloak sont éphémères. Les cinq scénarios initiaux ont réussi dans la CI ; le test complémentaire `prefers-reduced-motion` vient d'être ajouté et doit encore passer dans le dernier run avant la fusion. Après fusion, fermer l'issue #89 en conservant la recette manuelle multi-navigateurs comme contrôle complémentaire.
 
 ### 4. Protéger les branches et les releases
 
