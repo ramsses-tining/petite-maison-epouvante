@@ -17,6 +17,7 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie les cinq images de développement dans GHCR après validation de CI et Security sur le même commit ; la PR #99 est fusionnée et la première publication a réussi. Le workflow de release publie séparément les images stables sur tag versionné. Le déploiement hébergé n'est pas encore réalisé : le Compose actuel sert au développement et à la démonstration. La cible d'hébergement évolue vers un cluster K3s HA, avec PostgreSQL répliqué et sauvegardes hors cluster, conformément aux issues #102 et #93.
 
 - [Roadmap et suivi Kanban](docs/26-roadmap-et-suivi-kanban.md)
+- [Tests E2E navigateur avec Playwright](docs/27-tests-e2e-playwright.md)
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
 - [Premières décisions techniques](docs/03-decisions-techniques.md)

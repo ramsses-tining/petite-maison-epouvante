@@ -19,7 +19,7 @@
 
 ### 1. Valider les tests navigateur
 
-La [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) apporte Playwright avec des comptes Keycloak éphémères. Les parcours client et administrateur, le responsive, le clavier et le fallback WebGL sont inclus. La CI/Security doit finir en vert avant la fusion ; vérifier ensuite l'artefact HTML.
+La [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) apporte Playwright avec des comptes Keycloak éphémères. Six scénarios Chromium sont couverts : login OIDC client, droits 401/403, quantités et retrait du panier, création/gestion admin et stock, interface mobile/clavier, `prefers-reduced-motion` et fallback WebGL. Sur le dernier run complet (commit `bb21a551efabe8e3b1df52640cd85bbfbd4d1504`), les six tests sont réussis, sans échec ni scénario ignoré ; CI 3/3 et Security 4/4 sont verts. Le rapport est archivé dans [l'artefact Playwright](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47309919867/artifacts/15827518327). La PR est prête pour une revue et la décision de fusion.
 
 ### 2. Préparer l'architecture K3s HA et les sauvegardes
 
