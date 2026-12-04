@@ -62,6 +62,36 @@ groups:
           summary: "Hausse des échecs de connexion Keycloak"
           description: "Plus de trois échecs de connexion par minute sont observés sur le realm {{ $labels.realm }} depuis cinq minutes."
 
+      - alert: PmeKafkaOrderConsumerDeadLettered
+        expr: |
+          sum(increase(pme_order_events_dead_lettered_total{job="kafka-order-audit-consumer"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Un événement de commande a été envoyé en DLQ"
+          description: "La dead-letter queue Kafka a reçu au moins un message pendant les cinq dernières minutes."
+
+      - alert: PmeKafkaOrderConsumerLagHigh
+        expr: |
+          sum(pme_order_events_consumer_lag{job="kafka-order-audit-consumer"}) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le retard du consommateur Kafka est élevé"
+          description: "Plus de 100 messages de commande sont en attente depuis au moins cinq minutes."
+
+      - alert: PmeKafkaOrderConsumerRetriesHigh
+        expr: |
+          sum(rate(pme_order_events_retried_total{job="kafka-order-audit-consumer"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le consommateur Kafka retente fréquemment des traitements"
+          description: "Le taux de reprise du consommateur dépasse trois événements par minute depuis cinq minutes."
+
       - alert: PmePrometheusConfigReloadFailed
         expr: prometheus_config_last_reload_successful == 0
         for: 1m
