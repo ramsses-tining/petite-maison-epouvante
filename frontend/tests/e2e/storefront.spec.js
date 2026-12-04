@@ -177,4 +177,45 @@ test.describe("Parcours réels de la boutique", () => {
     const publicProducts = await publicResponse.json();
     expect(publicProducts.some((product) => product.sku === sku)).toBe(false);
   });
+
+  test("la boutique reste utilisable sur mobile et au clavier", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    await expect(
+      page.getByRole("heading", { name: /À découvrir/ }),
+    ).toBeVisible();
+    await expect(page.locator(".product-card")).toHaveCount(3);
+
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".site-header .brand")).toBeFocused();
+
+    const search = page.getByRole("searchbox");
+    await search.focus();
+    await search.fill("PME-DEMO-001");
+    await expect(page.locator(".product-card")).toHaveCount(1);
+  });
+
+  test("la scène d'accueil conserve son illustration lorsque WebGL est indisponible", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const originalGetContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (["webgl", "webgl2", "experimental-webgl"].includes(type)) {
+          return null;
+        }
+        return originalGetContext.call(this, type, ...args);
+      };
+    });
+
+    await page.goto("/");
+    await expect(page.locator(".hero-static-art")).toBeVisible();
+    await expect(page.locator(".hero-3d-stage")).toHaveAttribute(
+      "data-failed",
+      "true",
+      { timeout: 15_000 },
+    );
+  });
+
 });
