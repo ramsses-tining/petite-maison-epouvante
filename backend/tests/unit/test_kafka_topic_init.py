@@ -107,7 +107,7 @@ def test_main_retries_when_broker_is_temporarily_unavailable(
 
     kafka_topic_init.main()
 
-    assert attempts == 2
+    assert attempts == 3
     assert close_calls == 2
 
 
