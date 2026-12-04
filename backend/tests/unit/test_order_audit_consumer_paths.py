@@ -311,10 +311,7 @@ def test_update_consumer_lag_handles_empty_assignment_and_updates_gauge() -> Non
     worker.update_consumer_lag(FakeConsumer({partition}))  # type: ignore[arg-type]
 
     payload = generate_latest().decode("utf-8")
-    assert (
-        'pme_order_events_consumer_lag{partition="42",topic="orders.created.v1"} 4.0'
-        in payload
-    )
+    assert 'pme_order_events_consumer_lag{partition="42",topic="orders.created.v1"} 4.0' in payload
 
 
 def test_update_consumer_lag_swallows_kafka_metadata_errors() -> None:
