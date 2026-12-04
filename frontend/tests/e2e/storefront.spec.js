@@ -59,7 +59,7 @@ test.describe("Parcours réels de la boutique", () => {
     ).toHaveCount(0);
     await expect(page.locator("#administration")).toHaveCount(0);
 
-    await expect.poll(() => customerAuthorization).toMatch(/^Bearer\s+\S+/);
+    await expect.poll(() => hasCustomerAuthorization).toBe(true);
     const forbiddenResponse = await request.get(
       `${API_URL}/admin/products?limit=100`,
       { headers: { Authorization: customerAuthorization } },
