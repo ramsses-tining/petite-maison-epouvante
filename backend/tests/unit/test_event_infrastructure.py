@@ -1,7 +1,7 @@
 """Tests ciblés pour couvrir les contrats et fabriques Kafka."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -224,7 +224,9 @@ def test_event_contract_requires_all_order_payload_fields(field: str) -> None:
 
 
 @pytest.mark.parametrize("item_count", [0, -1, True, "1"])
-def test_event_contract_requires_positive_integer_item_count(item_count: object) -> None:
+def test_event_contract_requires_positive_integer_item_count(
+    item_count: object,
+) -> None:
     event = build_event()
     event["payload"]["item_count"] = item_count  # type: ignore[index]
 
