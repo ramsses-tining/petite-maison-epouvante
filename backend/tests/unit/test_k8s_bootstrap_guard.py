@@ -133,7 +133,7 @@ def test_k8s_orchestrator_refuses_remote_context_before_touching_docker(
     docker = fake_bin / "docker"
     docker_calls = tmp_path / "docker-calls.log"
     docker.write_text(
-        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"{docker_calls}\"\n",
+        f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "{docker_calls}"\n',
         encoding="utf-8",
     )
     docker.chmod(0o755)
