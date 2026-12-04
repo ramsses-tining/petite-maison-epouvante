@@ -107,6 +107,9 @@ def create_customer_order(
             items=order_items,
         )
         db.add(order)
+        # SQLAlchemy génère l'UUID lors du flush ; il faut donc persister la
+        # commande dans la transaction avant de construire l'événement Outbox.
+        db.flush()
         db.add(
             OutboxEvent(
                 event_type="order.created",
