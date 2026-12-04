@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from kafka import TopicPartition
 from kafka.errors import KafkaError
+from prometheus_client import generate_latest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -309,11 +310,11 @@ def test_update_consumer_lag_handles_empty_assignment_and_updates_gauge() -> Non
     worker.update_consumer_lag(FakeConsumer(set()))  # type: ignore[arg-type]
     worker.update_consumer_lag(FakeConsumer({partition}))  # type: ignore[arg-type]
 
-    gauge = worker.ORDER_EVENTS_CONSUMER_LAG.labels(
-        topic=partition.topic,
-        partition=str(partition.partition),
+    payload = generate_latest().decode("utf-8")
+    assert (
+        'pme_order_events_consumer_lag{partition="42",topic="orders.created.v1"} 4.0'
+        in payload
     )
-    assert gauge.get() == 4
 
 
 def test_update_consumer_lag_swallows_kafka_metadata_errors() -> None:
