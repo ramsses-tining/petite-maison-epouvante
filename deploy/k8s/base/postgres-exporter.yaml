@@ -111,10 +111,7 @@ spec:
                 sleep 2
               done
               export PGPASSWORD="$POSTGRES_PASSWORD"
-              exec psql -v ON_ERROR_STOP=1 \\
-                -v exporter_password="$POSTGRES_EXPORTER_PASSWORD" \\
-                -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \\
-                -f /scripts/create-exporter-role.sql
+              exec psql -v ON_ERROR_STOP=1 -v exporter_password="$POSTGRES_EXPORTER_PASSWORD" -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /scripts/create-exporter-role.sql
           env:
             - name: POSTGRES_HOST
               value: db
