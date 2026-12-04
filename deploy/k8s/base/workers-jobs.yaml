@@ -1,0 +1,408 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outbox-relay
+  labels:
+    app.kubernetes.io/name: outbox-relay
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: outbox-relay
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: outbox-relay
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: outbox-relay
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.workers.outbox_relay"]
+          env:
+            - name: POSTGRES_HOST
+              value: db
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: POSTGRES_PASSWORD
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: KAFKA_TOPIC_ORDERS_CREATED
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_CREATED
+            - name: KAFKA_DELIVERY_TIMEOUT_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_DELIVERY_TIMEOUT_SECONDS
+            - name: OUTBOX_POLL_INTERVAL_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: OUTBOX_POLL_INTERVAL_SECONDS
+            - name: OUTBOX_BATCH_SIZE
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: OUTBOX_BATCH_SIZE
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-audit-consumer
+  labels:
+    app.kubernetes.io/name: order-audit-consumer
+spec:
+  selector:
+    app.kubernetes.io/name: order-audit-consumer
+  ports:
+    - name: metrics
+      port: 9109
+      targetPort: metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-audit-consumer
+  labels:
+    app.kubernetes.io/name: order-audit-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-audit-consumer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: order-audit-consumer
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: order-audit-consumer
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.events.order_audit_consumer"]
+          ports:
+            - name: metrics
+              containerPort: 9109
+          env:
+            - name: POSTGRES_HOST
+              value: db
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: POSTGRES_PASSWORD
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: KAFKA_TOPIC_ORDERS_CREATED
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_CREATED
+            - name: KAFKA_TOPIC_ORDERS_RETRY
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_RETRY
+            - name: KAFKA_TOPIC_ORDERS_DLQ
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_DLQ
+            - name: KAFKA_CONSUMER_GROUP
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_CONSUMER_GROUP
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pme-db-migrate
+  labels:
+    app.kubernetes.io/name: pme-db-migrate
+spec:
+  backoffLimit: 8
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pme-db-migrate
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669
+          imagePullPolicy: IfNotPresent
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: POSTGRES_HOST
+              value: db
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pme-keycloak-client-config
+  labels:
+    app.kubernetes.io/name: pme-keycloak-client-config
+spec:
+  backoffLimit: 8
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pme-keycloak-client-config
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak-client-config
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.ops.keycloak_client_config"]
+          env:
+            - name: KEYCLOAK_INTERNAL_URL
+              value: http://keycloak:8080
+            - name: KEYCLOAK_MANAGEMENT_URL
+              value: http://keycloak:9000
+            - name: KEYCLOAK_ADMIN_USERNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KEYCLOAK_ADMIN_USERNAME
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: KEYCLOAK_ADMIN_PASSWORD
+            - name: KEYCLOAK_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-public-urls
+                  key: KEYCLOAK_PUBLIC_URL
+            - name: FRONTEND_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-public-urls
+                  key: FRONTEND_PUBLIC_URL
+            - name: API_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-public-urls
+                  key: API_PUBLIC_URL
+            - name: CODESPACES
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-public-urls
+                  key: CODESPACES
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pme-kafka-init
+  labels:
+    app.kubernetes.io/name: pme-kafka-init
+spec:
+  backoffLimit: 10
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pme-kafka-init
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kafka-init
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.ops.kafka_topic_init"]
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: KAFKA_TOPIC_ORDERS_CREATED
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_CREATED
+            - name: KAFKA_TOPIC_ORDERS_RETRY
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_RETRY
+            - name: KAFKA_TOPIC_ORDERS_DLQ
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KAFKA_TOPIC_ORDERS_DLQ
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
