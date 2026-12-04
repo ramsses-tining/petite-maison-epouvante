@@ -36,7 +36,7 @@
       }
     ]
   },
-  "description": "Vue générale de la supervision locale : API FastAPI, PostgreSQL et Keycloak.",
+  "description": "Vue générale de la supervision locale : API FastAPI, PostgreSQL, Keycloak et consommateur Kafka lorsque le profil kafka est actif.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -799,6 +799,251 @@
       ],
       "title": "Alertes actives",
       "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 6,
+        "h": 8
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "Événements traités"
+        }
+      ],
+      "title": "Commandes auditées / seconde",
+      "type": "timeseries",
+      "description": "Métrique du worker order-audit-consumer, scrappée par Prometheus lorsqu'il est activé avec le profil Compose kafka."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 50,
+        "w": 6,
+        "h": 8
+      },
+      "id": 16,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "Événements retentés"
+        }
+      ],
+      "title": "Reprises Kafka / seconde",
+      "type": "timeseries",
+      "description": "Métrique du worker order-audit-consumer, scrappée par Prometheus lorsqu'il est activé avec le profil Compose kafka."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 50,
+        "w": 6,
+        "h": 8
+      },
+      "id": 17,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(pme_order_events_dead_lettered_total{job=\"kafka-order-audit-consumer\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "Messages DLQ"
+        }
+      ],
+      "title": "Messages envoyés en DLQ",
+      "type": "timeseries",
+      "description": "Métrique du worker order-audit-consumer, scrappée par Prometheus lorsqu'il est activé avec le profil Compose kafka."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 12,
+        "h": 8
+      },
+      "id": 18,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (topic) (pme_order_events_consumer_lag{job=\"kafka-order-audit-consumer\"})",
+          "refId": "A",
+          "legendFormat": "{{topic}}"
+        }
+      ],
+      "title": "Retard du consommateur Kafka par topic",
+      "type": "timeseries",
+      "description": "Métrique du worker order-audit-consumer, scrappée par Prometheus lorsqu'il est activé avec le profil Compose kafka."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 58,
+        "w": 6,
+        "h": 8
+      },
+      "id": 19,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(pme_order_events_duplicated_total{job=\"kafka-order-audit-consumer\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "Doublons ignorés"
+        }
+      ],
+      "title": "Doublons ignorés / seconde",
+      "type": "timeseries",
+      "description": "Métrique du worker order-audit-consumer, scrappée par Prometheus lorsqu'il est activé avec le profil Compose kafka."
     }
   ],
   "refresh": "15s",
