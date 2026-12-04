@@ -169,7 +169,7 @@ ensure_cluster() {
     "$K3D_BIN" cluster start "$CLUSTER_NAME"
   else
     log "Création du cluster k3d local $CLUSTER_NAME avec $K3S_IMAGE"
-    "$K3D_BIN" cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --servers 1 --agents 0 --no-lb --wait --timeout 240s --kubeconfig-update-default --kubeconfig-switch-context=false
+    "$K3D_BIN" cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --servers 1 --agents 0 --wait --timeout 240s --kubeconfig-update-default --kubeconfig-switch-context=false
   fi
 
   "$K3D_BIN" kubeconfig merge "$CLUSTER_NAME" --kubeconfig-merge-default --kubeconfig-switch-context=false >/dev/null
