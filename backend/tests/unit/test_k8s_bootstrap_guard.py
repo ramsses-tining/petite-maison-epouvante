@@ -70,9 +70,7 @@ def test_bootstrap_refuses_remote_context_before_mutating_cluster(
 
     assert result.returncode != 0
     assert "Contexte Kubernetes refusé : production-eks" in result.stderr
-    assert call_log.read_text(encoding="utf-8").splitlines() == [
-        "config current-context"
-    ]
+    assert call_log.read_text(encoding="utf-8").splitlines() == ["config current-context"]
     assert not (root / ".local").exists()
 
 
@@ -88,15 +86,12 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
     calls = call_log.read_text(encoding="utf-8").splitlines()
     assert calls[0] == "config current-context"
     assert any(call.startswith("apply -f -") for call in calls)
-    assert any(
-        call.startswith("create secret generic pme-demo-secrets") for call in calls
-    )
+    assert any(call.startswith("create secret generic pme-demo-secrets") for call in calls)
 
     secret_file = root / ".local/k8s-demo-secrets.env"
     assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
     secrets = dict(
-        line.split("=", maxsplit=1)
-        for line in secret_file.read_text(encoding="utf-8").splitlines()
+        line.split("=", maxsplit=1) for line in secret_file.read_text(encoding="utf-8").splitlines()
     )
     assert set(secrets) == {
         "POSTGRES_PASSWORD",
