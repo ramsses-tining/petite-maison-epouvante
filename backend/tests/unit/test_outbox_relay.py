@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Generator
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
@@ -10,8 +11,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.ops import kafka_outbox_smoke
 from app.db.base import Base
 from app.models.outbox_event import OutboxEvent
+from app.workers import outbox_relay
 from app.workers.outbox_relay import publish_pending_batch, serialize_event
 
 
@@ -193,3 +196,137 @@ def test_serialized_outbox_event_uses_versioned_envelope(
         "payload": event.payload,
         "schema_version": 1,
     }
+
+
+def test_outbox_smoke_seed_creates_a_persisted_event(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+
+    event_id = kafka_outbox_smoke.seed_event()
+
+    with outbox_session_factory() as session:
+        event = session.get(OutboxEvent, event_id)
+        assert event is not None
+        assert event.event_type == "order.created"
+        assert event.published_at is None
+
+
+def test_outbox_smoke_verifies_kafka_message_and_removes_sentinel(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = add_outbox_event(outbox_session_factory)
+    with outbox_session_factory() as session:
+        stored = session.get(OutboxEvent, event.id)
+        assert stored is not None
+        stored.published_at = datetime.now(UTC)
+        session.commit()
+
+    class FakeMessage:
+        key = str(event.aggregate_id).encode("utf-8")
+        value = json.dumps(
+            {
+                "event_id": str(event.id),
+                "event_type": "order.created",
+                "schema_version": 1,
+            }
+        ).encode("utf-8")
+
+    class FakeConsumer:
+        def __init__(self, **_kwargs: Any) -> None:
+            self.polled = False
+            self.closed = False
+
+        def subscribe(self, _topics: list[str]) -> None:
+            pass
+
+        def poll(self, *, timeout_ms: int, max_records: int) -> dict[str, list[FakeMessage]]:
+            assert timeout_ms == 1000
+            assert max_records == 100
+            if self.polled:
+                return {}
+            self.polled = True
+            return {"orders.created.v1": [FakeMessage()]}
+
+        def close(self, *, autocommit: bool, timeout_ms: int) -> None:
+            assert autocommit is False
+            assert timeout_ms == 10_000
+            self.closed = True
+
+    consumer = FakeConsumer()
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", lambda **kwargs: consumer)
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
+    monkeypatch.setenv("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
+
+    kafka_outbox_smoke.verify_published_event(str(event.id))
+
+    assert consumer.closed is True
+    with outbox_session_factory() as session:
+        assert session.get(OutboxEvent, event.id) is None
+
+
+def test_worker_environment_parsers_validate_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OUTBOX_BATCH_SIZE", "15")
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "3.5")
+
+    assert outbox_relay._positive_int("OUTBOX_BATCH_SIZE", "20") == 15
+    assert outbox_relay._positive_float("OUTBOX_POLL_INTERVAL_SECONDS", "2") == 3.5
+
+    monkeypatch.setenv("OUTBOX_BATCH_SIZE", "0")
+    with pytest.raises(ValueError, match="supérieur ou égal à 1"):
+        outbox_relay._positive_int("OUTBOX_BATCH_SIZE", "20")
+
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "0")
+    with pytest.raises(ValueError, match="strictement positif"):
+        outbox_relay._positive_float("OUTBOX_POLL_INTERVAL_SECONDS", "2")
+
+
+def test_worker_builds_an_idempotent_ack_all_producer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    class FakeKafkaProducer:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr(outbox_relay, "KafkaProducer", FakeKafkaProducer)
+    outbox_relay._build_producer(["kafka:19092"], 30_000)
+
+    assert captured["bootstrap_servers"] == ["kafka:19092"]
+    assert captured["enable_idempotence"] is True
+    assert captured["acks"] == "all"
+    assert captured["max_in_flight_requests_per_connection"] == 5
+
+
+def test_worker_rejects_invalid_batch_or_delivery_timeout(
+    outbox_session_factory: sessionmaker[Session],
+) -> None:
+    producer = FakeProducer()
+    with pytest.raises(ValueError, match="batch_size"):
+        publish_pending_batch(
+            outbox_session_factory,
+            producer,
+            topic="orders.created.v1",
+            batch_size=0,
+        )
+    with pytest.raises(ValueError, match="delivery_timeout_seconds"):
+        publish_pending_batch(
+            outbox_session_factory,
+            producer,
+            topic="orders.created.v1",
+            delivery_timeout_seconds=0,
+        )
+
+
+def test_worker_main_rejects_empty_bootstrap_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", " , ")
+    with pytest.raises(ValueError, match="ne peut pas être vide"):
+        outbox_relay.main()
