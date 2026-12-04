@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
-from app.models import Order, Product, Store, StoreStock
+from app.models import Order, OutboxEvent, Product, Store, StoreStock
 from app.security.oidc import AuthenticatedUser, get_current_user
 
 STORE_ID = UUID("10000000-0000-0000-0000-000000000001")
@@ -161,6 +161,24 @@ def test_create_order_reserves_stock_and_uses_server_prices(
     ]
     assert stock_quantity(session_factory, PRODUCT_A_ID) == 3
     assert order_count(session_factory) == 1
+    with session_factory() as session:
+        events = list(session.scalars(select(OutboxEvent)).all())
+
+    assert len(events) == 1
+    event = events[0]
+    assert event.event_type == "order.created"
+    assert event.schema_version == 1
+    assert event.aggregate_type == "order"
+    assert event.aggregate_id == UUID(payload["id"])
+    assert event.payload == {
+        "order_id": payload["id"],
+        "store_id": str(STORE_ID),
+        "status": "PENDING_PAYMENT",
+        "total_amount": "20.00",
+        "currency": "EUR",
+        "item_count": 1,
+    }
+    assert "customer_sub" not in event.payload
 
 
 def test_insufficient_stock_rolls_back_every_item_and_the_order(
@@ -184,6 +202,8 @@ def test_insufficient_stock_rolls_back_every_item_and_the_order(
     assert stock_quantity(session_factory, PRODUCT_A_ID) == 5
     assert stock_quantity(session_factory, PRODUCT_B_ID) == 1
     assert order_count(session_factory) == 0
+    with session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(OutboxEvent)) == 0
 
 
 def test_order_validation_rejects_duplicate_products(

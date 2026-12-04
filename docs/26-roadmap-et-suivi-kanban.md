@@ -7,7 +7,7 @@
 | Terminé | En revue | À tester | Prochaines tâches | Bloqué / à décider |
 |---|---|---|---|---|
 | Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Tests E2E navigateur [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Cadrage K3s HA et PRA [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) | Cible, budget et stockage K3s [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) |
-| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) | Déploiement K3s, PostgreSQL répliqué et backups [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) | TLS et alertes sur K3s [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
+| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) | Flux métier Kafka / Transactional Outbox [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) | TLS et alertes sur K3s [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
 | Interface React d'administration [PR #84](https://github.com/ramsses-tining/petite-maison-epouvante/pull/84) |  |  | Protection des branches [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) |  |
 | Scène d'accueil 3D [PR #82](https://github.com/ramsses-tining/petite-maison-epouvante/pull/82) |  |  |  |  |
 | Fiches produit 3D [PR #85](https://github.com/ramsses-tining/petite-maison-epouvante/pull/85) |  |  |  |  |
@@ -25,7 +25,11 @@ La [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101)
 
 L'issue [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) précède l'implémentation [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93). Il faut choisir trois machines/VM indépendantes pour le quorum etcd, dimensionner les ressources, choisir le stockage persistant et le stockage objet, définir RPO/RTO et préparer le plan de restauration. Le déploiement doit ensuite démontrer la reprise après panne de Pod, nœud et primaire PostgreSQL.
 
-### 3. Faire la recette fonctionnelle dans Codespaces
+### 3. Ajouter le flux Kafka de commande
+
+L'issue [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) avance par étapes. Le premier lot écrit `order.created` dans la table Outbox au sein de la transaction de commande. Les lots suivants ajouteront le relais Kafka, le consommateur idempotent, les retries/DLQ et l'intégration CI. La CD publiera à chaque fusion validée la nouvelle image API dans GHCR ; le déploiement K3s sera une étape séparée après cadrage des ressources et du stockage.
+
+### 4. Faire la recette fonctionnelle dans Codespaces
 
 - [ ] Avec un compte Keycloak réellement muni du rôle admin, créer, modifier et désactiver un produit.
 - [ ] Ajuster un stock, consulter le journal et vérifier qu'un compte client ne peut pas accéder à l'administration.
@@ -34,7 +38,7 @@ L'issue [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/
 
 Suivi : [#78 — Administration](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) et [#80 — 3D](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80).
 
-### 4. Protéger les branches et les releases
+### 5. Protéger les branches et les releases
 
 L'issue [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) suit les rulesets pour main, develop et les tags v*. La configuration doit rester adaptée à un dépôt individuel : pas d'approbation d'un second contributeur imposée artificiellement.
 
