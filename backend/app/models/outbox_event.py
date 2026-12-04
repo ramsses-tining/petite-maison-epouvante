@@ -15,7 +15,7 @@ class OutboxEvent(Base):
 
     __tablename__ = "outbox_events"
     __table_args__ = (
-        Index("ix_outbox_events_pending_created", "published_at", "created_at"),
+        Index("ix_outbox_events_pending_created", "published_at", "next_attempt_at", "created_at"),
         Index("ix_outbox_events_aggregate", "aggregate_type", "aggregate_id"),
     )
 
@@ -36,6 +36,7 @@ class OutboxEvent(Base):
         server_default=func.now(),
     )
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

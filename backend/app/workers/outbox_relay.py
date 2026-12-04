@@ -7,7 +7,7 @@ import logging
 import os
 import signal
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Event
 from typing import Protocol
 
@@ -63,7 +63,7 @@ def serialize_event(event: OutboxEvent) -> bytes:
     ).encode("utf-8")
 
 
-def _pending_events_statement(batch_size: int):
+def _pending_events_statement(batch_size: int, *, now: datetime):
     """Sélectionner le premier événement non publié de chaque agrégat.
 
     Le NOT EXISTS préserve l'ordre des événements d'une commande. SKIP LOCKED
@@ -88,10 +88,15 @@ def _pending_events_statement(batch_size: int):
         .correlate(current)
         .exists()
     )
+    retry_ready = or_(
+        current.next_attempt_at.is_(None),
+        current.next_attempt_at <= now,
+    )
     return (
         select(current)
         .where(
             current.published_at.is_(None),
+            retry_ready,
             ~earlier_unpublished,
         )
         .order_by(current.created_at.asc(), current.id.asc())
@@ -107,6 +112,7 @@ def publish_pending_batch(
     topic: str,
     batch_size: int = 20,
     delivery_timeout_seconds: float = 30.0,
+    now: datetime | None = None,
 ) -> BatchResult:
     """Publier les événements en attente et les marquer après ACK du broker.
 
@@ -119,13 +125,14 @@ def publish_pending_batch(
     if delivery_timeout_seconds <= 0:
         raise ValueError("delivery_timeout_seconds doit être positif.")
 
+    current_time = now or datetime.now(UTC)
     attempted = 0
     published = 0
     failed = False
 
     with session_factory() as session:
         with session.begin():
-            events = session.scalars(_pending_events_statement(batch_size)).all()
+            events = session.scalars(_pending_events_statement(batch_size, now=current_time)).all()
             for event in events:
                 attempted += 1
                 try:
@@ -136,6 +143,8 @@ def publish_pending_batch(
                     ).get(timeout=delivery_timeout_seconds)
                 except Exception as exc:
                     event.attempts += 1
+                    retry_delay = min(5 * (2 ** min(event.attempts - 1, 6)), 300)
+                    event.next_attempt_at = current_time + timedelta(seconds=retry_delay)
                     event.last_error = f"{type(exc).__name__}: {exc}"[:500]
                     logger.warning(
                         "Publication Kafka impossible pour l'événement %s ; "
@@ -147,7 +156,8 @@ def publish_pending_batch(
                     break
                 else:
                     event.attempts += 1
-                    event.published_at = datetime.now(UTC)
+                    event.published_at = current_time
+                    event.next_attempt_at = None
                     event.last_error = None
                     published += 1
 
