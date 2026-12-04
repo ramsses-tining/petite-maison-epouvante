@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import json
 import os
 import re
 import time
+from collections.abc import Callable
 from urllib.request import urlopen
 from uuid import uuid4
 
