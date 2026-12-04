@@ -57,3 +57,8 @@ Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka loca
 ## Limites et prochaine étape
 
 Ce profil de développement ne remplace pas Strimzi/K3s. Il n'inclut pas encore de consommateur métier, de table de déduplication, de DLQ ni d'authentification Kafka : ces éléments sont à traiter avant la cible hébergée. En K3s, prévoir plusieurs brokers, le facteur de réplication adapté, TLS, KafkaUser/ACL, NetworkPolicies, stockage et supervision du lag.
+
+
+### Dépannage local
+
+Le broker natif local écrit dans `/tmp/kraft-combined-logs` et ne conserve pas ses données à travers la recréation du conteneur. C'est volontaire pour éviter les problèmes de droits sur les volumes dans Compose ; en environnement K3s, la persistance sera portée par les PersistentVolumeClaims gérés par Strimzi. Pour diagnostiquer un échec du smoke test, consulter `docker compose --profile kafka logs kafka kafka-init outbox-relay`.
