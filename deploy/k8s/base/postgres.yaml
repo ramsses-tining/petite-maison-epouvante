@@ -100,6 +100,8 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql
             - name: postgres-tmp
               mountPath: /tmp
             - name: postgres-run

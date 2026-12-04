@@ -31,6 +31,7 @@ for expected_kind in Namespace ConfigMap StatefulSet Deployment Job Service; do
 done
 
 python3 scripts/check_image_pins.py
+python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
 
 echo "Kustomize $VERSION : rendu demo valide, ressources attendues présentes et images épinglées."
