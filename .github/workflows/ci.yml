@@ -682,4 +682,9 @@ jobs:
           PY
       - name: Arrêter les conteneurs
         if: always()
+        env:
+          # Le nettoyage doit fonctionner même si CI échoue avant la génération
+          # des secrets temporaires utilisés par les étapes d'intégration.
+          POSTGRES_PASSWORD: cleanup-only-not-a-real-secret
+          KEYCLOAK_ADMIN_PASSWORD: cleanup-only-not-a-real-secret
         run: docker compose --profile observability --profile kafka down --volumes
