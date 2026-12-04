@@ -103,7 +103,6 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
     assert all(secrets.values())
 
 
-
 def test_bootstrap_can_target_explicit_local_context_without_switching_current_context(
     tmp_path: Path,
 ) -> None:
