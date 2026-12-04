@@ -22,7 +22,6 @@ from app.events.kafka_client import create_producer
 from app.models.order_event_audit import OrderEventAudit
 from app.models.outbox_event import OutboxEvent
 
-
 METRICS_URL = os.environ.get(
     "KAFKA_CONSUMER_METRICS_URL",
     "http://127.0.0.1:9109/metrics",
