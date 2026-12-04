@@ -56,7 +56,10 @@ def session_factory() -> sessionmaker[Session]:
     engine.dispose()
 
 
-def build_envelope(event_id: object | None = None, order_id: object | None = None) -> dict[str, object]:
+def build_envelope(
+    event_id: object | None = None,
+    order_id: object | None = None,
+) -> dict[str, object]:
     """Construire une enveloppe valide pour un événement de commande."""
     event_uuid = event_id or uuid4()
     aggregate_uuid = order_id or uuid4()

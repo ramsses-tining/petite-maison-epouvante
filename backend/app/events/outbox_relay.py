@@ -3,7 +3,6 @@
 import logging
 import signal
 import threading
-import time
 from datetime import UTC, datetime, timedelta
 
 from prometheus_client import start_http_server

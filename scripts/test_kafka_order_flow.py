@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import os
 import re
 import time
-from typing import Callable
 from urllib.request import urlopen
 from uuid import uuid4
 
@@ -34,7 +34,8 @@ def read_metric(name: str) -> float:
     """Lire une métrique Prometheus exposée par le consumer."""
     with urlopen(METRICS_URL, timeout=5) as response:
         payload = response.read().decode("utf-8")
-    match = re.search(rf"^{re.escape(name)}(?:\{{[^}}]*\}})?\s+([0-9.eE+-]+)$", payload, re.MULTILINE)
+    pattern = rf"^{re.escape(name)}(?:\{{[^}}]*\}})?\s+([0-9.eE+-]+)$"
+    match = re.search(pattern, payload, re.MULTILINE)
     return float(match.group(1)) if match else 0.0
 
 
@@ -150,7 +151,10 @@ def main() -> int:
     finally:
         dlq_consumer.close()
 
-    print("Kafka vérifié : Outbox publiée, audit idempotent, duplication ignorée et DLQ opérationnelle.")
+    print(
+        "Kafka vérifié : Outbox publiée, audit idempotent, "
+        "duplication ignorée et DLQ opérationnelle."
+    )
     return 0
 
 
