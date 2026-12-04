@@ -6,7 +6,7 @@
 
 | Terminé | En revue | À tester | Prochaines tâches | Bloqué / à décider |
 |---|---|---|---|---|
-| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Tests E2E navigateur [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Cadrage K3s HA et PRA [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) | Cible, budget et stockage K3s [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) |
+| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90), tests E2E Playwright [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101), Outbox transactionnelle [PR #106](https://github.com/ramsses-tining/petite-maison-epouvante/pull/106) |  | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Cadrage K3s HA et PRA [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) | Cible, budget et stockage K3s [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) |
 | API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) | Flux métier Kafka / Transactional Outbox [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) | TLS et alertes sur K3s [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
 | Interface React d'administration [PR #84](https://github.com/ramsses-tining/petite-maison-epouvante/pull/84) |  |  | Protection des branches [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) |  |
 | Scène d'accueil 3D [PR #82](https://github.com/ramsses-tining/petite-maison-epouvante/pull/82) |  |  |  |  |
@@ -19,7 +19,7 @@
 
 ### 1. Valider les tests navigateur
 
-La [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) apporte Playwright avec des comptes Keycloak éphémères. Six scénarios Chromium sont couverts : login OIDC client, droits 401/403, quantités et retrait du panier, création/gestion admin et stock, interface mobile/clavier, `prefers-reduced-motion` et fallback WebGL. Sur le dernier run complet (commit `bb21a551efabe8e3b1df52640cd85bbfbd4d1504`), les six tests sont réussis, sans échec ni scénario ignoré ; CI 3/3 et Security 4/4 sont verts. Le rapport est archivé dans [l'artefact Playwright](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47309919867/artifacts/15827518327). La PR est prête pour une revue et la décision de fusion.
+La [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) est fusionnée dans `develop`. Six scénarios Chromium couvrent le login OIDC client, les droits 401/403, le panier et la commande, la gestion admin/stock, le mobile/clavier et le fallback WebGL. Les rapports Playwright sont conservés comme artefacts GitHub Actions.
 
 ### 2. Préparer l'architecture K3s HA et les sauvegardes
 
@@ -27,7 +27,7 @@ L'issue [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/
 
 ### 3. Ajouter le flux Kafka de commande
 
-L'issue [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) avance par étapes. Le premier lot écrit `order.created` dans la table Outbox au sein de la transaction de commande. Les lots suivants ajouteront le relais Kafka, le consommateur idempotent, les retries/DLQ et l'intégration CI. La CD publiera à chaque fusion validée la nouvelle image API dans GHCR ; le déploiement K3s sera une étape séparée après cadrage des ressources et du stockage.
+L'issue [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) avance par étapes. La [PR #106](https://github.com/ramsses-tining/petite-maison-epouvante/pull/106) a ajouté l'Outbox transactionnelle. Le lot suivant ajoute le broker KRaft local optionnel et le relais Outbox, avec test CI de reprise quand Kafka démarre après l'écriture. La CD GHCR publiera le worker dans la même image API après CI et Security sur le même SHA. Le consommateur idempotent, les traitements de DLQ/replay, les métriques et la cible Strimzi/K3s restent à réaliser.
 
 ### 4. Faire la recette fonctionnelle dans Codespaces
 
@@ -42,7 +42,7 @@ Suivi : [#78 — Administration](https://github.com/ramsses-tining/petite-maison
 
 L'issue [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) suit les rulesets pour main, develop et les tags v*. La configuration doit rester adaptée à un dépôt individuel : pas d'approbation d'un second contributeur imposée artificiellement.
 
-### 5. Préparer sécurité et observabilité du cluster
+### 6. Préparer sécurité et observabilité du cluster
 
 L'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) suit le TLS public, le cloisonnement réseau, RBAC, les politiques de sécurité, les alertes et la rétention. La démonstration mTLS optionnelle API/PostgreSQL est intégrée via [PR #96](https://github.com/ramsses-tining/petite-maison-epouvante/pull/96) ; elle ne signifie pas qu'un mTLS universel est requis.
 

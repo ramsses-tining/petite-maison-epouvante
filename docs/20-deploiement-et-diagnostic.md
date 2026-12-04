@@ -265,3 +265,53 @@ docker compose stop grafana prometheus postgres-exporter
 L'environnement actuel est un prototype de développement : Keycloak est démarré en mode développement, les ports sont transférés par Codespaces, les secrets sont conservés dans un fichier local `.env`, et les services sont démarrés via Compose.
 
 Une mise en production demanderait notamment une VM et un domaine DNS contrôlés, un reverse proxy avec TLS public géré, un frontend construit pour la production (sans serveur Vite de développement), un démarrage Keycloak en mode production avec PostgreSQL, une gestion centralisée des secrets, des sauvegardes/restaurations PostgreSQL et Keycloak, une politique de mise à jour des images et un déploiement Compose contrôlé avec rollback. La publication GHCR ne livre pas ces éléments. Le déploiement mono-hôte léger est suivi dans [l'issue #93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93). Le mTLS reste optionnel et son besoin sera réévalué dans [l'issue #57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57). Aucun de ces éléments ne doit être considéré comme livré par `scripts/dev-up.sh`.
+
+
+## 11. Profil Kafka local et relais Outbox
+
+### Périmètre
+
+Kafka n'est pas démarré par le profil Compose standard. Le profil optionnel **kafka** démarre Apache Kafka 4.4.0 en mode KRaft, avec un seul nœud combiné broker/contrôleur. L'image officielle est épinglée par digest SHA-256 dans compose.yaml. Ce broker mono-nœud sert au développement et à l'intégration CI ; il n'offre ni réplication inter-nœuds ni haute disponibilité.
+
+Le topic orders.created.v1 est créé explicitement avec trois partitions, un facteur de réplication de 1 et une rétention de sept jours. Le worker outbox-relay partage l'image API PME ; seule sa commande de démarrage diffère.
+
+### Démarrer Kafka et le relais
+
+~~~bash
+docker compose --profile kafka up --build --detach kafka outbox-relay
+docker compose ps kafka kafka-init outbox-relay
+docker compose logs --tail=100 kafka kafka-init outbox-relay
+~~~
+
+Le broker est accessible depuis les autres conteneurs sur kafka:19092. Depuis l'hôte local, le port 9092 est lié uniquement à 127.0.0.1. Les interfaces Kafka ne sont donc pas exposées sur le réseau public.
+
+Pour vérifier le topic :
+
+~~~bash
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --describe --topic orders.created.v1
+~~~
+
+Pour lire les événements depuis le début :
+
+~~~bash
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic orders.created.v1 --from-beginning --property print.key=true
+~~~
+
+### Comprendre la reprise
+
+Une commande validée écrit son événement dans outbox_events au sein de la même transaction PostgreSQL. L'API n'attend pas Kafka et ne dépend pas de sa disponibilité. Quand le profil kafka est démarré, le relais lit les événements non publiés, publie le message et n'enregistre published_at qu'après l'accusé de réception du broker.
+
+En cas d'indisponibilité Kafka, le relais conserve l'événement en attente, incrémente attempts, renseigne une erreur courte dans last_error et réessaie avec un backoff exponentiel plafonné à 60 secondes. La livraison est au moins une fois : une panne après l'ACK Kafka mais avant le commit PostgreSQL peut produire un doublon. Le consommateur métier doit donc être idempotent grâce à event_id ; il sera ajouté dans le lot suivant.
+
+### Arrêter Kafka
+
+~~~bash
+docker compose --profile kafka stop outbox-relay kafka-init kafka
+~~~
+
+Le volume kafka_data est conservé. Ne pas utiliser docker compose down --volumes uniquement pour arrêter Kafka : cette commande supprimerait également les volumes PostgreSQL, Keycloak, Grafana et Prometheus.
+
+### Cible hébergée
+
+Cette configuration locale en réplication 1 n'est pas la cible K3s. L'environnement hébergé utilisera Strimzi, plusieurs brokers, TLS, authentification et ACL, NetworkPolicies, stockage persistant et supervision de la consommation. Ce travail est suivi dans les issues #93 et #102.
