@@ -195,7 +195,7 @@ services:
 
 
   kafka:
-    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    image: apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4
     profiles:
       - kafka
     hostname: kafka
@@ -221,7 +221,6 @@ services:
       KAFKA_NUM_PARTITIONS: "3"
       KAFKA_LOG_RETENTION_HOURS: "168"
       KAFKA_MIN_INSYNC_REPLICAS: "1"
-      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
     ports:
       - "127.0.0.1:9092:9092"
     volumes:
@@ -231,29 +230,25 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 >/dev/null 2>&1
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 30s
-    mem_limit: 1024m
+    mem_limit: 768m
 
   kafka-init:
-    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    image: petite-maison-epouvante-api:0.1.0
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     profiles:
       - kafka
     entrypoint:
-      - /bin/bash
-      - -ec
-    command:
-      - |
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic orders.created.v1 --partitions 3 --replication-factor 1 --config min.insync.replicas=1 --config retention.ms=604800000
+      - python
+      - -m
+      - app.ops.kafka_topic_init
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      KAFKA_TOPIC_ORDERS_CREATED: orders.created.v1
     depends_on:
       kafka:
-        condition: service_healthy
+        condition: service_started
     restart: "no"
     read_only: true
     tmpfs:
@@ -262,7 +257,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: 512m
+    mem_limit: 128m
 
   outbox-relay:
     image: petite-maison-epouvante-api:0.1.0
