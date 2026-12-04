@@ -3,13 +3,18 @@
 set -Eeuo pipefail
 
 VERSION="5.8.3"
-ARCHIVE="kustomize_v\${VERSION}_linux_amd64.tar.gz"
+ARCHIVE="kustomize_v${VERSION}_linux_amd64.tar.gz"
 EXPECTED_SHA256="cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61"
-URL="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/v\${VERSION}/\${ARCHIVE}"
+ASSET_ID="621661332"
+API_URL="https://api.github.com/repos/kubernetes-sigs/kustomize/releases/assets/${ASSET_ID}"
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
-curl --fail --location --retry 3 --retry-delay 2 "$URL" --output "$TEMP_DIR/$ARCHIVE"
+CURL_HEADERS=(-H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2022-11-28")
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+  CURL_HEADERS+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
+curl --fail --location --retry 3 --retry-delay 2 "${CURL_HEADERS[@]}" "$API_URL" --output "$TEMP_DIR/$ARCHIVE"
 printf '%s  %s\n' "$EXPECTED_SHA256" "$TEMP_DIR/$ARCHIVE" | sha256sum --check
 tar -xzf "$TEMP_DIR/$ARCHIVE" -C "$TEMP_DIR"
 

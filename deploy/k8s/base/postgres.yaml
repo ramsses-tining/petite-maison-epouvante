@@ -96,8 +96,21 @@ spec:
             failureThreshold: 6
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: postgres-tmp
+              mountPath: /tmp
+            - name: postgres-run
+              mountPath: /var/run/postgresql
+      volumes:
+        - name: postgres-tmp
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: postgres-run
+          emptyDir:
+            sizeLimit: 32Mi
       volumeClaimTemplates:
         - metadata:
             name: postgres-data

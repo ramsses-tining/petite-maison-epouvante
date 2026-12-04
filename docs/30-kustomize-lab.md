@@ -150,7 +150,7 @@ La CI :
 3. construit l'overlay `demo` ;
 4. contrôle la présence des ressources attendues ;
 5. vérifie que chaque image Kubernetes est référencée par tag et digest SHA-256 ;
-6. passe les manifests dans le scan IaC Trivy du workflow Security.
+6. passe les manifests dans le scan IaC Trivy du workflow Security (dont la vérification d'un système de fichiers racine en lecture seule et les volumes temporaires explicitement montés).
 
 La CI ne lance pas les Pods et ne teste pas le comportement d'un cluster réel. La vérification d'intégration fonctionnelle de référence reste celle de Docker Compose, avec migrations, parcours OIDC/PKCE, Playwright, Kafka, Prometheus et Grafana.
 

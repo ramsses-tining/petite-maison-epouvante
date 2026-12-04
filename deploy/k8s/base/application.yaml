@@ -147,6 +147,7 @@ spec:
       terminationGracePeriodSeconds: 20
       securityContext:
         runAsNonRoot: true
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -187,5 +188,18 @@ spec:
             failureThreshold: 3
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: frontend-tmp
+              mountPath: /tmp
+            - name: frontend-vite-cache
+              mountPath: /app/node_modules/.vite
+      volumes:
+        - name: frontend-tmp
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: frontend-vite-cache
+          emptyDir:
+            sizeLimit: 128Mi

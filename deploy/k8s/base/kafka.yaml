@@ -88,7 +88,7 @@ spec:
             - name: KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR
               value: "1"
             - name: KAFKA_LOG_DIRS
-              value: /tmp/kraft-combined-logs
+              value: /var/lib/kafka/data
             - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
               value: "false"
             - name: KAFKA_NUM_PARTITIONS
@@ -126,11 +126,18 @@ spec:
             failureThreshold: 3
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
             - name: kafka-data
-              mountPath: /tmp/kraft-combined-logs
+              mountPath: /var/lib/kafka/data
+            - name: kafka-tmp
+              mountPath: /tmp
+      volumes:
+        - name: kafka-tmp
+          emptyDir:
+            sizeLimit: 128Mi
   volumeClaimTemplates:
     - metadata:
         name: kafka-data

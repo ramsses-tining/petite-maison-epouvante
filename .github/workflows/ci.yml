@@ -32,6 +32,8 @@ jobs:
           persist-credentials: false
 
       - name: Construire et valider le rendu Kustomize
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/validate_kustomize.sh
 
   devcontainer-validation:

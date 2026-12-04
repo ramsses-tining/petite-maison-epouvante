@@ -4,7 +4,7 @@
 # une création accidentelle de ressources sur un cluster distant ou payant.
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 NAMESPACE="pme-demo"
@@ -28,15 +28,15 @@ case "$context" in
     ;;
 esac
 
-if [[ -n "\${CODESPACE_NAME:-}" && -n "\${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
+if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
   domain="$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
   if [[ ! "$domain" =~ ^[A-Za-z0-9.-]+$ ]]; then
     echo "Le domaine de transfert Codespaces a un format inattendu." >&2
     exit 1
   fi
-  KEYCLOAK_PUBLIC_URL="https://\${CODESPACE_NAME}-8081.\${domain}"
-  FRONTEND_PUBLIC_URL="https://\${CODESPACE_NAME}-5173.\${domain}"
-  API_PUBLIC_URL="https://\${CODESPACE_NAME}-8000.\${domain}"
+  KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-8081.${domain}"
+  FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-5173.${domain}"
+  API_PUBLIC_URL="https://${CODESPACE_NAME}-8000.${domain}"
   CODESPACES_VALUE="true"
 else
   KEYCLOAK_PUBLIC_URL="http://localhost:8081"
@@ -69,7 +69,7 @@ kubectl apply -f - <<EOF
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: \${NAMESPACE}
+  name: ${NAMESPACE}
 EOF
 
 kubectl create secret generic pme-demo-secrets \
