@@ -592,7 +592,7 @@ jobs:
 
           payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
           active = payload.get("data", {}).get("activeTargets", [])
-          expected = {"fastapi", "postgres", "keycloak", "prometheus"}
+          expected = {"fastapi", "postgres", "keycloak", "prometheus", "kafka-order-audit-consumer"}
           healthy = {target.get("labels", {}).get("job") for target in active if target.get("health") == "up"}
           missing = expected - healthy
           if missing:
@@ -609,7 +609,7 @@ jobs:
           done
           if [ "$targets_ready" -ne 1 ]; then
             echo "Les cibles Prometheus ne sont pas toutes disponibles."
-            docker compose --profile observability logs prometheus postgres-exporter keycloak
+            docker compose --profile observability logs prometheus postgres-exporter keycloak order-audit-consumer
             exit 1
           fi
 
@@ -673,6 +673,37 @@ jobs:
             exit 1
           fi
 
+          consumer_metrics_file="/tmp/pme-kafka-consumer-metrics.json"
+          consumer_metrics_ready=0
+          for attempt in {1..20}; do
+            if curl --fail --silent --show-error --get \
+              --data-urlencode 'query=sum(pme_order_events_processed_total{job="kafka-order-audit-consumer"}) + sum(pme_order_events_duplicated_total{job="kafka-order-audit-consumer"}) + sum(pme_order_events_dead_lettered_total{job="kafka-order-audit-consumer"})' \
+              "$prometheus_url/api/v1/query" -o "$consumer_metrics_file"; then
+              if python - "$consumer_metrics_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          rows = payload.get("data", {}).get("result", [])
+          total = sum(float(row["value"][1]) for row in rows)
+          if total < 3:
+              raise SystemExit("Les métriques du consommateur Kafka n'ont pas toutes été collectées.")
+          print("Métriques Kafka vérifiées : événements traités, doublons et DLQ.")
+          PY
+              then
+                consumer_metrics_ready=1
+                break
+              fi
+            fi
+            sleep 3
+          done
+          if [ "$consumer_metrics_ready" -ne 1 ]; then
+            echo "Les métriques du consommateur Kafka ne sont pas encore disponibles."
+            docker compose logs order-audit-consumer prometheus
+            exit 1
+          fi
+
           rules_file="/tmp/pme-prometheus-rules.json"
           curl --fail --silent --show-error "$prometheus_url/api/v1/rules" -o "$rules_file"
           python - "$rules_file" <<'PY'
@@ -694,6 +725,9 @@ jobs:
               "PmeApiLatencyP95High",
               "PmePostgresUnavailable",
               "PmeKeycloakLoginFailuresHigh",
+              "PmeKafkaOrderConsumerDeadLettered",
+              "PmeKafkaOrderConsumerLagHigh",
+              "PmeKafkaOrderConsumerRetriesHigh",
               "PmePrometheusConfigReloadFailed",
           }
           missing = expected - names
@@ -722,6 +756,12 @@ jobs:
               "Routes API les plus sollicitées",
               "Transactions PostgreSQL",
               "Alertes actives",
+              "État du consommateur Kafka",
+              "Commandes auditées / seconde",
+              "Reprises Kafka / seconde",
+              "Messages envoyés en DLQ",
+              "Retard du consommateur Kafka par topic",
+              "Doublons ignorés / seconde",
           }
           missing = expected - panel_titles
           if missing:
