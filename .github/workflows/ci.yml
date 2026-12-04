@@ -472,6 +472,7 @@ jobs:
         working-directory: frontend
         env:
           KEYCLOAK_PUBLIC_URL: http://localhost:8081
+          KEYCLOAK_ADMIN_USERNAME: admin
           E2E_BASE_URL: http://127.0.0.1:5173
           E2E_API_URL: http://127.0.0.1:8000
         run: npm run test:e2e
