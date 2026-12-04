@@ -22,7 +22,7 @@ Le relais Outbox et le consommateur d'audit partagent la même image API PME ; s
 
 Chaque message contient :
 
-- event_id : UUID de la ligne Outbox, utilisé par le futur consommateur pour la déduplication ;
+- event_id : UUID de la ligne Outbox, utilisé comme clé de déduplication par le consommateur d'audit ;
 - event_type : order.created ;
 - schema_version : entier 1 ;
 - aggregate_type et aggregate_id ;
@@ -37,7 +37,7 @@ Le producteur utilise kafka-python 3.0.13, acks=all et l'idempotence du producte
 
 Le consommateur `order-audit-consumer` lit `orders.created.v1` et `orders.created.retry.v1` avec un consumer group dédié. Il écrit l'événement dans `order_event_audit`, dont `event_id` est la clé primaire. Il commit l'offset seulement après l'écriture durable, ou après l'accusé Kafka de publication vers la reprise ou la DLQ. Les messages invalides et les erreurs permanentes partent dans `orders.created.dlq.v1`. Le nombre de reprises est borné à cinq ; l'attente de retry est bornée à 60 secondes.
 
-Cette livraison reste au moins une fois. Si Kafka acquitte un message puis que le worker tombe avant le commit PostgreSQL, le message sera publié à nouveau après reprise. L'idempotence du producteur couvre ses retries au cours d'une session, mais ne supprime pas cette fenêtre entre Kafka et PostgreSQL. Le consommateur idempotent avec contrainte unique sur event_id sera le lot suivant ; aucun exactly-once global n'est annoncé.
+Le relais Outbox assure une livraison au moins une fois : si Kafka acquitte un message puis que le relais tombe avant le commit PostgreSQL, le même événement peut être publié à nouveau après reprise. Le consommateur d'audit absorbe ce doublon grâce à la clé primaire event_id et à son commit manuel d'offset après écriture durable. Cette protection rend la projection d'audit idempotente ; elle ne fournit pas un exactly-once global entre PostgreSQL et Kafka.
 
 ## Profils Compose
 
@@ -50,19 +50,19 @@ docker compose logs -f kafka outbox-relay order-audit-consumer
 docker compose --profile kafka stop outbox-relay order-audit-consumer kafka-init kafka
 ~~~
 
-Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. Les métriques du consommateur sont disponibles sur `http://127.0.0.1:9109/metrics`. Les données du broker local sont éphémères et sont perdues lorsque le conteneur est recréé. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
+Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. Les métriques du consommateur sont disponibles sur `http://127.0.0.1:9109/metrics` et sont scrappées par Prometheus sous le job `kafka-order-audit-consumer`. Lorsque le profil `kafka` n'est pas activé, cette cible optionnelle apparaît comme indisponible ; les panneaux Kafka du dashboard restent alors sans données. Les données du broker local sont éphémères et sont perdues lorsque le conteneur est recréé. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
 
 ## CI, sécurité et CD
 
-La CI crée un événement pendant que le profil Kafka est arrêté, démarre ensuite le broker et le relais, puis vérifie que l'événement est marqué publié dans PostgreSQL et qu'il est réellement consommable depuis le topic. La CI vérifie aussi la persistance d'audit, la rediffusion du même event_id, la route DLQ d'un message invalide et l'exposition des métriques du consommateur.
+La CI crée un événement pendant que le profil Kafka est arrêté, démarre ensuite le broker et le relais, puis vérifie que l'événement est marqué publié dans PostgreSQL et réellement consommé. Elle vérifie aussi l'écriture d'audit, la rediffusion du même event_id, la route DLQ d'un message invalide, les métriques du consommateur dans Prometheus et les panneaux Grafana.
 
-Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka locale durcie, en plus des scans existants. La base Apache reste épinglée par digest et les versions Alpine corrigées sont fixées dans le Dockerfile. La CD réutilise l'image API unique, qui contient l'API et le worker ; elle republie cette image dans GHCR après CI et Security sur le même SHA. Le broker de développement est construit localement à partir de cette base épinglée ; il n'ajoute pas de package GHCR à la CD. La publication GHCR conserve donc les cinq images applicatives et la seule image API partagée par l'API et le worker.
+Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka locale durcie, en plus des scans existants. La base Apache reste épinglée par digest et les versions Alpine corrigées sont fixées dans le Dockerfile. La CD réutilise l'image API unique, qui contient FastAPI, le relais Outbox et le consommateur d'audit ; les deux workers sont lancés avec des commandes distinctes. Après fusion dans `develop`, cette image API est reconstruite et publiée dans GHCR après CI et Security sur le même SHA. Le broker de développement est construit localement à partir de cette base épinglée ; il n'ajoute pas de package GHCR à la CD. La publication GHCR conserve donc les cinq images applicatives et la seule image API partagée par l'API et le worker.
 
 ## Limites et prochaine étape
 
-Ce profil de développement ne remplace pas Strimzi/K3s. Il n'inclut pas encore de consommateur métier, de table de déduplication, de DLQ ni d'authentification Kafka : ces éléments sont à traiter avant la cible hébergée. En K3s, prévoir plusieurs brokers, le facteur de réplication adapté, TLS, KafkaUser/ACL, NetworkPolicies, stockage et supervision du lag. Les topics et le consumer group devront recevoir des ACL minimales ; le profil Compose local reste en PLAINTEXT et ne doit pas être exposé.
+Ce profil de développement ne remplace pas Strimzi/K3s. Il inclut un consommateur d'audit idempotent, une table de déduplication et une DLQ pour le prototype local, mais pas de sécurité Kafka adaptée à un réseau hébergé. En K3s, prévoir plusieurs brokers, un facteur de réplication adapté, TLS, KafkaUser/ACL, NetworkPolicies, stockage persistant, supervision du lag, reprise contrôlée des messages DLQ et tests de panne. Les topics et le consumer group devront recevoir des ACL minimales ; le profil Compose local reste en PLAINTEXT et ne doit pas être exposé.
 
 
 ### Dépannage local
 
-Le broker natif local écrit dans `/tmp/kraft-combined-logs` et ne conserve pas ses données à travers la recréation du conteneur. C'est volontaire pour éviter les problèmes de droits sur les volumes dans Compose ; en environnement K3s, la persistance sera portée par les PersistentVolumeClaims gérés par Strimzi. Pour diagnostiquer un échec du smoke test, consulter `docker compose --profile kafka logs kafka kafka-init outbox-relay`.
+Le broker natif local écrit dans `/tmp/kraft-combined-logs` et ne conserve pas ses données à travers la recréation du conteneur. C'est volontaire pour éviter les problèmes de droits sur les volumes dans Compose ; en environnement K3s, la persistance sera portée par les PersistentVolumeClaims gérés par Strimzi. Pour diagnostiquer un échec du smoke test, consulter `docker compose --profile kafka logs kafka kafka-init outbox-relay order-audit-consumer`.
