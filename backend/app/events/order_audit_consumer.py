@@ -1,0 +1,288 @@
+"""Consommateur Kafka idempotent des événements order.created."""
+
+import logging
+import signal
+import threading
+import time
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from kafka import KafkaConsumer, KafkaProducer, OffsetAndMetadata, TopicPartition
+from kafka.errors import KafkaError
+from prometheus_client import start_http_server
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import sessionmaker
+
+from app.db.session import SessionLocal
+from app.events.config import (
+    get_dead_letter_topic,
+    get_retry_topic,
+)
+from app.events.contracts import parse_order_created_event
+from app.events.kafka_client import create_order_consumer, create_producer
+from app.events.metrics import (
+    ORDER_EVENTS_CONSUMER_LAG,
+    ORDER_EVENTS_DEAD_LETTERED,
+    ORDER_EVENTS_DUPLICATED,
+    ORDER_EVENTS_PROCESSED,
+    ORDER_EVENTS_RETRIED,
+)
+from app.events.retry_policy import consumer_retry_delay_seconds
+from app.models.order_event_audit import OrderEventAudit
+
+LOGGER = logging.getLogger("pme.order_audit_consumer")
+STOP_EVENT = threading.Event()
+MAX_RETRIES = 5
+PRODUCER_ACK_TIMEOUT_SECONDS = 30
+
+
+def persist_order_event(
+    session_factory: sessionmaker,
+    envelope: dict[str, Any],
+) -> bool:
+    """Persister un événement ; la clé primaire event_id rend le traitement idempotent."""
+    payload = envelope["payload"]
+    event = OrderEventAudit(
+        event_id=envelope["event_id"],
+        event_type=envelope["event_type"],
+        schema_version=envelope["schema_version"],
+        aggregate_type=envelope["aggregate_type"],
+        aggregate_id=envelope["aggregate_id"],
+        occurred_at=envelope["occurred_at"],
+        payload=payload,
+    )
+
+    try:
+        with session_factory.begin() as session:
+            existing = session.get(OrderEventAudit, event.event_id)
+            if existing is not None:
+                return False
+            session.add(event)
+            session.flush()
+    except IntegrityError:
+        # Deux consommateurs concurrents peuvent tenter le même event_id.
+        # La contrainte PK arbitre proprement la course et protège l'effet métier.
+        return False
+
+    return True
+
+
+def header_value(headers: list[tuple[str, bytes]] | None, name: str) -> bytes | None:
+    """Lire la valeur d'un header Kafka sans afficher le contenu du message."""
+    for header_name, value in headers or []:
+        if header_name == name:
+            return value
+    return None
+
+
+def replace_header(
+    headers: list[tuple[str, bytes]] | None,
+    name: str,
+    value: bytes,
+) -> list[tuple[str, bytes]]:
+    """Remplacer un header technique en conservant les autres headers."""
+    retained = [(key, item) for key, item in headers or [] if key != name]
+    retained.append((name, value))
+    return retained
+
+
+def retry_attempt(headers: list[tuple[str, bytes]] | None) -> int:
+    """Lire le compteur de retry d'un message, ou zéro pour le topic principal."""
+    value = header_value(headers, "x-retry-attempt")
+    if value is None:
+        return 0
+    try:
+        attempt = int(value.decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError("Le header x-retry-attempt est invalide.") from exc
+    if attempt < 0:
+        raise ValueError("Le header x-retry-attempt doit être positif ou nul.")
+    return attempt
+
+
+def wait_for_retry_window(headers: list[tuple[str, bytes]] | None) -> None:
+    """Respecter le délai de reprise inscrit dans le message."""
+    value = header_value(headers, "x-retry-after-ms")
+    if value is None:
+        return
+    try:
+        retry_at_ms = int(value.decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError("Le header x-retry-after-ms est invalide.") from exc
+    delay = max(0.0, (retry_at_ms - int(time.time() * 1000)) / 1000)
+    if delay:
+        STOP_EVENT.wait(delay)
+
+
+def publish_retry(
+    producer: KafkaProducer,
+    record: Any,
+    *,
+    attempt: int,
+) -> None:
+    """Publier un retry et attendre son accusé avant le commit de l'offset source."""
+    delay = consumer_retry_delay_seconds(attempt)
+    headers = replace_header(record.headers, "x-retry-attempt", str(attempt).encode("ascii"))
+    headers = replace_header(
+        headers,
+        "x-retry-after-ms",
+        str(int((time.time() + delay) * 1000)).encode("ascii"),
+    )
+    producer.send(
+        get_retry_topic(),
+        key=record.key,
+        value=record.value,
+        headers=headers,
+    ).get(timeout=PRODUCER_ACK_TIMEOUT_SECONDS)
+    ORDER_EVENTS_RETRIED.inc()
+
+
+def publish_dead_letter(
+    producer: KafkaProducer,
+    record: Any,
+    *,
+    reason: str,
+) -> None:
+    """Publier un message non traitable dans la DLQ avant de valider son offset."""
+    headers = replace_header(
+        record.headers,
+        "x-dead-letter-reason",
+        reason[:500].encode("utf-8", errors="replace"),
+    )
+    headers = replace_header(
+        headers,
+        "x-dead-lettered-at",
+        datetime.now(UTC).isoformat().encode("ascii"),
+    )
+    producer.send(
+        get_dead_letter_topic(),
+        key=record.key,
+        value=record.value,
+        headers=headers,
+    ).get(timeout=PRODUCER_ACK_TIMEOUT_SECONDS)
+    ORDER_EVENTS_DEAD_LETTERED.inc()
+
+
+def handle_record(
+    record: Any,
+    session_factory: sessionmaker,
+    producer: KafkaProducer,
+) -> str:
+    """Traiter un message, le retenter ou l'envoyer en DLQ avant tout commit."""
+    try:
+        envelope = parse_order_created_event(record.value)
+        attempt = retry_attempt(record.headers)
+    except ValueError as exc:
+        publish_dead_letter(producer, record, reason=str(exc))
+        return "dead_lettered"
+
+    try:
+        created = persist_order_event(session_factory, envelope)
+    except SQLAlchemyError as exc:
+        if attempt < MAX_RETRIES:
+            publish_retry(producer, record, attempt=attempt + 1)
+            LOGGER.warning(
+                "Échec transitoire du traitement event_id=%s attempt=%s error=%s",
+                envelope["event_id"],
+                attempt + 1,
+                type(exc).__name__,
+            )
+            return "retried"
+        publish_dead_letter(
+            producer,
+            record,
+            reason=f"Nombre maximal de reprises atteint : {type(exc).__name__}",
+        )
+        return "dead_lettered"
+
+    if created:
+        ORDER_EVENTS_PROCESSED.inc()
+        LOGGER.info("Événement de commande audité event_id=%s", envelope["event_id"])
+        return "processed"
+
+    ORDER_EVENTS_DUPLICATED.inc()
+    LOGGER.info("Événement déjà traité event_id=%s", envelope["event_id"])
+    return "duplicated"
+
+
+def commit_record(consumer: KafkaConsumer, record: Any) -> None:
+    """Valider uniquement l'offset du message dont le traitement est terminé."""
+    topic_partition = TopicPartition(record.topic, record.partition)
+    consumer.commit(
+        offsets={
+            topic_partition: OffsetAndMetadata(
+                record.offset + 1,
+                "",
+                getattr(record, "leader_epoch", -1),
+            )
+        }
+    )
+
+
+def update_consumer_lag(consumer: KafkaConsumer) -> None:
+    """Mettre à jour le retard estimé sur chaque partition affectée."""
+    partitions = consumer.assignment()
+    if not partitions:
+        return
+    try:
+        end_offsets = consumer.end_offsets(partitions)
+        for partition in partitions:
+            position = consumer.position(partition)
+            lag = max(0, end_offsets.get(partition, 0) - (position or 0))
+            ORDER_EVENTS_CONSUMER_LAG.labels(
+                topic=partition.topic,
+                partition=str(partition.partition),
+            ).set(lag)
+    except KafkaError:
+        LOGGER.debug("Impossible de calculer le retard du consumer group.", exc_info=True)
+
+
+def request_shutdown(_signum: int, _frame: object) -> None:
+    """Demander un arrêt propre au worker."""
+    STOP_EVENT.set()
+
+
+def main() -> None:
+    """Démarrer le consumer group et traiter les offsets après effet durable."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
+    start_http_server(9109, addr="0.0.0.0")
+    consumer = create_order_consumer()
+    producer = create_producer(client_id="pme-order-audit-consumer-producer")
+
+    try:
+        while not STOP_EVENT.is_set():
+            try:
+                records = consumer.poll(timeout_ms=1_000, max_records=1)
+                for messages in records.values():
+                    for record in messages:
+                        wait_for_retry_window(record.headers)
+                        if STOP_EVENT.is_set():
+                            break
+                        outcome = handle_record(record, SessionLocal, producer)
+                        commit_record(consumer, record)
+                        LOGGER.debug(
+                            "Offset traité topic=%s partition=%s offset=%s outcome=%s",
+                            record.topic,
+                            record.partition,
+                            record.offset,
+                            outcome,
+                        )
+                update_consumer_lag(consumer)
+            except (KafkaError, SQLAlchemyError):
+                LOGGER.exception("Erreur technique du worker de consommation.")
+                STOP_EVENT.wait(1)
+    finally:
+        consumer.close()
+        producer.flush(timeout=10)
+        producer.close(timeout=10)
+
+
+if __name__ == "__main__":
+    main()
