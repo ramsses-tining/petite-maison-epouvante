@@ -11,8 +11,8 @@ RUN apt-get update \
 
 USER node
 
-COPY --chown=node:node package.json ./
-RUN npm install --no-audit --no-fund
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
 # npm n'est requis que pendant la construction de l'image.
 USER root
