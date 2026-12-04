@@ -430,3 +430,69 @@ def test_worker_main_recreates_producer_after_publish_exception(
 
     assert producer.close_calls == 1
     assert stop_event.waited == [2.0]
+
+
+def test_outbox_smoke_fails_when_event_is_not_published_before_deadline(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+    times = iter((0.0, 61.0))
+    monkeypatch.setattr(kafka_outbox_smoke, "monotonic", lambda: next(times))
+    monkeypatch.setattr(kafka_outbox_smoke, "sleep", lambda _seconds: None)
+
+    with pytest.raises(SystemExit, match="n'a pas été publié"):
+        kafka_outbox_smoke.verify_published_event(str(uuid4()))
+
+
+def test_outbox_smoke_rejects_missing_aggregate(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+
+    with pytest.raises(SystemExit, match="Événement de test introuvable"):
+        kafka_outbox_smoke._load_aggregate_id(uuid4())
+
+
+def test_outbox_smoke_fails_when_published_message_cannot_be_found(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = add_outbox_event(outbox_session_factory)
+    with outbox_session_factory() as session:
+        stored = session.get(OutboxEvent, event.id)
+        assert stored is not None
+        stored.published_at = datetime.now(UTC)
+        session.commit()
+
+    class EmptyConsumer:
+        closed = False
+
+        def __init__(self, **_kwargs: Any) -> None:
+            return None
+
+        def subscribe(self, _topics: list[str]) -> None:
+            return None
+
+        def poll(self, **_kwargs: Any) -> dict[str, list[Any]]:
+            return {}
+
+        def close(self, *, autocommit: bool, timeout_ms: int) -> None:
+            assert autocommit is False
+            assert timeout_ms == 10_000
+            self.closed = True
+
+    consumer = EmptyConsumer()
+    times = iter((0.0, 0.0, 46.0))
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", lambda **_kwargs: consumer)
+    monkeypatch.setattr(kafka_outbox_smoke, "monotonic", lambda: next(times))
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
+
+    with pytest.raises(SystemExit, match="aucun message correspondant"):
+        kafka_outbox_smoke.verify_published_event(str(event.id))
+
+    assert consumer.closed is True
+    with outbox_session_factory() as session:
+        assert session.get(OutboxEvent, event.id) is not None
