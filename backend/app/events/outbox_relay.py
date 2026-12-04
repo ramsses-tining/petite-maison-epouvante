@@ -54,11 +54,14 @@ def publish_one_pending_event(
             )
             event = session.scalar(statement)
             if event is None:
-                pending = session.scalar(
-                    select(func.count())
-                    .select_from(OutboxEvent)
-                    .where(OutboxEvent.published_at.is_(None))
-                ) or 0
+                pending = (
+                    session.scalar(
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(OutboxEvent.published_at.is_(None))
+                    )
+                    or 0
+                )
                 OUTBOX_EVENTS_PENDING.set(pending)
                 return None
 
@@ -90,11 +93,14 @@ def publish_one_pending_event(
                 outcome = "published"
                 LOGGER.info("Événement Outbox publié event_id=%s", event.id)
 
-            pending = session.scalar(
-                select(func.count())
-                .select_from(OutboxEvent)
-                .where(OutboxEvent.published_at.is_(None))
-            ) or 0
+            pending = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.published_at.is_(None))
+                )
+                or 0
+            )
             OUTBOX_EVENTS_PENDING.set(pending)
             return outcome
 

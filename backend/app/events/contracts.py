@@ -63,9 +63,7 @@ def parse_order_created_event(raw_value: bytes) -> dict[str, Any]:
     try:
         envelope["event_id"] = UUID(str(envelope["event_id"]))
         envelope["aggregate_id"] = UUID(str(envelope["aggregate_id"]))
-        occurred_at = datetime.fromisoformat(
-            str(envelope["occurred_at"]).replace("Z", "+00:00")
-        )
+        occurred_at = datetime.fromisoformat(str(envelope["occurred_at"]).replace("Z", "+00:00"))
     except (TypeError, ValueError) as exc:
         raise ValueError("Identifiant ou date d'événement invalide.") from exc
 
