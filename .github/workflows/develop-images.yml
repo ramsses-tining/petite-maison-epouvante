@@ -1,0 +1,191 @@
+name: CD - Publication des images de développement
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+# Évite qu'une ancienne exécution ne republie le tag mobile "develop"
+# après une exécution plus récente.
+concurrency:
+  group: develop-images
+  cancel-in-progress: false
+
+jobs:
+  verify-checks:
+    name: Attendre CI et Security sur le même commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      image_tag: ${{ steps.gate.outputs.image_tag }}
+    steps:
+      - name: Attendre les workflows CI et Security
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import time
+
+          repository = os.environ["GH_REPOSITORY"]
+          target_sha = os.environ["TARGET_SHA"]
+          required = {
+              "CI - vérifications backend",
+              "Security - SAST, secrets, IaC et images",
+          }
+          deadline = time.monotonic() + 20 * 60
+
+          while time.monotonic() < deadline:
+              response = subprocess.run(
+                  [
+                      "gh",
+                      "api",
+                      f"repos/{repository}/actions/runs"
+                      f"?head_sha={target_sha}&per_page=100",
+                  ],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              runs = json.loads(response.stdout).get("workflow_runs", [])
+              pending = []
+
+              for workflow_name in sorted(required):
+                  candidates = [
+                      run
+                      for run in runs
+                      if run.get("name") == workflow_name
+                      and run.get("event") == "push"
+                      and run.get("head_branch") == "develop"
+                      and run.get("head_sha") == target_sha
+                  ]
+                  if not candidates:
+                      pending.append(f"{workflow_name}: en attente de création")
+                      continue
+
+                  latest = max(
+                      candidates,
+                      key=lambda run: run.get("created_at", ""),
+                  )
+                  status = latest.get("status")
+                  conclusion = latest.get("conclusion")
+
+                  if status == "completed":
+                      if conclusion != "success":
+                          raise SystemExit(
+                              f"Publication annulée : {workflow_name} "
+                              f"a terminé avec conclusion={conclusion!r}."
+                          )
+                      print(f"Contrôle validé : {workflow_name}")
+                  else:
+                      pending.append(
+                          f"{workflow_name}: {status or 'statut inconnu'}"
+                      )
+
+              if not pending:
+                  print(
+                      f"CI et Security sont terminés avec succès sur {target_sha}."
+                  )
+                  with open(
+                      os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8"
+                  ) as output:
+                      output.write("image_tag=develop\\n")
+                  break
+
+              print("En attente : " + " ; ".join(pending))
+              time.sleep(20)
+          else:
+              raise SystemExit(
+                  "Délai dépassé : CI et Security ne sont pas tous deux verts. "
+                  "Aucune image ne sera publiée."
+              )
+          PY
+
+  publish-images:
+    name: Construire et publier ${{ matrix.component }}
+    needs: verify-checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: api
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+          - component: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+          - component: postgres
+            context: ./infra/postgres
+            dockerfile: ./infra/postgres/Dockerfile
+          - component: keycloak
+            context: ./infra/keycloak
+            dockerfile: ./infra/keycloak/Dockerfile
+          - component: grafana
+            context: ./infra/observability/grafana
+            dockerfile: ./infra/observability/grafana/Dockerfile
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Activer QEMU pour les builds multi-architecture
+        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Se connecter à GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et publier l'image OCI de développement
+        id: build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}:${{ needs.verify-checks.outputs.image_tag }}
+            ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=develop
+            org.opencontainers.image.revision=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=develop-${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=develop-${{ matrix.component }}
+
+      - name: Attester la provenance de l'image publiée
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
