@@ -7,7 +7,7 @@ import logging
 import os
 import signal
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Event
 from typing import Protocol
 
@@ -147,7 +147,7 @@ def publish_pending_batch(
                     break
                 else:
                     event.attempts += 1
-                    event.published_at = datetime.now(timezone.utc)
+                    event.published_at = datetime.now(UTC)
                     event.last_error = None
                     published += 1
 
