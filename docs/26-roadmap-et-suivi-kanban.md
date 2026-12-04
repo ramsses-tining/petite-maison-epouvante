@@ -1,44 +1,59 @@
 # Roadmap et suivi Kanban
 
-État du dépôt au 4 décembre 2026. Les issues GitHub restent la référence pour les critères d'acceptation et les échanges ; cette page donne une vue synthétique des priorités.
+État du dépôt au 4 décembre 2026. Les issues GitHub restent la référence pour les critères d'acceptation ; cette page donne la vue synthétique des travaux et de leur ordre.
 
 ## Vue du tableau
 
 | Terminé | En revue | À tester | Prochaines tâches | Bloqué / à décider |
 |---|---|---|---|---|
-| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Publication des images develop [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Tests E2E navigateur [#89](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) | Déploiement mono-hôte [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) |
-| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) | Règles de protection GitHub [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) | TLS et alertes selon l'hébergement [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
+| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Tests E2E Playwright [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Protection GitHub [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) | Déploiement mono-hôte [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) |
+| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) |  | TLS et alertes selon l'hébergement [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
 | Interface React d'administration [PR #84](https://github.com/ramsses-tining/petite-maison-epouvante/pull/84) |  |  |  |  |
 | Scène d'accueil 3D [PR #82](https://github.com/ramsses-tining/petite-maison-epouvante/pull/82) |  |  |  |  |
 | Fiches produit 3D [PR #85](https://github.com/ramsses-tining/petite-maison-epouvante/pull/85) |  |  |  |  |
-| Publication d'images de release GHCR [PR #92](https://github.com/ramsses-tining/petite-maison-epouvante/pull/92) |  |  |  |  |
+| CD de développement vers GHCR [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) |  |  |  |  |
+| CD des releases versionnées [PR #92](https://github.com/ramsses-tining/petite-maison-epouvante/pull/92) |  |  |  |  |
 | Démonstration mTLS optionnelle API/PostgreSQL [PR #96](https://github.com/ramsses-tining/petite-maison-epouvante/pull/96) |  |  |  |  |
 | Dépendances verrouillées intégrées [PR #98](https://github.com/ramsses-tining/petite-maison-epouvante/pull/98) |  |  |  |  |
 
 ## Priorités dans l'ordre
 
-### 1. Terminer la CD de développement
+### 1. CD de développement — livrée et vérifiée
 
-La [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) ajoute la publication des cinq images de développement dans GHCR après réussite des workflows CI et Security sur le même commit. Après sa fusion, vérifier dans GitHub Actions que les cinq jobs publient correctement, puis contrôler les packages GHCR et leurs tags develop et SHA.
+La [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) a été fusionnée dans `develop` le 4 décembre 2026. Le workflow [CD - Publication des images de développement](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47306060501) s'est exécuté sur le commit `aeb98dc3afcf8baf7661943233ef2557edb18dde`.
 
-La publication d'images n'est pas encore un déploiement sur un serveur. Aucun environnement hébergé n'est configuré.
+Le gate a confirmé la réussite de CI et Security sur ce même commit, puis les cinq publications GHCR ont toutes réussi :
 
-### 2. Faire la recette fonctionnelle dans Codespaces
+- `ghcr.io/ramsses-tining/petite-maison-epouvante-api:develop`
+- `ghcr.io/ramsses-tining/petite-maison-epouvante-frontend:develop`
+- `ghcr.io/ramsses-tining/petite-maison-epouvante-postgres:develop`
+- `ghcr.io/ramsses-tining/petite-maison-epouvante-keycloak:develop`
+- `ghcr.io/ramsses-tining/petite-maison-epouvante-grafana:develop`
+
+Chaque package possède également un tag `sha-aeb98dc3afcf8baf7661943233ef2557edb18dde`. Les images sont multi-architecture (`linux/amd64` et `linux/arm64`), accompagnées d'une SBOM et d'une attestation de provenance. Les cinq jobs ont terminé avec succès.
+
+Cette CD publie les artefacts OCI dans GHCR. Elle ne déploie pas encore la boutique sur un serveur : aucun hôte, domaine, environnement staging ou production n'est configuré.
+
+### 2. Finaliser les tests E2E navigateur
+
+La [PR #101 — Playwright](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) ajoute des tests Chromium réels avec versions verrouillées, comptes Keycloak temporaires et données de test isolées.
+
+Les cinq premiers scénarios ont passé la CI : parcours client/commande, retrait du panier, administration, responsive/clavier et fallback WebGL. Un sixième scénario vient d'être ajouté pour vérifier que `prefers-reduced-motion` suspend la boucle d'animation 3D. Il doit encore passer dans le dernier run avant que l'issue [#89](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) soit clôturée.
+
+Le rapport Playwright est archivé dans GitHub Actions pendant 14 jours. Les traces et vidéos sont désactivées pour ne pas conserver de cookies ou jetons.
+
+### 3. Faire la recette fonctionnelle dans Codespaces
 
 - [ ] Avec un compte Keycloak réellement muni du rôle admin, créer, modifier et désactiver un produit.
 - [ ] Ajuster un stock, consulter le journal et vérifier qu'un compte client ne peut pas accéder à l'administration.
 - [ ] Contrôler la scène 3D d'accueil et une fiche produit sur desktop.
-- [ ] Vérifier le fallback WebGL, le rendu mobile et la réduction des animations.
+- [ ] Vérifier le fallback WebGL, le rendu mobile et la réduction des animations sur un navigateur réel.
 
 Suivi : [#78 — Administration](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) et [#80 — 3D](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80).
 
-### 3. Automatiser les parcours navigateur
-
-L'issue [#89 — Tests E2E](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) est la prochaine évolution applicative prioritaire : parcours catalogue, connexion Keycloak, panier, commande, historique et administration, avec comptes et données de test éphémères. Les versions Playwright et des navigateurs devront être épinglées.
-
 ### 4. Protéger les branches et les releases
 
-L'issue [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) suit les rulesets pour main, develop et les tags v*. La configuration doit rester adaptée à un dépôt individuel : pas d'approbation d'un second contributeur imposée artificiellement.
+L'issue [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) suit les rulesets pour `main`, `develop` et les tags `v*`. La configuration doit rester adaptée à un dépôt individuel : pas d'approbation d'un second contributeur imposée artificiellement.
 
 ### 5. Préparer l'hébergement seulement après décision
 
@@ -48,7 +63,7 @@ La démonstration mTLS optionnelle API/PostgreSQL est déjà intégrée via [PR 
 
 ## Flux de livraison
 
-Issue → branche feat/* ou fix/* → Pull Request vers develop → CI + Security → fusion dans develop → CD de développement vers GHCR → Pull Request develop vers main → tag stable vX.Y.Z → CD de release vers GHCR → déploiement Compose sur une VM (quand la cible sera définie).
+Issue → branche `feat/*` ou `fix/*` → PR vers `develop` → CI + Security → fusion dans `develop` → CD vers GHCR (tag `develop` + tag SHA) → PR `develop` vers `main` → tag stable `vX.Y.Z` → CD de release vers GHCR → déploiement Compose sur une VM (quand la cible sera définie).
 
 ## Décisions de périmètre
 
