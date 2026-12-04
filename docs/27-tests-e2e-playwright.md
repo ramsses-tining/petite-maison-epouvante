@@ -32,7 +32,7 @@ Ne pas installer une version différente de Playwright sans régénérer le lock
 
 La suite actuelle couvre quatre parcours :
 
-1. **Client et commande** : connexion réelle à Keycloak, vérification du profil client, ajout d'un produit de démonstration au panier, création d'une commande sans paiement bancaire, consultation de l'historique et déconnexion.
+1. **Client et commande** : connexion réelle à Keycloak, vérification du profil client, ajout d'un produit de démonstration au panier, modification de quantité, retrait puis ajout, création d'une commande sans paiement bancaire, consultation de l'historique et déconnexion.
 2. **Contrôle d'accès** : un visiteur anonyme reçoit HTTP 401 sur l'API d'administration ; un client authentifié reçoit HTTP 403 ; l'interface ne présente pas le lien ni le panneau d'administration au client.
 3. **Administration** : connexion avec le rôle `admin`, création d'un produit unique, ajustement positif du stock avec motif, lecture du journal des mouvements, modification puis désactivation du produit ; un produit désactivé disparaît du catalogue public.
 4. **Interface et rendu** : vérification d'une largeur mobile, utilisation du champ de recherche au clavier et contrôle de l'illustration statique lorsque WebGL est indisponible.
