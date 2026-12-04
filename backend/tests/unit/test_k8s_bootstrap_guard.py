@@ -22,7 +22,9 @@ fi
 """
 
 
-def run_bootstrap(tmp_path: Path, context: str) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
+def run_bootstrap(
+    tmp_path: Path, context: str
+) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """Exécuter le script dans un dépôt temporaire avec un kubectl simulé."""
     root = tmp_path / "repository"
     scripts_dir = root / "scripts"
@@ -86,7 +88,9 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
     calls = call_log.read_text(encoding="utf-8").splitlines()
     assert calls[0] == "config current-context"
     assert any(call.startswith("apply -f -") for call in calls)
-    assert any(call.startswith("create secret generic pme-demo-secrets") for call in calls)
+    assert any(
+        call.startswith("create secret generic pme-demo-secrets") for call in calls
+    )
 
     secret_file = root / ".local/k8s-demo-secrets.env"
     assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
