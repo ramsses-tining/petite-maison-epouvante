@@ -27,7 +27,7 @@ L'issue [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/
 
 ### 3. Ajouter le flux Kafka de commande
 
-L'issue [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) avance par étapes. Le premier lot écrit `order.created` dans la table Outbox au sein de la transaction de commande. Les lots suivants ajouteront le relais Kafka, le consommateur idempotent, les retries/DLQ et l'intégration CI. La CD publiera à chaque fusion validée la nouvelle image API dans GHCR ; le déploiement K3s sera une étape séparée après cadrage des ressources et du stockage.
+L'issue [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) avance par lots. La PR #106 a intégré l'écriture atomique `order.created` dans `outbox_events`. La PR en cours ajoute le relais, le consommateur idempotent, les retries/DLQ, le broker KRaft Compose optionnel et les tests CI. Après fusion dans `develop`, la CD republiera l'image API GHCR (qui embarque aussi les commandes workers) après réussite de CI et Security. Le déploiement HA sur K3s/Strimzi reste une étape séparée.
 
 ### 4. Faire la recette fonctionnelle dans Codespaces
 

@@ -12,6 +12,9 @@ sequenceDiagram
     participant API as 🛡️ FastAPI
     participant KC as 🪪 Keycloak
     participant DB as 🗄️ PostgreSQL
+    participant Relay as 📤 Relais Outbox
+    participant K as 📨 Kafka
+    participant Audit as 📋 Consommateur audit
     Client->>Web: Valide son panier
     Web->>API: POST /orders + Bearer token
     API->>KC: Vérifie signature, audience et rôles (JWKS)
@@ -27,6 +30,12 @@ sequenceDiagram
         API-->>Web: 409 Conflict
     end
     Web-->>Client: Affiche confirmation ou indisponibilité
+    Note over Relay,DB: Après le commit, le worker lit les événements en attente
+    Relay->>DB: SELECT ... FOR UPDATE SKIP LOCKED
+    Relay->>K: Publish orders.created.v1 (clé = order_id)
+    K->>Audit: Livraison au consumer group pme-order-audit-v1
+    Audit->>DB: INSERT order_event_audit (event_id unique)
+    Audit-->>K: Commit offset après écriture durable
 ```
 
 **Consultation de l'historique :** `GET /orders` ne retourne que les commandes associées au claim OIDC `sub` du client connecté. Aucune donnée de paiement bancaire n'est collectée dans cette étape.
@@ -103,7 +112,11 @@ La création d'une commande ajoute maintenant un événement `order.created` dan
 
 L'enveloppe stockée contient un identifiant UUID, un type d'événement, une version de schéma, le type et l'identifiant de l'agrégat, un payload JSON minimal et la date de création. Le payload actuel contient uniquement l'identifiant de commande, le magasin, le statut, le total, la devise et le nombre de lignes. Le sujet OIDC du client, les jetons et les coordonnées personnelles ne sont pas publiés dans cet événement.
 
-Cette table est le journal de sortie durable. À ce stade, aucun relais ne publie encore vers Kafka : si la commande est validée, l'événement reste disponible dans PostgreSQL pour le prochain lot. Si la transaction échoue, l'événement est annulé avec elle. Le worker Kafka et le consommateur idempotent seront ajoutés ensuite dans le cadre de l'issue #104.
+Cette table est le journal de sortie durable. Le worker `outbox-relay` sélectionne les lignes non publiées avec `FOR UPDATE SKIP LOCKED`, puis envoie l'événement dans `orders.created.v1` avec `aggregate_id` comme clé Kafka afin de conserver l'affinité de partition par commande. Il renseigne `published_at` uniquement après l'accusé du broker. En cas d'échec, il conserve l'événement, incrémente `attempts`, renseigne `last_error` et planifie `next_attempt_at` avec un backoff exponentiel borné.
+
+Le worker `order-audit-consumer` utilise le consumer group `pme-order-audit-v1`, désactive le commit automatique et écrit l'événement dans `order_event_audit`, dont la clé primaire est `event_id`. Il ne valide l'offset qu'après l'écriture durable, ou après l'accusé de publication vers le topic de reprise / la DLQ. Un même événement peut donc être livré plusieurs fois ; l'audit est idempotent. Aucun exactly-once global entre PostgreSQL et Kafka n'est revendiqué.
+
+Le profil Compose `kafka` utilise un broker KRaft combiné à un seul nœud uniquement pour le développement et les tests. Le broker n'est pas démarré par le Compose standard. La cible de production K3s HA et sécurisée reste Strimzi, suivie dans les issues #93 et #102.
 
 ## 7. Tests
 
