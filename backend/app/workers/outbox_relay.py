@@ -7,7 +7,7 @@ import logging
 import os
 import signal
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Event
 from typing import Protocol
 
@@ -88,10 +88,15 @@ def _pending_events_statement(batch_size: int):
         .correlate(current)
         .exists()
     )
+    retry_ready = or_(
+        current.next_attempt_at.is_(None),
+        current.next_attempt_at <= datetime.now(UTC),
+    )
     return (
         select(current)
         .where(
             current.published_at.is_(None),
+            retry_ready,
             ~earlier_unpublished,
         )
         .order_by(current.created_at.asc(), current.id.asc())
@@ -136,6 +141,8 @@ def publish_pending_batch(
                     ).get(timeout=delivery_timeout_seconds)
                 except Exception as exc:
                     event.attempts += 1
+                    retry_delay = min(5 * (2 ** min(event.attempts - 1, 6)), 300)
+                    event.next_attempt_at = datetime.now(UTC) + timedelta(seconds=retry_delay)
                     event.last_error = f"{type(exc).__name__}: {exc}"[:500]
                     logger.warning(
                         "Publication Kafka impossible pour l'événement %s ; "
@@ -148,6 +155,7 @@ def publish_pending_batch(
                 else:
                     event.attempts += 1
                     event.published_at = datetime.now(UTC)
+                    event.next_attempt_at = None
                     event.last_error = None
                     published += 1
 
