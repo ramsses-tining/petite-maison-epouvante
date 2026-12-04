@@ -18,14 +18,10 @@ def main() -> None:
     """Attendre le broker puis créer le topic de commandes s'il est absent."""
     bootstrap_servers = [
         item.strip()
-        for item in os.environ.get(
-            "KAFKA_BOOTSTRAP_SERVERS", "kafka:19092"
-        ).split(",")
+        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092").split(",")
         if item.strip()
     ]
-    topic_name = os.environ.get(
-        "KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1"
-    )
+    topic_name = os.environ.get("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
     deadline = monotonic() + STARTUP_TIMEOUT_SECONDS
 
     while True:
