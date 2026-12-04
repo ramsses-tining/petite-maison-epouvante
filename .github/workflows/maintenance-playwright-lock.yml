@@ -1,0 +1,50 @@
+name: Maintenance - génération du lockfile Playwright
+
+on:
+  push:
+    branches:
+      - feat/e2e-playwright
+    paths:
+      - frontend/package.json
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate-lockfile:
+    name: Régénérer le lockfile npm avec Node et npm figés
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Installer Node.js 26.14.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.14.0"
+          check-latest: false
+
+      - name: Vérifier npm 11.21.3
+        run: |
+          test "$(npm --version)" = "11.21.3"
+
+      - name: Régénérer frontend/package-lock.json
+        working-directory: frontend
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Committer le lockfile généré
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Le lockfile est déjà à jour."
+            exit 0
+          fi
+          git commit -m "build(frontend): verrouiller le lockfile Playwright"
+          git push origin "HEAD:feat/e2e-playwright"
