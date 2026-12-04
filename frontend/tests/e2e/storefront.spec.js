@@ -38,10 +38,12 @@ test.describe("Parcours réels de la boutique", () => {
     const username = requiredEnvironment("E2E_CUSTOMER_USERNAME");
     const password = requiredEnvironment("E2E_CUSTOMER_PASSWORD");
     let customerAuthorization = "";
+    let hasCustomerAuthorization = false;
 
     page.on("request", (browserRequest) => {
       if (browserRequest.url().includes("/api/auth/me")) {
         customerAuthorization = browserRequest.headers().authorization || "";
+        hasCustomerAuthorization = Boolean(customerAuthorization);
       }
     });
 
