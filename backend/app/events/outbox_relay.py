@@ -13,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.session import SessionLocal
 from app.events.config import get_orders_topic
+from app.events.contracts import serialize_outbox_event
 from app.events.kafka_client import create_producer
 from app.events.metrics import (
     OUTBOX_EVENTS_PENDING,
@@ -20,7 +21,6 @@ from app.events.metrics import (
     OUTBOX_PUBLISH_FAILURES,
 )
 from app.events.retry_policy import outbox_retry_delay_seconds
-from app.events.contracts import serialize_outbox_event
 from app.models.outbox_event import OutboxEvent
 
 LOGGER = logging.getLogger("pme.outbox_relay")

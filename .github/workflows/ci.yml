@@ -112,7 +112,7 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Vérifier le code avec Ruff
-        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py
+        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py
 
       - name: Vérifier le formatage
         run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py

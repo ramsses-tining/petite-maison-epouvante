@@ -85,6 +85,22 @@ def encode_envelope(envelope: dict[str, object]) -> bytes:
     return json.dumps(envelope).encode("utf-8")
 
 
+def test_event_contract_serializes_outbox_envelope() -> None:
+    event = OutboxEvent(
+        event_type="order.created",
+        schema_version=1,
+        aggregate_type="order",
+        aggregate_id=uuid4(),
+        payload=build_envelope()["payload"],
+        created_at=datetime.now(UTC),
+    )
+    parsed = parse_order_created_event(serialize_outbox_event(event))
+
+    assert parsed["event_type"] == "order.created"
+    assert parsed["aggregate_id"] == event.aggregate_id
+    assert parsed["payload"] == event.payload
+
+
 def test_event_contract_rejects_mismatched_order_id() -> None:
     envelope = build_envelope()
     envelope["payload"]["order_id"] = str(uuid4())  # type: ignore[index]
@@ -165,7 +181,9 @@ def test_relay_keeps_event_pending_after_publish_failure(
         assert stored is not None
         assert stored.published_at is None
         assert stored.attempts == 1
-        assert stored.next_attempt_at == now + timedelta(seconds=5)
+        assert stored.next_attempt_at is not None
+        assert stored.next_attempt_at.replace(tzinfo=UTC) == now + timedelta(seconds=5)
+        assert stored.last_error is not None
         assert "TimeoutError" in stored.last_error
 
 

@@ -8,11 +8,10 @@ import os
 import re
 import time
 from typing import Callable
-from uuid import uuid4
 from urllib.request import urlopen
+from uuid import uuid4
 
 from kafka import KafkaConsumer
-from sqlalchemy import select
 
 from app.db.session import SessionLocal
 from app.events.config import (

@@ -6,7 +6,6 @@ import threading
 import time
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
 
 from kafka import KafkaConsumer, KafkaProducer, OffsetAndMetadata, TopicPartition
 from kafka.errors import KafkaError

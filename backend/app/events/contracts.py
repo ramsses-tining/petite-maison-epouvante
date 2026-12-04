@@ -16,13 +16,17 @@ def serialize_outbox_event(event: OutboxEvent) -> bytes:
     if event.created_at is None:
         raise ValueError("L'événement Outbox doit avoir une date de création.")
 
+    occurred_at = event.created_at
+    if occurred_at.tzinfo is None:
+        occurred_at = occurred_at.replace(tzinfo=UTC)
+
     envelope = {
         "event_id": str(event.id),
         "event_type": event.event_type,
         "schema_version": event.schema_version,
         "aggregate_type": event.aggregate_type,
         "aggregate_id": str(event.aggregate_id),
-        "occurred_at": event.created_at.astimezone(UTC).isoformat(),
+        "occurred_at": occurred_at.astimezone(UTC).isoformat(),
         "payload": event.payload,
     }
     return json.dumps(
