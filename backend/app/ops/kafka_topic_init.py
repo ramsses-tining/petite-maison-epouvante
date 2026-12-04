@@ -6,7 +6,7 @@ import logging
 import os
 from time import monotonic, sleep
 
-from kafka.admin import KafkaAdminClient, NewTopic
+from kafka.admin import KafkaAdminClient
 from kafka.errors import KafkaError, TopicAlreadyExistsError
 
 LOGGER = logging.getLogger("pme.kafka_topic_init")
@@ -34,21 +34,26 @@ def main() -> None:
             admin = KafkaAdminClient(
                 bootstrap_servers=bootstrap_servers,
                 client_id="pme-kafka-topic-init",
+                bootstrap_timeout_ms=5_000,
+                request_timeout_ms=5_000,
             )
-            existing_topics = admin.list_topics(timeout=5)
+            existing_topics = admin.list_topics()
             if topic_name not in existing_topics:
-                topic_future = admin.create_topics(
-                    [
-                        NewTopic(
-                            name=topic_name,
-                            num_partitions=3,
-                            replication_factor=1,
-                        )
-                    ],
-                    timeout_ms=15_000,
-                )[topic_name]
                 try:
-                    topic_future.result(timeout=20)
+                    admin.create_topics(
+                        {
+                            topic_name: {
+                                "num_partitions": 3,
+                                "replication_factor": 1,
+                                "configs": {
+                                    "min.insync.replicas": "1",
+                                    "retention.ms": "604800000",
+                                },
+                            }
+                        },
+                        timeout_ms=15_000,
+                        wait_for_metadata=True,
+                    )
                 except TopicAlreadyExistsError:
                     pass
 
@@ -66,7 +71,7 @@ def main() -> None:
             sleep(RETRY_INTERVAL_SECONDS)
         finally:
             if admin is not None:
-                admin.close(timeout=5)
+                admin.close()
 
 
 if __name__ == "__main__":
