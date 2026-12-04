@@ -506,16 +506,18 @@ jobs:
           fi
 
           for attempt in 1 2 3; do
-            if docker compose --profile kafka pull kafka; then
+            if docker pull apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4; then
               break
             fi
             if [[ "$attempt" -eq 3 ]]; then
-              echo "Impossible de récupérer l'image Kafka après trois tentatives."
+              echo "Impossible de récupérer la base Kafka Native après trois tentatives."
               exit 1
             fi
-            echo "Pull Kafka échoué (tentative $attempt/3) ; nouvel essai."
+            echo "Pull de la base Kafka échoué (tentative $attempt/3) ; nouvel essai."
             sleep "$((attempt * 10))"
           done
+
+          docker compose --profile kafka build kafka
 
           if ! docker compose --profile kafka up --detach kafka outbox-relay; then
             docker compose --profile kafka logs --no-color kafka kafka-init outbox-relay || true
