@@ -17,7 +17,13 @@ for command_name in kubectl openssl python3; do
   fi
 done
 
-context="$(kubectl config current-context)"
+if [[ -n "${KUBE_CONTEXT-}" ]]; then
+  context="$KUBE_CONTEXT"
+  kubectl_context_args=(--context "$context")
+else
+  context="$(kubectl config current-context)"
+  kubectl_context_args=()
+fi
 case "$context" in
   kind-*|k3d-*|minikube)
     ;;
@@ -65,20 +71,20 @@ if ! grep -q '^POSTGRES_PASSWORD=.' "$SECRET_FILE" \
   exit 1
 fi
 
-kubectl apply -f - <<EOF
+kubectl "${kubectl_context_args[@]}" apply -f - <<EOF
 apiVersion: v1
 kind: Namespace
 metadata:
   name: ${NAMESPACE}
 EOF
 
-kubectl create secret generic pme-demo-secrets \
+kubectl "${kubectl_context_args[@]}" create secret generic pme-demo-secrets \
   --namespace "$NAMESPACE" \
   --from-env-file="$SECRET_FILE" \
   --dry-run=client \
   -o yaml | kubectl apply -f -
 
-kubectl create configmap pme-public-urls \
+kubectl "${kubectl_context_args[@]}" create configmap pme-public-urls \
   --namespace "$NAMESPACE" \
   --from-literal="KEYCLOAK_PUBLIC_URL=$KEYCLOAK_PUBLIC_URL" \
   --from-literal="FRONTEND_PUBLIC_URL=$FRONTEND_PUBLIC_URL" \
@@ -87,13 +93,13 @@ kubectl create configmap pme-public-urls \
   --dry-run=client \
   -o yaml | kubectl apply -f -
 
-kubectl create configmap pme-keycloak-realm \
+kubectl "${kubectl_context_args[@]}" create configmap pme-keycloak-realm \
   --namespace "$NAMESPACE" \
   --from-file=realm-pme.json=infra/keycloak/realm-pme.json \
   --dry-run=client \
   -o yaml | kubectl apply -f -
 
-kubectl create configmap pme-grafana-dashboards \
+kubectl "${kubectl_context_args[@]}" create configmap pme-grafana-dashboards \
   --namespace "$NAMESPACE" \
   --from-file=infra/observability/grafana/dashboards \
   --dry-run=client \

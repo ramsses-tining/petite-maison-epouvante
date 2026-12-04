@@ -76,13 +76,19 @@ Le namespace est `pme-demo`. Les valeurs publiques qui dépendent du Codespace, 
 
 ## 5. Préparer un laboratoire local existant
 
-Cette procédure suppose que tu disposes déjà d'un cluster **local et jetable** démarré par kind, k3d ou minikube. Elle ne crée aucune machine. Le script refuse volontairement tout contexte Kubernetes qui ne porte pas l'un de ces noms locaux.
-
-Depuis la racine du dépôt :
+Le chemin recommandé est désormais le script orchestrateur. Par défaut, il crée/réutilise un cluster k3d dédié nommé pme-demo, avec une version fixe de k3d et une image K3s versionnée. Il vérifie le moteur Docker avant toute création de cluster.
 
 ```bash
-bash scripts/bootstrap-k8s-demo.sh
+bash scripts/k8s-demo.sh
 ```
+
+Pour utiliser à la place un cluster local déjà existant, sélectionne explicitement son contexte :
+
+```bash
+PME_KUBE_CONTEXT=kind-mon-cluster bash scripts/k8s-demo.sh
+```
+
+Les contextes distants comme production-eks sont refusés. Le script ne modifie pas le contexte courant de kubectl lorsqu'il crée le cluster k3d dédié.
 
 Le script crée ou met à jour dans ce cluster local :
 - le namespace `pme-demo` ;
@@ -93,7 +99,7 @@ Le script crée ou met à jour dans ce cluster local :
 
 Les secrets sont conservés dans `.local/k8s-demo-secrets.env` avec des permissions Unix `0600`. Ce fichier est ignoré par Git. Ne le copie pas dans une issue ou une PR. Le script ne lance pas `kubectl apply -k`.
 
-Si aucun cluster local n'existe, arrête-toi là : **n'installe pas de K3s et ne crée pas de machine payante pour ce projet**. Continue à utiliser Docker Compose dans Codespaces.
+Le script k8s-demo.sh crée le cluster k3d dans Docker sur le Codespace. Il ne crée aucune VM ni ressource cloud. Le script bootstrap-k8s-demo.sh seul reste volontairement limité à la préparation des ressources de configuration ; il ne déploie pas les manifests.
 
 ## 6. Construire et examiner les manifests
 
@@ -113,7 +119,7 @@ Cette commande ne contacte aucun cluster et n'applique aucune ressource.
 
 ## 7. Commandes du laboratoire (uniquement si un cluster local existe)
 
-Après la préparation des ressources locales et seulement sur le cluster jetable :
+Ces commandes restent disponibles pour diagnostiquer ou exécuter manuellement le laboratoire. Le script k8s-demo.sh les orchestre déjà automatiquement :
 
 ```bash
 kubectl apply -k deploy/k8s/overlays/demo
@@ -135,12 +141,13 @@ kubectl -n pme-demo port-forward svc/grafana 3000:3000
 
 Les identifiants de démonstration Keycloak et Grafana sont générés dans `.local/k8s-demo-secrets.env`. Le compte Keycloak est `admin`. Ne partage jamais le fichier de secrets.
 
-Lorsqu'un Job a déjà terminé et doit être rejoué après une modification, le supprimer explicitement avant de réappliquer les manifests :
+Pour mettre le cluster en pause sans supprimer les volumes ni les données :
 
 ```bash
-kubectl -n pme-demo delete job pme-db-migrate pme-keycloak-client-config pme-kafka-init --ignore-not-found
-kubectl apply -k deploy/k8s/overlays/demo
+bash scripts/k8s-demo.sh stop
 ```
+
+Cette commande arrête aussi les port-forward. Elle ne supprime pas le cluster ni les volumes persistants. Pour consulter l'état du laboratoire, utilise bash scripts/k8s-demo.sh status. Pour supprimer délibérément toutes les données locales, la suppression du cluster k3d doit être faite explicitement avec k3d cluster delete pme-demo.
 
 ## 8. Validation CI et limites
 

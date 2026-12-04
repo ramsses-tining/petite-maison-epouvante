@@ -1,0 +1,425 @@
+#!/usr/bin/env bash
+# Déploie et ouvre le laboratoire Kubernetes PME en une commande.
+# Le cluster est local (k3d/Docker), mono-nœud et non destiné à la production.
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+CLUSTER_NAME="pme-demo"
+DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
+NAMESPACE="pme-demo"
+K3D_VERSION="v5.9.0"
+K3S_IMAGE="rancher/k3s:v1.32.13-k3s1"
+KUBECTL_VERSION="v1.32.13"
+
+LOCAL_ROOT="$ROOT_DIR/.local/k8s-demo"
+TOOL_BIN="$ROOT_DIR/.local/bin"
+PID_DIR="$LOCAL_ROOT/pids"
+LOG_DIR="$LOCAL_ROOT/logs"
+KUBECTL_BIN="$TOOL_BIN/kubectl"
+K3D_BIN="$TOOL_BIN/k3d"
+
+ACTION="up"
+if [[ $# -gt 0 ]]; then
+  ACTION="$1"
+  shift
+fi
+if [[ $# -gt 0 ]]; then
+  echo "Argument inattendu : $*" >&2
+  exit 2
+fi
+
+usage() {
+  cat <<'HELP'
+Laboratoire Kubernetes local PME
+
+  bash scripts/k8s-demo.sh          Crée/réutilise le cluster, déploie et ouvre les interfaces
+  bash scripts/k8s-demo.sh status   Affiche l'état du cluster et des Pods
+  bash scripts/k8s-demo.sh stop     Arrête les port-forward et le cluster k3d sans supprimer les données
+  bash scripts/k8s-demo.sh help     Affiche cette aide
+
+Pour réutiliser explicitement un cluster local déjà existant :
+  PME_KUBE_CONTEXT=kind-mon-cluster bash scripts/k8s-demo.sh
+
+Sans PME_KUBE_CONTEXT, le script utilise uniquement le cluster k3d nommé pme-demo.
+Aucun cluster distant, serveur cloud ou service payant n'est utilisé.
+HELP
+}
+
+log() {
+  printf '\n[%s] %s\n' "$(date '+%H:%M:%S')" "$*"
+}
+
+die() {
+  echo "ERREUR : $*" >&2
+  exit 1
+}
+
+is_local_context() {
+  case "$1" in
+    kind-*|k3d-*|minikube) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if [[ "$ACTION" == "help" || "$ACTION" == "--help" || "$ACTION" == "-h" ]]; then
+  usage
+  exit 0
+fi
+
+REQUESTED_CONTEXT="${PME_KUBE_CONTEXT-}"
+TARGET_CONTEXT="$DEFAULT_CONTEXT"
+CUSTOM_CONTEXT="false"
+
+if [[ -n "$REQUESTED_CONTEXT" ]]; then
+  if ! is_local_context "$REQUESTED_CONTEXT"; then
+    die "Contexte Kubernetes refusé : $REQUESTED_CONTEXT. Seuls kind-*, k3d-* et minikube sont autorisés."
+  fi
+  TARGET_CONTEXT="$REQUESTED_CONTEXT"
+  CUSTOM_CONTEXT="true"
+fi
+
+case "$ACTION" in
+  up|status|stop) ;;
+  *) usage; die "Action inconnue : $ACTION" ;;
+esac
+
+mkdir -p "$TOOL_BIN" "$PID_DIR" "$LOG_DIR"
+chmod 700 "$LOCAL_ROOT" "$PID_DIR" "$LOG_DIR"
+
+ensure_linux() {
+  [[ "$(uname -s)" == "Linux" ]] || die "Ce script est prévu pour le Linux du Codespace. Lance-le depuis le terminal du Codespace."
+}
+
+ensure_kubectl() {
+  ensure_linux
+  command -v curl >/dev/null 2>&1 || die "curl est requis."
+  command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
+  command -v python3 >/dev/null 2>&1 || die "python3 est requis."
+
+  if [[ -x "$KUBECTL_BIN" ]] && "$KUBECTL_BIN" version --client 2>/dev/null | grep -Fq "$KUBECTL_VERSION"; then
+    return
+  fi
+
+  local arch tmp expected
+  case "$(uname -m)" in
+    x86_64) arch="amd64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) die "Architecture Linux non prise en charge : $(uname -m)." ;;
+  esac
+
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' RETURN
+  log "Installation locale de kubectl $KUBECTL_VERSION (vérification SHA-256 officielle)"
+  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$arch/kubectl" --output "$tmp/kubectl"
+  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$arch/kubectl.sha256" --output "$tmp/kubectl.sha256"
+  expected="$(tr -d '[:space:]' < "$tmp/kubectl.sha256")"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Le checksum officiel de kubectl a un format invalide."
+  printf '%s  %s\n' "$expected" "$tmp/kubectl" | sha256sum --check --status || die "Checksum SHA-256 kubectl invalide."
+  install -m 0755 "$tmp/kubectl" "$KUBECTL_BIN"
+  rm -rf "$tmp"
+  trap - RETURN
+}
+
+ensure_k3d() {
+  ensure_linux
+  command -v curl >/dev/null 2>&1 || die "curl est requis."
+  command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
+
+  local arch checksum tmp
+  case "$(uname -m)" in
+    x86_64)
+      arch="amd64"
+      checksum="06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0"
+      ;;
+    aarch64|arm64)
+      arch="arm64"
+      checksum="03cde5cf23e6e8e67de5a039ecf26e5b85aca82fba3e5d13dadf904cd218a250"
+      ;;
+    *) die "Architecture Linux non prise en charge pour k3d : $(uname -m)." ;;
+  esac
+
+  if [[ -x "$K3D_BIN" ]] && "$K3D_BIN" version 2>/dev/null | grep -Fq "$K3D_VERSION"; then
+    return
+  fi
+
+  tmp="$(mktemp -d)"
+  log "Installation locale de k3d $K3D_VERSION (binaire contrôlé par SHA-256)"
+  curl --fail --location --retry 3 --retry-delay 2 "https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION/k3d-linux-$arch" --output "$tmp/k3d"
+  printf '%s  %s\n' "$checksum" "$tmp/k3d" | sha256sum --check --status || die "Checksum SHA-256 k3d invalide."
+  install -m 0755 "$tmp/k3d" "$K3D_BIN"
+  rm -rf "$tmp"
+}
+
+kube() {
+  "$KUBECTL_BIN" --context "$TARGET_CONTEXT" "$@"
+}
+
+cluster_exists() {
+  "$K3D_BIN" cluster list 2>/dev/null | awk -v cluster="$CLUSTER_NAME" '$1 == cluster { found=1 } END { exit !found }'
+}
+
+ensure_cluster() {
+  ensure_k3d
+  command -v docker >/dev/null 2>&1 || die "Docker CLI introuvable dans ce Codespace."
+  docker info >/dev/null 2>&1 || die "Le moteur Docker n'est pas disponible. Vérifie que le Codespace a bien son moteur Docker."
+
+  if cluster_exists; then
+    log "Réutilisation du cluster k3d $CLUSTER_NAME"
+    "$K3D_BIN" cluster start "$CLUSTER_NAME"
+  else
+    log "Création du cluster k3d local $CLUSTER_NAME avec $K3S_IMAGE"
+    "$K3D_BIN" cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --servers 1 --agents 0 --no-lb --wait --timeout 240s --kubeconfig-switch-context=false
+  fi
+
+  "$K3D_BIN" kubeconfig merge "$CLUSTER_NAME" --kubeconfig-switch-context=false >/dev/null
+  kube config get-contexts -o name | grep -Fxq "$TARGET_CONTEXT" || die "Le contexte $TARGET_CONTEXT n'a pas été créé dans kubeconfig."
+}
+
+check_selected_context() {
+  if [[ "$CUSTOM_CONTEXT" == "true" ]]; then
+    ensure_kubectl
+    kube config get-contexts -o name | grep -Fxq "$TARGET_CONTEXT" || die "Le contexte local $TARGET_CONTEXT n'existe pas dans kubeconfig."
+  fi
+}
+
+stop_one_forward() {
+  local name="$1" pid_file pid command_line
+  pid_file="$PID_DIR/$name.pid"
+  [[ -f "$pid_file" ]] || return 0
+  pid="$(cat "$pid_file" 2>/dev/null || true)"
+
+  if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+    command_line="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    if [[ "$command_line" == *"port-forward"* ]]; then
+      kill "$pid" 2>/dev/null || true
+      for _ in {1..5}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 1
+      done
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$pid_file"
+}
+
+stop_forwards() {
+  for name in frontend keycloak api grafana prometheus; do
+    stop_one_forward "$name"
+  done
+}
+
+show_diagnostics() {
+  echo
+  echo "État des Pods et des Jobs dans $NAMESPACE :"
+  kube -n "$NAMESPACE" get pods -o wide 2>/dev/null || true
+  kube -n "$NAMESPACE" get jobs 2>/dev/null || true
+  kube -n "$NAMESPACE" get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 30 || true
+}
+
+start_port_forward() {
+  local name="$1" service="$2" local_port="$3" target_port="$4" pid_file log_file bind_address pid command_line
+  pid_file="$PID_DIR/$name.pid"
+  log_file="$LOG_DIR/$name.log"
+
+  stop_one_forward "$name"
+
+  if python3 - "$local_port" <<'PY'
+import socket
+import sys
+with socket.socket() as sock:
+    raise SystemExit(0 if sock.connect_ex(("127.0.0.1", int(sys.argv[1]))) == 0 else 1)
+PY
+  then
+    die "Le port local $local_port est déjà utilisé. Arrête le service qui l'occupe, puis relance le script."
+  fi
+
+  bind_address="127.0.0.1"
+  if [[ -n "${CODESPACE_NAME-}" ]]; then
+    bind_address="0.0.0.0"
+  fi
+
+  log "Ouverture du port-forward $service : $local_port -> $target_port"
+  nohup "$KUBECTL_BIN" --context "$TARGET_CONTEXT" -n "$NAMESPACE" port-forward --address "$bind_address" "svc/$service" "$local_port:$target_port" > "$log_file" 2>&1 < /dev/null &
+  pid="$!"
+  printf '%s\n' "$pid" > "$pid_file"
+
+  for _ in {1..20}; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      cat "$log_file" >&2 || true
+      die "Le port-forward $service s'est arrêté prématurément."
+    fi
+    if python3 - "$local_port" <<'PY'
+import socket
+import sys
+with socket.socket() as sock:
+    raise SystemExit(0 if sock.connect_ex(("127.0.0.1", int(sys.argv[1]))) == 0 else 1)
+PY
+    then
+      return 0
+    fi
+    sleep 1
+  done
+
+  cat "$log_file" >&2 || true
+  die "Le port $local_port n'est pas devenu disponible pour $service."
+}
+
+wait_http() {
+  local url="$1"
+  for _ in {1..40}; do
+    if curl --connect-timeout 3 --max-time 8 --fail --silent "$url" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  die "Le service ne répond pas sur $url."
+}
+
+verify_catalogue_and_stock() {
+  local products stores paris_id product_id availability
+  products="$(curl --fail --silent --show-error "http://127.0.0.1:8000/products")"
+  stores="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores")"
+
+  printf '%s' "$products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==3 and any(x.get("sku")=="PME-DEMO-001" for x in p), f"Catalogue inattendu : {p!r}"; print("Catalogue API : 3 produits vérifiés.")'
+  printf '%s' "$stores" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert len(s)==2 and any(x.get("code")=="DEMO-PARIS" for x in s), f"Magasins inattendus : {s!r}"; print("Magasins : Paris et Lyon vérifiés.")'
+
+  paris_id="$(printf '%s' "$stores" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["code"]=="DEMO-PARIS"))')"
+  product_id="$(printf '%s' "$products" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["sku"]=="PME-DEMO-001"))')"
+  availability="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
+  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); assert a.get("quantity")==8 and a.get("available") is True, f"Stock inattendu : {a!r}"; print("Disponibilité du produit de démonstration vérifiée (stock Paris : 8).")'
+
+  curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==3, f"Proxy frontend inattendu : {p!r}"; print("Proxy du frontend vers le catalogue API vérifié.")'
+}
+
+print_urls() {
+  local frontend keycloak api grafana prometheus
+  if [[ -n "${CODESPACE_NAME-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN-}" ]]; then
+    local domain="$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
+    frontend="https://$CODESPACE_NAME-5173.$domain"
+    keycloak="https://$CODESPACE_NAME-8081.$domain"
+    api="https://$CODESPACE_NAME-8000.$domain"
+    grafana="https://$CODESPACE_NAME-3000.$domain"
+    prometheus="https://$CODESPACE_NAME-9090.$domain"
+  else
+    frontend="http://localhost:5173"
+    keycloak="http://localhost:8081"
+    api="http://localhost:8000"
+    grafana="http://localhost:3000"
+    prometheus="http://localhost:9090"
+  fi
+
+  printf '\n=== La Petite Maison de l’Épouvante — laboratoire Kubernetes ===\n'
+  printf 'Boutique    : %s\n' "$frontend"
+  printf 'Keycloak    : %s (compte admin)\n' "$keycloak"
+  printf 'API         : %s/health\n' "$api"
+  printf 'Grafana     : %s (compte admin)\n' "$grafana"
+  printf 'Prometheus  : %s\n' "$prometheus"
+  printf 'Secrets     : %s/.local/k8s-demo-secrets.env\n' "$ROOT_DIR"
+  printf 'Logs        : %s\n' "$LOG_DIR"
+  printf '\nLes ports Codespaces restent privés par défaut.\n'
+  printf 'Pour arrêter les accès et mettre le cluster en pause : bash scripts/k8s-demo.sh stop\n'
+}
+
+run_status() {
+  ensure_kubectl
+  check_selected_context
+  log "Contexte Kubernetes : $TARGET_CONTEXT"
+  kube get nodes -o wide
+  kube -n "$NAMESPACE" get pods -o wide
+  kube -n "$NAMESPACE" get jobs
+}
+
+run_stop() {
+  log "Arrêt des port-forward locaux"
+  stop_forwards
+
+  if [[ "$CUSTOM_CONTEXT" == "false" ]]; then
+    if [[ -x "$K3D_BIN" ]] && cluster_exists; then
+      "$K3D_BIN" cluster stop "$CLUSTER_NAME"
+      log "Cluster k3d arrêté. Les données du cluster ne sont pas supprimées."
+    else
+      log "Aucun cluster k3d $CLUSTER_NAME à arrêter."
+    fi
+  else
+    log "Cluster $TARGET_CONTEXT laissé intact (contexte externe au cluster k3d PME)."
+  fi
+}
+
+run_up() {
+  ensure_kubectl
+  if [[ "$CUSTOM_CONTEXT" == "false" ]]; then
+    ensure_cluster
+  else
+    check_selected_context
+    log "Réutilisation du cluster local existant : $TARGET_CONTEXT"
+  fi
+
+  kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
+  KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
+
+  log "Déploiement Kustomize dans le namespace $NAMESPACE"
+  kube apply -k deploy/k8s/overlays/demo
+
+  log "Attente de PostgreSQL, Keycloak et Kafka"
+  kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
+  kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
+  kube -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
+
+  log "Attente des migrations, de la configuration OIDC et des topics Kafka"
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
+
+  log "Attente de l'API, des workers et de la supervision"
+  for deployment in api frontend outbox-relay order-audit-consumer prometheus grafana; do
+    kube -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
+  done
+
+  log "Création idempotente des données de démonstration"
+  kube -n "$NAMESPACE" exec deployment/api -- python -m app.seed_demo
+
+  local bind_notice
+  bind_notice="127.0.0.1"
+  if [[ -n "${CODESPACE_NAME-}" ]]; then
+    bind_notice="0.0.0.0 (port-forward Codespaces)"
+  fi
+  log "Démarrage des port-forward sur $bind_notice"
+  start_port_forward frontend frontend 5173 5173
+  start_port_forward keycloak keycloak 8081 8080
+  start_port_forward api api 8000 8000
+  start_port_forward grafana grafana 3000 3000
+  start_port_forward prometheus prometheus 9090 9090
+
+  log "Contrôles HTTP et vérification du catalogue"
+  wait_http "http://127.0.0.1:8000/ready"
+  wait_http "http://127.0.0.1:5173/"
+  wait_http "http://127.0.0.1:3000/api/health"
+  wait_http "http://127.0.0.1:9090/-/ready"
+
+  local keycloak_code
+  keycloak_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8081/realms/pme/.well-known/openid-configuration" || true)"
+  case "$keycloak_code" in
+    200|301|302|303|307|308) log "Endpoint OIDC Keycloak joignable (HTTP $keycloak_code)" ;;
+    *) die "Endpoint OIDC Keycloak non disponible (HTTP $keycloak_code)." ;;
+  esac
+
+  verify_catalogue_and_stock
+  kube -n "$NAMESPACE" get pods -o wide
+  print_urls
+}
+
+case "$ACTION" in
+  status)
+    run_status
+    ;;
+  stop)
+    run_stop
+    ;;
+  up)
+    trap 'rc=$?; if [[ "$rc" -ne 0 ]]; then echo; echo "Le déploiement a échoué. Diagnostic Kubernetes :" >&2; show_diagnostics >&2; fi' EXIT
+    run_up
+    trap - EXIT
+    ;;
+esac
