@@ -36,6 +36,7 @@ La suite actuelle couvre quatre parcours :
 2. **Contrôle d'accès** : un visiteur anonyme reçoit HTTP 401 sur l'API d'administration ; un client authentifié reçoit HTTP 403 ; l'interface ne présente pas le lien ni le panneau d'administration au client.
 3. **Administration** : connexion avec le rôle `admin`, création d'un produit unique, ajustement positif du stock avec motif, lecture du journal des mouvements, modification puis désactivation du produit ; un produit désactivé disparaît du catalogue public.
 4. **Interface et rendu** : vérification d'une largeur mobile, utilisation du champ de recherche au clavier et contrôle de l'illustration statique lorsque WebGL est indisponible.
+5. **Mouvement réduit** : activation de `prefers-reduced-motion` dans Chromium et vérification que la scène 3D ne planifie pas de boucle `requestAnimationFrame`. Le scénario est marqué comme ignoré si le runner ne peut pas créer de contexte WebGL.
 
 Les tests sont exécutés avec un seul worker pour éviter que les commandes et les ajustements de stock se concurrencent dans la base de test. Chaque scénario utilise un contexte navigateur isolé.
 
