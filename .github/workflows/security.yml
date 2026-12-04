@@ -134,9 +134,10 @@ jobs:
         shell: bash
         run: |
           docker compose config --quiet
-          docker compose build api db keycloak frontend grafana
+          docker compose --profile kafka build api db keycloak frontend grafana kafka
           for attempt in 1 2 3; do
-            if docker compose --profile kafka pull keycloak-data-permissions prometheus postgres-exporter kafka; then
+            if docker pull apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4 && \
+              docker compose --profile kafka pull keycloak-data-permissions prometheus postgres-exporter; then
               break
             fi
             if [[ "$attempt" -eq 3 ]]; then
@@ -184,7 +185,7 @@ jobs:
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-kafka.cdx.json \
-            apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4
+            petite-maison-epouvante-kafka:4.4.0-pme.1
 
       - name: Scanner toutes les images utilisées par Compose
         id: image-scan
@@ -238,7 +239,7 @@ jobs:
           scan_image prometheus prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a || failed=1
           scan_image grafana petite-maison-epouvante-grafana:13.3.2-pme.1 || failed=1
           scan_image postgres-exporter prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7 || failed=1
-          scan_image kafka apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4 || failed=1
+          scan_image kafka petite-maison-epouvante-kafka:4.4.0-pme.1 || failed=1
 
           if [ "$failed" -ne 0 ]; then
             echo "Au moins une image contient des vulnérabilités HIGH/CRITICAL ou une mauvaise configuration d'image."
