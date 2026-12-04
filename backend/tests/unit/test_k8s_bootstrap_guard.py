@@ -75,6 +75,7 @@ def run_bootstrap(
     )
     return result, root, call_log
 
+
 def test_bootstrap_refuses_remote_context_before_mutating_cluster(
     tmp_path: Path,
 ) -> None:
@@ -84,6 +85,7 @@ def test_bootstrap_refuses_remote_context_before_mutating_cluster(
     assert "Contexte Kubernetes refusé : production-eks" in result.stderr
     assert call_log.read_text(encoding="utf-8").splitlines() == ["config current-context"]
     assert not (root / ".local").exists()
+
 
 @pytest.mark.parametrize("context", ["kind-demo", "k3d-demo", "minikube"])
 def test_bootstrap_accepts_only_the_documented_local_contexts(
@@ -114,6 +116,7 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
     }
     assert all(secrets.values())
 
+
 def test_bootstrap_can_target_explicit_local_context_without_switching_current_context(
     tmp_path: Path,
 ) -> None:
@@ -132,6 +135,7 @@ def test_bootstrap_can_target_explicit_local_context_without_switching_current_c
         call.startswith("--context k3d-pme-demo create secret generic pme-demo-secrets")
         for call in calls
     )
+
 
 def test_k8s_orchestrator_refuses_remote_context_before_touching_docker(
     tmp_path: Path,
@@ -165,6 +169,7 @@ def test_k8s_orchestrator_refuses_remote_context_before_touching_docker(
     assert "Contexte Kubernetes refusé : production-eks" in result.stderr
     assert not docker_calls.exists()
 
+
 def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
     tmp_path: Path,
 ) -> None:
@@ -173,7 +178,7 @@ def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
         "KEYCLOAK_ADMIN_PASSWORD=existing-keycloak\n"
         "GRAFANA_ADMIN_PASSWORD=existing-grafana\n"
     )
-    result, root, call_log = run_bootstrap(
+    result, root, _call_log = run_bootstrap(
         tmp_path, "k3d-pme-demo", existing_secrets=existing
     )
 
@@ -184,13 +189,14 @@ def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
         line.split("=", maxsplit=1)
         for line in secret_file.read_text(encoding="utf-8").splitlines()
     )
-        "POSTGRES_PASSWORD=existing-postgres\n"
-        "KEYCLOAK_ADMIN_PASSWORD=existing-keycloak\n"
-        "GRAFANA_ADMIN_PASSWORD=existing-grafana\n"
+    assert secrets["POSTGRES_PASSWORD"] == "existing-postgres"
+    assert secrets["KEYCLOAK_ADMIN_PASSWORD"] == "existing-keycloak"
+    assert secrets["GRAFANA_ADMIN_PASSWORD"] == "existing-grafana"
     assert secrets["POSTGRES_EXPORTER_PASSWORD"]
     assert secrets["PME_CUSTOMER_PASSWORD"]
     assert secrets["PME_ADMIN_PASSWORD"]
     assert len(secret_file.read_text(encoding="utf-8").splitlines()) == 6
+
 
 def test_k8s_demo_user_provisioner_creates_customer_and_admin_accounts() -> None:
     provisioner = (
@@ -202,6 +208,7 @@ def test_k8s_demo_user_provisioner_creates_customer_and_admin_accounts() -> None
     assert '"customer"' in provisioner
     assert '"admin"' in provisioner
     assert "reset-password" in provisioner
+
 
 def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     prometheus_config = (
@@ -237,16 +244,17 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     assert "postgres-exporter:v0.21.1@sha256:" in postgres_exporter
     assert "alerts.yml" in prometheus_config
 
+
 def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
     tmp_path: Path,
 ) -> None:
     existing = (
-        "POSTGRES_PASSWORD=stable-postgres\\n"
-        "KEYCLOAK_ADMIN_PASSWORD=stable-keycloak\\n"
-        "GRAFANA_ADMIN_PASSWORD=stable-grafana\\n"
-        "POSTGRES_EXPORTER_PASSWORD=stable-exporter\\n"
-        "PME_CUSTOMER_PASSWORD=stable-customer\\n"
-        "PME_ADMIN_PASSWORD=stable-admin\\n"
+        "POSTGRES_PASSWORD=stable-postgres\n"
+        "KEYCLOAK_ADMIN_PASSWORD=stable-keycloak\n"
+        "GRAFANA_ADMIN_PASSWORD=stable-grafana\n"
+        "POSTGRES_EXPORTER_PASSWORD=stable-exporter\n"
+        "PME_CUSTOMER_PASSWORD=stable-customer\n"
+        "PME_ADMIN_PASSWORD=stable-admin\n"
     )
     result, root, _call_log = run_bootstrap(
         tmp_path, "k3d-pme-demo", existing_secrets=existing
