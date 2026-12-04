@@ -126,9 +126,7 @@ def test_header_helpers_read_and_replace_without_losing_other_headers() -> None:
         ("trace-id", b"abc"),
         ("x-retry-attempt", b"2"),
     ]
-    assert worker.replace_header(None, "new-header", b"value") == [
-        ("new-header", b"value")
-    ]
+    assert worker.replace_header(None, "new-header", b"value") == [("new-header", b"value")]
 
 
 def test_retry_attempt_accepts_missing_and_valid_headers() -> None:
