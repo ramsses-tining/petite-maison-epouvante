@@ -366,13 +366,16 @@ run_up() {
   kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
   kube -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
 
+  log "Attente de l'initialisation du compte de métriques PostgreSQL"
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-postgres-exporter-init --timeout=600s
+
   log "Attente des migrations, de la configuration OIDC et des topics Kafka"
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 
   log "Attente de l'API, des workers et de la supervision"
-  for deployment in api frontend outbox-relay order-audit-consumer prometheus grafana; do
+  for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
     kube -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
   done
 
@@ -396,6 +399,11 @@ run_up() {
   wait_http "http://127.0.0.1:5173/"
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
+
+  log "Vérification des cibles Prometheus de l'API, PostgreSQL, Keycloak et Kafka"
+  local targets_json
+  targets_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active")"
+  printf '%s' "$targets_json" | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]["activeTargets"]; expected={"fastapi","postgres","keycloak","kafka-order-audit-consumer"}; states={t["labels"].get("job"):t["health"] for t in d}; missing=expected-set(states); down={name:states.get(name) for name in expected if states.get(name)!="up"}; assert not missing and not down, f"Cibles Prometheus manquantes={sorted(missing)}, indisponibles={down}"; print("Prometheus : 4 cibles métier en état UP.")'
 
   local keycloak_code
   keycloak_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8081/realms/pme/.well-known/openid-configuration" || true)"

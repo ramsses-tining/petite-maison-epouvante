@@ -10,3 +10,4 @@ resources:
   - application.yaml
   - workers-jobs.yaml
   - monitoring.yaml
+  - postgres-exporter.yaml

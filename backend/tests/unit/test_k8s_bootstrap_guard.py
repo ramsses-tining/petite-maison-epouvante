@@ -23,7 +23,10 @@ fi
 
 
 def run_bootstrap(
-    tmp_path: Path, context: str, selected_context: str | None = None
+    tmp_path: Path,
+    context: str,
+    selected_context: str | None = None,
+    existing_secrets: str | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """Exécuter le script dans un dépôt temporaire avec un kubectl simulé."""
     root = tmp_path / "repository"
@@ -42,6 +45,13 @@ def run_bootstrap(
     kubectl = fake_bin / "kubectl"
     kubectl.write_text(FAKE_KUBECTL, encoding="utf-8")
     kubectl.chmod(0o755)
+
+    if existing_secrets is not None:
+        local_dir = root / ".local"
+        local_dir.mkdir()
+        secret_file = local_dir / "k8s-demo-secrets.env"
+        secret_file.write_text(existing_secrets, encoding="utf-8")
+        secret_file.chmod(0o600)
 
     call_log = tmp_path / "kubectl-calls.log"
     env = os.environ.copy()
@@ -99,6 +109,7 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
         "POSTGRES_PASSWORD",
         "KEYCLOAK_ADMIN_PASSWORD",
         "GRAFANA_ADMIN_PASSWORD",
+        "POSTGRES_EXPORTER_PASSWORD",
     }
     assert all(secrets.values())
 
@@ -154,3 +165,29 @@ def test_k8s_orchestrator_refuses_remote_context_before_touching_docker(
     assert result.returncode != 0
     assert "Contexte Kubernetes refusé : production-eks" in result.stderr
     assert not docker_calls.exists()
+
+
+
+def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
+    tmp_path: Path,
+) -> None:
+    existing = (
+        "POSTGRES_PASSWORD=existing-postgres\\n"
+        "KEYCLOAK_ADMIN_PASSWORD=existing-keycloak\\n"
+        "GRAFANA_ADMIN_PASSWORD=existing-grafana\\n"
+    )
+    result, root, call_log = run_bootstrap(
+        tmp_path, "k3d-pme-demo", existing_secrets=existing
+    )
+
+    assert result.returncode == 0, result.stderr
+    secret_file = root / ".local/k8s-demo-secrets.env"
+    assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
+    secrets = dict(
+        line.split("=", maxsplit=1)
+        for line in secret_file.read_text(encoding="utf-8").splitlines()
+    )
+    assert secrets["POSTGRES_PASSWORD"] == "existing-postgres"
+    assert secrets["KEYCLOAK_ADMIN_PASSWORD"] == "existing-keycloak"
+    assert secrets["GRAFANA_ADMIN_PASSWORD"] == "existing-grafana"
+    assert secrets["POSTGRES_EXPORTER_PASSWORD"]

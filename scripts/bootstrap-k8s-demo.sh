@@ -66,10 +66,19 @@ fi
 
 if ! grep -q '^POSTGRES_PASSWORD=.' "$SECRET_FILE" \
   || ! grep -q '^KEYCLOAK_ADMIN_PASSWORD=.' "$SECRET_FILE" \
-  || ! grep -q '^GRAFANA_ADMIN_PASSWORD=.' "$SECRET_FILE"; then
+  || ! grep -q '^GRAFANA_ADMIN_PASSWORD=.' "$SECRET_FILE" \\
+  || ! grep -q '^POSTGRES_EXPORTER_PASSWORD=.' "$SECRET_FILE"; then
   echo "Le fichier de secrets local est incomplet : $SECRET_FILE" >&2
   exit 1
 fi
+
+# Migration sans rotation des trois secrets existants : les Codespaces ayant déjà
+# initialisé le laboratoire reçoivent uniquement le nouveau secret exporter.
+if ! grep -q '^POSTGRES_EXPORTER_PASSWORD=.' "$SECRET_FILE"; then
+  umask 077
+  printf 'POSTGRES_EXPORTER_PASSWORD=%s\\n' "$(openssl rand -hex 32)" >> "$SECRET_FILE"
+fi
+chmod 600 "$SECRET_FILE"
 
 kubectl "${kubectl_context_args[@]}" apply -f - <<EOF
 apiVersion: v1
