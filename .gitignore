@@ -44,3 +44,6 @@ backups/
 security-reports/
 *.cdx.json
 **/playwright-report/
+
+# Secrets générés pour le laboratoire Kubernetes local
+.local/k8s-demo-secrets.env

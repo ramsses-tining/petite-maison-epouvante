@@ -19,6 +19,7 @@ DOCKERFILES = (
 )
 
 COMPOSE_FILE = Path("compose.yaml")
+KUSTOMIZE_MANIFEST_DIR = Path("deploy/k8s")
 DEVCONTAINER_FILE = Path(".devcontainer/devcontainer.json")
 DEVCONTAINER_LOCK_FILE = Path(".devcontainer/devcontainer-lock.json")
 
@@ -204,6 +205,23 @@ def main() -> int:
                 checked += 1
             except ValueError as exc:
                 errors.append(str(exc))
+
+    if KUSTOMIZE_MANIFEST_DIR.is_dir():
+        for manifest in sorted(KUSTOMIZE_MANIFEST_DIR.rglob("*.yaml")):
+            if manifest.name == "kustomization.yaml":
+                continue
+            for line_number, line in enumerate(
+                manifest.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                match = IMAGE_RE.match(line)
+                if not match:
+                    continue
+                reference = match.group(1)
+                try:
+                    require_digest(reference, f"{manifest}:{line_number}")
+                    checked += 1
+                except ValueError as exc:
+                    errors.append(str(exc))
 
     if not DEVCONTAINER_FILE.is_file():
         errors.append(f"{DEVCONTAINER_FILE}: fichier introuvable")
