@@ -37,7 +37,7 @@ def main() -> None:
                 bootstrap_timeout_ms=5_000,
                 request_timeout_ms=5_000,
             )
-            existing_topics = admin.list_topics()
+            existing_topics = set(admin.list_topics())
             missing_topics = {
                 name: {
                     "num_partitions": 3,
@@ -61,7 +61,7 @@ def main() -> None:
                     # et create_topics ; la boucle revalide l'ensemble.
                     pass
 
-            current_topics = admin.list_topics()
+            current_topics = set(admin.list_topics())
             if topics.issubset(current_topics):
                 LOGGER.info("Topics Kafka prêts : %s", ", ".join(sorted(topics)))
                 return
