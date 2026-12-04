@@ -126,6 +126,7 @@ def test_failed_delivery_keeps_event_pending_and_records_error_for_retry(
 ) -> None:
     event = add_outbox_event(outbox_session_factory)
     producer = FakeProducer(RuntimeError("broker unavailable"))
+    retry_start = datetime.now(UTC)
 
     failed = publish_pending_batch(
         outbox_session_factory,
@@ -133,6 +134,7 @@ def test_failed_delivery_keeps_event_pending_and_records_error_for_retry(
         topic="orders.created.v1",
         batch_size=10,
         delivery_timeout_seconds=5,
+        now=retry_start,
     )
 
     assert failed.attempted == 1
@@ -144,14 +146,28 @@ def test_failed_delivery_keeps_event_pending_and_records_error_for_retry(
         assert stored.published_at is None
         assert stored.attempts == 1
         assert "broker unavailable" in (stored.last_error or "")
+        assert stored.next_attempt_at is not None
+        assert stored.next_attempt_at.replace(tzinfo=UTC) == retry_start + timedelta(seconds=5)
 
     producer.error = None
+    before_retry = publish_pending_batch(
+        outbox_session_factory,
+        producer,
+        topic="orders.created.v1",
+        batch_size=10,
+        delivery_timeout_seconds=5,
+        now=retry_start + timedelta(seconds=4),
+    )
+    assert before_retry.attempted == 0
+    assert before_retry.published == 0
+
     recovered = publish_pending_batch(
         outbox_session_factory,
         producer,
         topic="orders.created.v1",
         batch_size=10,
         delivery_timeout_seconds=5,
+        now=retry_start + timedelta(seconds=5),
     )
 
     assert recovered.published == 1
