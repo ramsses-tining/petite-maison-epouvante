@@ -1,6 +1,7 @@
 """Tests unitaires du relais de publication Kafka pour l'Outbox."""
 
 import json
+import sys
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -346,3 +347,234 @@ def test_worker_main_rejects_empty_bootstrap_configuration(
     monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", " , ")
     with pytest.raises(ValueError, match="ne peut pas être vide"):
         outbox_relay.main()
+
+
+def test_worker_main_publishes_and_closes_producer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeStopEvent:
+        stopped = False
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def set(self) -> None:
+            self.stopped = True
+
+        def wait(self, _delay: float) -> None:
+            self.stopped = True
+
+    class ClosableProducer:
+        closed = False
+
+        def close(self, *, timeout: float) -> None:
+            assert timeout == 30.0
+            self.closed = True
+
+    stop_event = FakeStopEvent()
+    producer = ClosableProducer()
+
+    def publish(*_args: Any, **_kwargs: Any) -> outbox_relay.BatchResult:
+        stop_event.set()
+        return outbox_relay.BatchResult(attempted=1, published=1, failed=False)
+
+    monkeypatch.setattr(outbox_relay, "Event", lambda: stop_event)
+    monkeypatch.setattr(outbox_relay.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(outbox_relay, "_build_producer", lambda *_args: producer)
+    monkeypatch.setattr(outbox_relay, "publish_pending_batch", publish)
+    monkeypatch.setenv("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "2")
+
+    outbox_relay.main()
+
+    assert producer.closed is True
+
+
+def test_worker_main_recreates_producer_after_publish_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeStopEvent:
+        stopped = False
+        waited: list[float] = []
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def set(self) -> None:
+            self.stopped = True
+
+        def wait(self, delay: float) -> None:
+            self.waited.append(delay)
+            self.stopped = True
+
+    class ClosableProducer:
+        close_calls = 0
+
+        def close(self, *, timeout: float) -> None:
+            assert timeout == 5.0
+            self.close_calls += 1
+
+    stop_event = FakeStopEvent()
+    producer = ClosableProducer()
+
+    def fail_publish(*_args: Any, **_kwargs: Any) -> outbox_relay.BatchResult:
+        raise RuntimeError("temporary database failure")
+
+    monkeypatch.setattr(outbox_relay, "Event", lambda: stop_event)
+    monkeypatch.setattr(outbox_relay.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(outbox_relay, "_build_producer", lambda *_args: producer)
+    monkeypatch.setattr(outbox_relay, "publish_pending_batch", fail_publish)
+    monkeypatch.setenv("KAFKA_DELIVERY_TIMEOUT_SECONDS", "5")
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "2")
+
+    outbox_relay.main()
+
+    assert producer.close_calls == 1
+    assert stop_event.waited == [2.0]
+
+
+def test_outbox_smoke_fails_when_event_is_not_published_before_deadline(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+    times = iter((0.0, 61.0))
+    monkeypatch.setattr(kafka_outbox_smoke, "monotonic", lambda: next(times))
+    monkeypatch.setattr(kafka_outbox_smoke, "sleep", lambda _seconds: None)
+
+    with pytest.raises(SystemExit, match="n'a pas été publié"):
+        kafka_outbox_smoke.verify_published_event(str(uuid4()))
+
+
+def test_outbox_smoke_rejects_missing_aggregate(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+
+    with pytest.raises(SystemExit, match="Événement de test introuvable"):
+        kafka_outbox_smoke._load_aggregate_id(uuid4())
+
+
+def test_outbox_smoke_fails_when_published_message_cannot_be_found(
+    outbox_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = add_outbox_event(outbox_session_factory)
+    with outbox_session_factory() as session:
+        stored = session.get(OutboxEvent, event.id)
+        assert stored is not None
+        stored.published_at = datetime.now(UTC)
+        session.commit()
+
+    class EmptyConsumer:
+        closed = False
+
+        def __init__(self, **_kwargs: Any) -> None:
+            return None
+
+        def subscribe(self, _topics: list[str]) -> None:
+            return None
+
+        def poll(self, **_kwargs: Any) -> dict[str, list[Any]]:
+            return {}
+
+        def close(self, *, autocommit: bool, timeout_ms: int) -> None:
+            assert autocommit is False
+            assert timeout_ms == 10_000
+            self.closed = True
+
+    consumer = EmptyConsumer()
+    times = iter((0.0, 0.0, 0.0, 0.0, 46.0))
+    monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
+    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", lambda **_kwargs: consumer)
+    monkeypatch.setattr(kafka_outbox_smoke, "monotonic", lambda: next(times))
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
+
+    with pytest.raises(SystemExit, match="aucun message correspondant"):
+        kafka_outbox_smoke.verify_published_event(str(event.id))
+
+    assert consumer.closed is True
+    with outbox_session_factory() as session:
+        assert session.get(OutboxEvent, event.id) is not None
+
+
+def test_worker_main_waits_when_outbox_is_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeStopEvent:
+        stopped = False
+        delays: list[float] = []
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def wait(self, delay: float) -> None:
+            self.delays.append(delay)
+            self.stopped = True
+
+    class ClosableProducer:
+        closed = False
+
+        def close(self, *, timeout: float) -> None:
+            assert timeout == 30.0
+            self.closed = True
+
+    stop_event = FakeStopEvent()
+    stop_event.delays = []
+    producer = ClosableProducer()
+    monkeypatch.setattr(outbox_relay, "Event", lambda: stop_event)
+    monkeypatch.setattr(outbox_relay.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(outbox_relay, "_build_producer", lambda *_args: producer)
+    monkeypatch.setattr(
+        outbox_relay,
+        "publish_pending_batch",
+        lambda *_args, **_kwargs: outbox_relay.BatchResult(
+            attempted=0,
+            published=0,
+            failed=False,
+        ),
+    )
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "3")
+
+    outbox_relay.main()
+
+    assert stop_event.delays == [3.0]
+    assert producer.closed is True
+
+
+def test_outbox_smoke_cli_seed_action(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(sys, "argv", ["kafka_outbox_smoke", "seed"])
+    monkeypatch.setattr(kafka_outbox_smoke, "seed_event", lambda: calls.append("seed"))
+
+    kafka_outbox_smoke.main()
+
+    assert calls == ["seed"]
+
+
+def test_outbox_smoke_cli_verify_requires_event_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["kafka_outbox_smoke", "verify"])
+
+    with pytest.raises(SystemExit):
+        kafka_outbox_smoke.main()
+
+
+def test_outbox_smoke_cli_verifies_requested_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(sys, "argv", ["kafka_outbox_smoke", "verify", "event-123"])
+    monkeypatch.setattr(
+        kafka_outbox_smoke,
+        "verify_published_event",
+        lambda event_id: calls.append(event_id),
+    )
+
+    kafka_outbox_smoke.main()
+
+    assert calls == ["event-123"]
