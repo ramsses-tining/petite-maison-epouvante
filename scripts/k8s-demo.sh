@@ -318,7 +318,7 @@ print_urls() {
   printf 'Secrets     : %s/.local/k8s-demo-secrets.env\n' "$ROOT_DIR"
   printf 'Compte client : client-demo (rôle customer)\n'
   printf 'Compte admin métier : admin-demo (rôles customer, admin)\n'
-  printf 'Pour lire les mots de passe : grep -E \'^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=\' .local/k8s-demo-secrets.env\n'
+  printf '%s\n' "Pour lire les mots de passe : grep -E '^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=' .local/k8s-demo-secrets.env"
   printf 'Logs        : %s\n' "$LOG_DIR"
   printf '\nLes ports Codespaces restent privés par défaut.\n'
   printf 'Pour arrêter les accès et mettre le cluster en pause : bash scripts/k8s-demo.sh stop\n'

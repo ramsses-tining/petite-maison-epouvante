@@ -190,6 +190,7 @@ def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
     assert secrets["POSTGRES_EXPORTER_PASSWORD"]
     assert secrets["PME_CUSTOMER_PASSWORD"]
     assert secrets["PME_ADMIN_PASSWORD"]
+    assert len(secret_file.read_text(encoding="utf-8").splitlines()) == 6
 
 def test_k8s_demo_user_provisioner_creates_customer_and_admin_accounts() -> None:
     provisioner = (
@@ -235,3 +236,23 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
 
     assert "postgres-exporter:v0.21.1@sha256:" in postgres_exporter
     assert "alerts.yml" in prometheus_config
+
+def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
+    tmp_path: Path,
+) -> None:
+    existing = (
+        "POSTGRES_PASSWORD=stable-postgres\\n"
+        "KEYCLOAK_ADMIN_PASSWORD=stable-keycloak\\n"
+        "GRAFANA_ADMIN_PASSWORD=stable-grafana\\n"
+        "POSTGRES_EXPORTER_PASSWORD=stable-exporter\\n"
+        "PME_CUSTOMER_PASSWORD=stable-customer\\n"
+        "PME_ADMIN_PASSWORD=stable-admin\\n"
+    )
+    result, root, _call_log = run_bootstrap(
+        tmp_path, "k3d-pme-demo", existing_secrets=existing
+    )
+
+    assert result.returncode == 0, result.stderr
+    secret_file = root / ".local/k8s-demo-secrets.env"
+    assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
+    assert secret_file.read_text(encoding="utf-8") == existing
