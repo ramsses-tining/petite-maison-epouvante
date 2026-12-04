@@ -29,7 +29,7 @@ Cette première tranche met en place une base exécutable pour le backend. Elle 
 
 Le dépôt contient une configuration `.devcontainer/devcontainer.json` prévue pour GitHub Codespaces. Elle utilise un environnement Python 3.12 et ajoute Docker-in-Docker pour les travaux qui nécessitent de lancer des conteneurs depuis le Codespace. Le Dockerfile du devcontainer retire la source APT Yarn inutilisée de l'image de base : sa clé de signature absente empêchait l'installation de Docker-in-Docker.
 
-À l'ouverture du Codespace, les dépendances de développement du backend sont installées. Les ports 8000 (API et Swagger UI), 8081 (Keycloak) et 5173 (boutique React) sont transférés automatiquement et configurés en visibilité privée. Le guide [docs/15-demarrage-codespaces-et-authentification.md](15-demarrage-codespaces-et-authentification.md) décrit la génération des secrets locaux, le démarrage de Compose et le parcours de connexion avec un compte de démonstration.
+À l'ouverture du Codespace, le `postCreateCommand` exécute `uv sync --project backend --locked --extra dev`. Les dépendances du backend sont installées depuis `backend/uv.lock`, sans nouvelle résolution des versions. La version de uv (0.13.10) est épinglée dans le Dockerfile du Dev Container. Les ports 8000 (API et Swagger UI), 8081 (Keycloak) et 5173 (boutique React) sont transférés automatiquement et configurés en visibilité privée. Le guide [docs/15-demarrage-codespaces-et-authentification.md](15-demarrage-codespaces-et-authentification.md) décrit la génération des secrets locaux, le démarrage de Compose et le parcours de connexion avec un compte de démonstration.
 
 Lors de la validation du 1er décembre 2026, le Codespace a été reconstruit avec cette configuration. Les vérifications du terminal ont confirmé Python 3.12.11, pip 26.3, Docker 29.10.1 et Docker Compose 2.40.3. Les trois tests Pytest ont réussi, de même que les contrôles Ruff et la vérification du formatage. Le même jour, un appel depuis le terminal du Codespace à `http://127.0.0.1:8000/health` a renvoyé HTTP 200 et le JSON attendu. La sortie de `docker compose ps` était toutefois vide à ce moment-là : ce contrôle confirme que l'API répond, mais ne prouve pas encore qu'elle tournait dans le conteneur Compose.
 
@@ -84,8 +84,8 @@ Il contient deux jobs indépendants :
 ### Job 1 – Qualité et tests de l'API
 
 1. récupération du dépôt ;
-2. préparation de Python 3.12 ;
-3. installation des dépendances ;
+2. préparation de Python 3.12.16 et uv 0.13.10 ;
+3. vérification de `uv.lock`, puis installation avec `uv sync --locked --extra dev` ;
 4. analyse statique avec Ruff ;
 5. vérification du formatage ;
 6. exécution des tests et génération du rapport de couverture.
@@ -151,11 +151,9 @@ docker compose down
 Si Codespaces est indisponible ou si son quota est épuisé, un environnement Python 3.12 et Docker peuvent reconstruire le même projet :
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e "./backend[dev]"
+uv sync --project backend --locked --extra dev
 cd backend
-uvicorn app.main:app --reload
+uv run --locked --extra dev uvicorn app.main:app --reload
 ```
 
 Sur Windows PowerShell, l'activation se fait avec :
@@ -173,7 +171,7 @@ Les commandes Docker Compose doivent être lancées depuis la racine du dépôt.
 - La route `/health` vérifie uniquement le processus API ; `/ready` vérifie aussi l'accès à PostgreSQL.
 - Le pipeline vérifie les tests Python, le démarrage des services, la migration initiale et l'accès de l'API à PostgreSQL. Les parcours métier et les transactions de stock restent à couvrir.
 - SonarQube Cloud analyse le code sur `main` et les Pull Requests qui ciblent `main`. Les workflows de sécurité ajoutent CodeQL, Gitleaks, Trivy (fichiers, configurations et images) et zizmor. Kafka, Prometheus et le déploiement ne sont pas encore intégrés.
-- Les dépendances Python sont encadrées par des plages de versions. Trivy analyse les composants présents dans l'image construite ; un fichier de verrouillage des dépendances sera ajouté pour rendre les installations plus reproductibles.
+- Les dépendances Python et JavaScript sont verrouillées respectivement dans `backend/uv.lock` et `frontend/package-lock.json`. `uv sync --locked`, `npm ci` et les constructions Docker refusent les lockfiles absents ou désynchronisés. Trivy analyse les fichiers de verrouillage, y compris les dépendances de développement.
 - Le 1er décembre 2026, `docker compose ps` a confirmé que les deux conteneurs étaient sains et que `/health` répondait HTTP 200 depuis l'API conteneurisée.
 
 ## 11. Références techniques
