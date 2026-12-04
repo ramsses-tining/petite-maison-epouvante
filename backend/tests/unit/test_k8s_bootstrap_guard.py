@@ -1,0 +1,102 @@
+"""Tests de sécurité du bootstrap Kubernetes : aucun contexte distant autorisé."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+BOOTSTRAP_SCRIPT = REPOSITORY_ROOT / "scripts" / "bootstrap-k8s-demo.sh"
+
+FAKE_KUBECTL = """#!/usr/bin/env bash
+set -Eeuo pipefail
+printf '%s\\n' "$*" >> "$KUBECTL_CALL_LOG"
+if [[ "${1:-}" == "config" && "${2:-}" == "current-context" ]]; then
+  printf '%s\\n' "$FAKE_KUBE_CONTEXT"
+fi
+"""
+
+
+def run_bootstrap(tmp_path: Path, context: str) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
+    """Exécuter le script dans un dépôt temporaire avec un kubectl simulé."""
+    root = tmp_path / "repository"
+    scripts_dir = root / "scripts"
+    scripts_dir.mkdir(parents=True)
+    shutil.copy2(BOOTSTRAP_SCRIPT, scripts_dir / "bootstrap-k8s-demo.sh")
+
+    (root / "infra/keycloak").mkdir(parents=True)
+    (root / "infra/keycloak/realm-pme.json").write_text("{}", encoding="utf-8")
+    dashboards = root / "infra/observability/grafana/dashboards"
+    dashboards.mkdir(parents=True)
+    (dashboards / "demo.json").write_text("{}", encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    kubectl = fake_bin / "kubectl"
+    kubectl.write_text(FAKE_KUBECTL, encoding="utf-8")
+    kubectl.chmod(0o755)
+
+    call_log = tmp_path / "kubectl-calls.log"
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+    env["KUBECTL_CALL_LOG"] = str(call_log)
+    env["FAKE_KUBE_CONTEXT"] = context
+    env.pop("CODESPACE_NAME", None)
+    env.pop("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", None)
+
+    result = subprocess.run(
+        ["bash", str(scripts_dir / "bootstrap-k8s-demo.sh")],
+        cwd=root,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=15,
+    )
+    return result, root, call_log
+
+
+def test_bootstrap_refuses_remote_context_before_mutating_cluster(
+    tmp_path: Path,
+) -> None:
+    result, root, call_log = run_bootstrap(tmp_path, "production-eks")
+
+    assert result.returncode != 0
+    assert "Contexte Kubernetes refusé : production-eks" in result.stderr
+    assert call_log.read_text(encoding="utf-8").splitlines() == [
+        "config current-context"
+    ]
+    assert not (root / ".local").exists()
+
+
+@pytest.mark.parametrize("context", ["kind-demo", "k3d-demo", "minikube"])
+def test_bootstrap_accepts_only_the_documented_local_contexts(
+    tmp_path: Path,
+    context: str,
+) -> None:
+    result, root, call_log = run_bootstrap(tmp_path, context)
+
+    assert result.returncode == 0, result.stderr
+    assert f"contexte local : {context}" in result.stdout
+    calls = call_log.read_text(encoding="utf-8").splitlines()
+    assert calls[0] == "config current-context"
+    assert any(call.startswith("apply -f -") for call in calls)
+    assert any(call.startswith("create secret generic pme-demo-secrets") for call in calls)
+
+    secret_file = root / ".local/k8s-demo-secrets.env"
+    assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
+    secrets = dict(
+        line.split("=", maxsplit=1)
+        for line in secret_file.read_text(encoding="utf-8").splitlines()
+    )
+    assert set(secrets) == {
+        "POSTGRES_PASSWORD",
+        "KEYCLOAK_ADMIN_PASSWORD",
+        "GRAFANA_ADMIN_PASSWORD",
+    }
+    assert all(secrets.values())
