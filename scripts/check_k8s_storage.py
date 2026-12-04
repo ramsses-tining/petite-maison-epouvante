@@ -42,7 +42,7 @@ def require_claim_and_mount(
     template_pattern = re.compile(
         rf"(?m)^  volumeClaimTemplates:\n"
         rf"    - metadata:\n"
-        rf"            name: {re.escape(claim_name)}\s*$"
+        rf"        name: {re.escape(claim_name)}\s*$"
     )
     mount_pattern = re.compile(
         rf"(?m)^            - name: {re.escape(claim_name)}\n"
