@@ -48,5 +48,6 @@ test -x "$TEMP_DIR/kubeconform"
 python3 scripts/check_image_pins.py
 python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
+bash -n scripts/k8s-demo.sh
 
 echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas Kubernetes, digests et PVC validés."

@@ -23,7 +23,7 @@ fi
 
 
 def run_bootstrap(
-    tmp_path: Path, context: str
+    tmp_path: Path, context: str, selected_context: str | None = None
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """Exécuter le script dans un dépôt temporaire avec un kubectl simulé."""
     root = tmp_path / "repository"
@@ -48,6 +48,8 @@ def run_bootstrap(
     env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
     env["KUBECTL_CALL_LOG"] = str(call_log)
     env["FAKE_KUBE_CONTEXT"] = context
+    if selected_context is not None:
+        env["KUBE_CONTEXT"] = selected_context
     env.pop("CODESPACE_NAME", None)
     env.pop("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", None)
 
@@ -99,3 +101,56 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
         "GRAFANA_ADMIN_PASSWORD",
     }
     assert all(secrets.values())
+
+
+def test_bootstrap_can_target_explicit_local_context_without_switching_current_context(
+    tmp_path: Path,
+) -> None:
+    result, root, call_log = run_bootstrap(
+        tmp_path, "production-eks", selected_context="k3d-pme-demo"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "contexte local : k3d-pme-demo" in result.stdout
+    calls = call_log.read_text(encoding="utf-8").splitlines()
+    assert all("production-eks" not in call for call in calls)
+    assert all("config current-context" not in call for call in calls)
+    assert all(call.startswith("--context k3d-pme-demo ") for call in calls)
+    assert sum(call.startswith("--context k3d-pme-demo apply -f -") for call in calls) == 5
+    assert any(
+        call.startswith("--context k3d-pme-demo create secret generic pme-demo-secrets")
+        for call in calls
+    )
+
+
+def test_k8s_orchestrator_refuses_remote_context_before_touching_docker(
+    tmp_path: Path,
+) -> None:
+    orchestrator = REPOSITORY_ROOT / "scripts" / "k8s-demo.sh"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker = fake_bin / "docker"
+    docker_calls = tmp_path / "docker-calls.log"
+    docker.write_text(
+        f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "{docker_calls}"\n',
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+    env["PME_KUBE_CONTEXT"] = "production-eks"
+
+    result = subprocess.run(
+        ["bash", str(orchestrator), "up"],
+        cwd=REPOSITORY_ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=15,
+    )
+
+    assert result.returncode != 0
+    assert "Contexte Kubernetes refusé : production-eks" in result.stderr
+    assert not docker_calls.exists()
