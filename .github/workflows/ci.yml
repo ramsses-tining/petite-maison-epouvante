@@ -756,6 +756,7 @@ jobs:
               "Routes API les plus sollicitées",
               "Transactions PostgreSQL",
               "Alertes actives",
+              "État du consommateur Kafka",
               "Commandes auditées / seconde",
               "Reprises Kafka / seconde",
               "Messages envoyés en DLQ",
