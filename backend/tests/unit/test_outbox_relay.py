@@ -4,7 +4,7 @@ import json
 from collections.abc import Generator
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine
@@ -207,7 +207,7 @@ def test_outbox_smoke_seed_creates_a_persisted_event(
     event_id = kafka_outbox_smoke.seed_event()
 
     with outbox_session_factory() as session:
-        event = session.get(OutboxEvent, __import__("uuid").UUID(event_id))
+        event = session.get(OutboxEvent, UUID(event_id))
         assert event is not None
         assert event.event_type == "order.created"
         assert event.published_at is None
