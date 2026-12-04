@@ -517,8 +517,15 @@ jobs:
             sleep "$((attempt * 10))"
           done
 
-          docker compose --profile kafka up --detach kafka outbox-relay
-          docker compose exec -T api python -m app.ops.kafka_outbox_smoke verify "$event_id"
+          if ! docker compose --profile kafka up --detach kafka outbox-relay; then
+            docker compose --profile kafka logs --no-color kafka kafka-init outbox-relay || true
+            exit 1
+          fi
+
+          if ! docker compose exec -T api python -m app.ops.kafka_outbox_smoke verify "$event_id"; then
+            docker compose --profile kafka logs --no-color kafka kafka-init outbox-relay || true
+            exit 1
+          fi
 
       - name: Archiver le rapport des tests navigateur
         if: always()
