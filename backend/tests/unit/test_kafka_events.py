@@ -87,6 +87,7 @@ def encode_envelope(envelope: dict[str, object]) -> bytes:
 
 def test_event_contract_serializes_outbox_envelope() -> None:
     event = OutboxEvent(
+        id=uuid4(),
         event_type="order.created",
         schema_version=1,
         aggregate_type="order",

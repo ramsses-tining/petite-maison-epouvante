@@ -15,6 +15,9 @@ sequenceDiagram
     participant Relay as 📤 Relais Outbox
     participant K as 📨 Kafka
     participant Audit as 📋 Consommateur audit
+    participant Relay as 📤 Relais Outbox
+    participant K as 📨 Kafka
+    participant Audit as 📋 Consommateur audit
     Client->>Web: Valide son panier
     Web->>API: POST /orders + Bearer token
     API->>KC: Vérifie signature, audience et rôles (JWKS)
@@ -30,6 +33,12 @@ sequenceDiagram
         API-->>Web: 409 Conflict
     end
     Web-->>Client: Affiche confirmation ou indisponibilité
+    Note over Relay,DB: Après le commit, le worker lit les événements en attente
+    Relay->>DB: SELECT ... FOR UPDATE SKIP LOCKED
+    Relay->>K: Publish orders.created.v1 (clé = order_id)
+    K->>Audit: Livraison au consumer group pme-order-audit-v1
+    Audit->>DB: INSERT order_event_audit (event_id unique)
+    Audit-->>K: Commit offset après écriture durable
     Note over Relay,DB: Après le commit, le worker lit les événements en attente
     Relay->>DB: SELECT ... FOR UPDATE SKIP LOCKED
     Relay->>K: Publish orders.created.v1 (clé = order_id)
