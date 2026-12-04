@@ -43,7 +43,7 @@ CI et Security vertes ?"}
     build_release --> sbom["SBOM + provenance"]
     images_release --> ghcr_release["GHCR · tag vX.Y.Z + SHA"]
     sbom --> attestation["Attestation GitHub vérifiable"]
-    ghcr_release --> next["Déploiement Compose sur VM à réaliser"]
+    ghcr_release --> next["Déploiement K3s HA à réaliser après cadrage"]
     attestation --> next
 ```
 
@@ -136,7 +136,7 @@ Les images construisent une SBOM BuildKit (`sbom: true`) et une provenance (`pro
 
 ## 7. Ce que cette CD ne fait pas encore
 
-**La publication GHCR n'est pas un déploiement.** Aucune machine, aucun domaine, aucun cluster et aucun environnement GitHub `staging` ou `production` ne sont actuellement configurés. Les workflows ne modifient donc aucun serveur et n'exécutent aucune migration sur une base distante.
+**La publication GHCR n'est pas un déploiement.** Aucune machine, aucun domaine, aucun cluster K3s et aucun environnement GitHub `staging` ou `production` ne sont actuellement configurés. Les workflows ne modifient donc aucun serveur et n'exécutent aucune migration sur une base distante. Les images validées sont prêtes à servir de source au futur déploiement K3s, mais aucun manifeste Kubernetes n'est encore présent dans le dépôt.
 
 Les images représentent les Dockerfiles actuels du prototype Compose. Elles ne constituent pas encore une pile de production prête à exposer :
 
@@ -148,8 +148,17 @@ Les images représentent les Dockerfiles actuels du prototype Compose. Elles ne 
 
 Ces limites sont volontaires : la livraison d'images validées et versionnées est désormais automatisable, mais il serait incorrect de présenter cette étape comme une mise en production.
 
-## 8. Prochaine étape : déploiement hébergé léger avec Compose
+## 8. Prochaine étape : plateforme K3s HA et reprise après sinistre
 
-Kubernetes/K3s n'est pas retenu pour le périmètre actuel : une seule VM et Docker Compose suffisent pour une démonstration hébergée, avec moins de ressources et de maintenance. L'issue [#93 — Préparer un déploiement hébergé léger avec Docker Compose](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) suit les travaux nécessaires : choisir la VM et le domaine, produire une image frontend de production, passer Keycloak en mode production avec PostgreSQL, configurer le reverse proxy et TLS, gérer les secrets, préparer les sauvegardes/restaurations, orchestrer les migrations et tester le rollback.
+Le Compose actuel reste l'environnement reproductible de développement. Pour l'environnement hébergé, la cible est désormais un cluster K3s hautement disponible, car le projet doit démontrer la tolérance à la panne de nœuds, la réplication des services critiques et la restauration des données.
 
-Le mTLS et la PKI interne ne seront ajoutés que si la cible ou le modèle de menace les justifie ; le sujet est suivi dans l'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57).
+Le travail est séparé en deux issues :
+
+- [#102 — Cadrer l'architecture K3s HA, la réplication PostgreSQL et le plan de reprise](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) : choisir la topologie, les ressources, le stockage, le RPO/RTO, la sécurité, les stratégies de backup et les tests.
+- [#93 — Déployer la plateforme sur K3s HA avec sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : déployer le cluster, les replicas applicatifs, PostgreSQL avec failover, les sauvegardes automatiques et les procédures de restauration.
+
+La CD GHCR est déjà opérationnelle et publie les cinq images de développement. La prochaine évolution consistera à ajouter des manifests Helm/Kustomize et un workflow de déploiement vers K3s, en utilisant les images par digest et avec une promotion maîtrisée.
+
+Kafka n'est pas prévu à ce stade : aucun besoin d'événementiel ou de traitement asynchrone n'est identifié dans le parcours actuel. Il sera réévalué uniquement si un vrai cas d'usage le justifie.
+
+Le transport TLS, le durcissement des namespaces, RBAC et NetworkPolicies, ainsi que l'observabilité des nœuds et sauvegardes restent suivis dans l'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57).
