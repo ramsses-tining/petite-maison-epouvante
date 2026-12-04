@@ -346,3 +346,87 @@ def test_worker_main_rejects_empty_bootstrap_configuration(
     monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", " , ")
     with pytest.raises(ValueError, match="ne peut pas être vide"):
         outbox_relay.main()
+
+
+def test_worker_main_publishes_and_closes_producer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeStopEvent:
+        stopped = False
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def set(self) -> None:
+            self.stopped = True
+
+        def wait(self, _delay: float) -> None:
+            self.stopped = True
+
+    class ClosableProducer:
+        closed = False
+
+        def close(self, *, timeout: float) -> None:
+            assert timeout == 30.0
+            self.closed = True
+
+    stop_event = FakeStopEvent()
+    producer = ClosableProducer()
+
+    def publish(*_args: Any, **_kwargs: Any) -> outbox_relay.BatchResult:
+        stop_event.set()
+        return outbox_relay.BatchResult(attempted=1, published=1, failed=False)
+
+    monkeypatch.setattr(outbox_relay, "Event", lambda: stop_event)
+    monkeypatch.setattr(outbox_relay.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(outbox_relay, "_build_producer", lambda *_args: producer)
+    monkeypatch.setattr(outbox_relay, "publish_pending_batch", publish)
+    monkeypatch.setenv("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "2")
+
+    outbox_relay.main()
+
+    assert producer.closed is True
+
+
+def test_worker_main_recreates_producer_after_publish_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeStopEvent:
+        stopped = False
+        waited: list[float] = []
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def set(self) -> None:
+            self.stopped = True
+
+        def wait(self, delay: float) -> None:
+            self.waited.append(delay)
+            self.stopped = True
+
+    class ClosableProducer:
+        close_calls = 0
+
+        def close(self, *, timeout: float) -> None:
+            assert timeout == 5.0
+            self.close_calls += 1
+
+    stop_event = FakeStopEvent()
+    producer = ClosableProducer()
+
+    def fail_publish(*_args: Any, **_kwargs: Any) -> outbox_relay.BatchResult:
+        raise RuntimeError("temporary database failure")
+
+    monkeypatch.setattr(outbox_relay, "Event", lambda: stop_event)
+    monkeypatch.setattr(outbox_relay.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(outbox_relay, "_build_producer", lambda *_args: producer)
+    monkeypatch.setattr(outbox_relay, "publish_pending_batch", fail_publish)
+    monkeypatch.setenv("KAFKA_DELIVERY_TIMEOUT_SECONDS", "5")
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "2")
+
+    outbox_relay.main()
+
+    assert producer.close_calls == 1
+    assert stop_event.waited == [2.0]
