@@ -477,6 +477,21 @@ jobs:
           E2E_API_URL: http://127.0.0.1:8000
         run: npm run test:e2e
 
+      - name: Vérifier la reprise de l'Outbox après démarrage de Kafka
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # L'événement est créé avant le démarrage du broker : l'API ne dépend pas de Kafka.
+          event_id="$(docker compose exec -T api python -m app.ops.kafka_outbox_smoke seed)"
+          if [[ ! "$event_id" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+            echo "Identifiant d'événement de test invalide : $event_id"
+            exit 1
+          fi
+
+          docker compose --profile kafka up --detach kafka outbox-relay
+          docker compose exec -T api python -m app.ops.kafka_outbox_smoke verify "$event_id"
+
       - name: Archiver le rapport des tests navigateur
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -658,4 +673,4 @@ jobs:
           PY
       - name: Arrêter les conteneurs
         if: always()
-        run: docker compose --profile observability down --volumes
+        run: docker compose --profile observability --profile kafka down --volumes
