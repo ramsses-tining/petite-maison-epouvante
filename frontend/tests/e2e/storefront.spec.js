@@ -76,6 +76,23 @@ test.describe("Parcours réels de la boutique", () => {
     await expect(addButton).toBeEnabled();
     await addButton.click();
 
+    const cartItem = page.locator("#panier .cart-item");
+    await expect(cartItem).toHaveCount(1);
+
+    await cartItem.getByRole("button", {
+      name: "Augmenter la quantité",
+    }).click();
+    await expect(cartItem.locator(".quantity-control span")).toHaveText("2");
+    await cartItem.getByRole("button", {
+      name: "Diminuer la quantité",
+    }).click();
+    await expect(cartItem.locator(".quantity-control span")).toHaveText("1");
+
+    await cartItem.getByRole("button", { name: "Retirer" }).click();
+    await expect(page.locator("#panier .cart-item")).toHaveCount(0);
+
+    // Reconstituer une sélection d'une unité pour tester le checkout.
+    await addButton.click();
     await expect(page.locator("#panier .cart-item")).toHaveCount(1);
     await page.locator("#panier").getByRole("button", {
       name: "Confirmer la commande",
