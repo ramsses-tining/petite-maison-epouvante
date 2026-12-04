@@ -8,7 +8,6 @@
 |---|---|---|---|---|
 | Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90) | Publication des images develop [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Protection GitHub [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) | Déploiement mono-hôte [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) |
 | API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) | Tests E2E navigateur [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) |  | TLS et alertes selon l'hébergement [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
-
 | Interface React d'administration [PR #84](https://github.com/ramsses-tining/petite-maison-epouvante/pull/84) |  |  |  |  |
 | Scène d'accueil 3D [PR #82](https://github.com/ramsses-tining/petite-maison-epouvante/pull/82) |  |  |  |  |
 | Fiches produit 3D [PR #85](https://github.com/ramsses-tining/petite-maison-epouvante/pull/85) |  |  |  |  |
