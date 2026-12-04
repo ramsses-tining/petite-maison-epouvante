@@ -2,9 +2,12 @@ FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96
 
 WORKDIR /app
 
-# Correctif Debian de CVE-2026-124851 publié dans DSA-6657-1.
+# Correctifs Debian épinglés pour zstd et OpenSSL ; aucun paquet système flottant.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libzstd1=1.5.7+dfsg-1+deb13u1 \
+    && apt-get install -y --no-install-recommends \
+        libzstd1=1.5.7+dfsg-1+deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/dist \
     && chown -R node:node /app
