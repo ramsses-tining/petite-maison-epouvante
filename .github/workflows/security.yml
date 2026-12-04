@@ -88,6 +88,11 @@ jobs:
       - name: Vérifier les versions et digests des images
         run: python scripts/check_image_pins.py
 
+      - name: Vérifier les lockfiles de dépendances
+        run: |
+          test -s backend/uv.lock
+          test -s frontend/package-lock.json
+
       - name: Créer le dossier des rapports
         run: mkdir -p security-reports
 
@@ -97,6 +102,7 @@ jobs:
           trivy fs \
             --ignorefile .trivyignore.yaml \
             --scanners vuln,secret \
+            --include-dev-deps \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
             --format sarif \
