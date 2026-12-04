@@ -192,7 +192,7 @@ def main() -> None:
     )
     bootstrap_servers = [
         item.strip()
-        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").split(",")
+        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092").split(",")
         if item.strip()
     ]
     if not bootstrap_servers:

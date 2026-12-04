@@ -68,7 +68,7 @@ def verify_published_event(event_id: str) -> None:
 
     bootstrap_servers = [
         item.strip()
-        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").split(",")
+        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092").split(",")
         if item.strip()
     ]
     topic = os.environ.get("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
