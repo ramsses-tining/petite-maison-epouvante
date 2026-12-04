@@ -1,0 +1,78 @@
+name: K3d runtime - laboratoire PME
+
+on:
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - ".github/workflows/k3d-runtime-validation.yml"
+      - "deploy/k8s/**"
+      - "scripts/k8s-demo.sh"
+      - "scripts/bootstrap-k8s-demo.sh"
+      - "scripts/validate_kustomize.sh"
+      - "infra/keycloak/realm-pme.json"
+      - "infra/observability/grafana/dashboards/**"
+      - "backend/app/services/demo_seed.py"
+      - "backend/app/seed_demo.py"
+  push:
+    branches:
+      - develop
+    paths:
+      - ".github/workflows/k3d-runtime-validation.yml"
+      - "deploy/k8s/**"
+      - "scripts/k8s-demo.sh"
+      - "scripts/bootstrap-k8s-demo.sh"
+      - "scripts/validate_kustomize.sh"
+      - "infra/keycloak/realm-pme.json"
+      - "infra/observability/grafana/dashboards/**"
+      - "backend/app/services/demo_seed.py"
+      - "backend/app/seed_demo.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k3d-runtime-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  k3d-runtime:
+    name: Déployer et tester le laboratoire K3d réel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Vérifier Docker Engine sur le runner
+        run: |
+          docker version
+          docker info
+
+      - name: Créer le cluster K3d, déployer et vérifier le projet
+        run: bash scripts/k8s-demo.sh
+
+      - name: Afficher le statut final du cluster
+        run: bash scripts/k8s-demo.sh status
+
+      - name: Diagnostics Kubernetes en cas d'échec
+        if: failure()
+        run: |
+          if [[ -x .local/bin/kubectl ]]; then
+            .local/bin/kubectl --context k3d-pme-demo get nodes -o wide || true
+            .local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -o wide || true
+            .local/bin/kubectl --context k3d-pme-demo -n pme-demo get jobs || true
+            .local/bin/kubectl --context k3d-pme-demo -n pme-demo get events --sort-by=.lastTimestamp | tail -n 50 || true
+          fi
+
+      - name: Supprimer le cluster temporaire et ses secrets CI
+        if: always()
+        run: |
+          bash scripts/k8s-demo.sh stop || true
+          if [[ -x .local/bin/k3d ]]; then
+            .local/bin/k3d cluster delete pme-demo || true
+          fi
+          rm -f .local/k8s-demo-secrets.env
