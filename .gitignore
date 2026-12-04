@@ -43,3 +43,4 @@ backups/
 # Rapports de sécurité et nomenclatures générés
 security-reports/
 *.cdx.json
+**/playwright-report/
