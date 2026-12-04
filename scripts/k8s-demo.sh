@@ -438,7 +438,7 @@ values = [
     if isinstance(item.get("value"), list) and len(item["value"]) == 2
 ]
 if not any(value == 1.0 for value in values):
-    raise SystemExit("pg_up n'indique pas une connexion PostgreSQL valide.")
+    raise SystemExit("La métrique pg_up ne confirme pas une connexion PostgreSQL valide.")
 ' >/dev/null 2>&1; then
         rules_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/rules?type=alert" 2>/dev/null || true)"
         if [[ -n "$rules_json" ]] && printf '%s' "$rules_json" | python3 -c '
