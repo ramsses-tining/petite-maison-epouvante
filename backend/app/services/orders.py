@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.order import Order, OrderItem
+from app.models.outbox_event import OutboxEvent
 from app.models.product import Product
 from app.models.store import Store
 from app.models.store_stock import StoreStock
@@ -106,6 +107,25 @@ def create_customer_order(
             items=order_items,
         )
         db.add(order)
+        # SQLAlchemy génère l'UUID lors du flush ; il faut donc persister la
+        # commande dans la transaction avant de construire l'événement Outbox.
+        db.flush()
+        db.add(
+            OutboxEvent(
+                event_type="order.created",
+                schema_version=1,
+                aggregate_type="order",
+                aggregate_id=order.id,
+                payload={
+                    "order_id": str(order.id),
+                    "store_id": str(store.id),
+                    "status": order.status,
+                    "total_amount": format(total_amount, ".2f"),
+                    "currency": order.currency,
+                    "item_count": len(order_items),
+                },
+            )
+        )
         db.flush()
         order_id = order.id
 

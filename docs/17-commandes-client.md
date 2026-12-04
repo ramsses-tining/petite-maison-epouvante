@@ -20,7 +20,7 @@ sequenceDiagram
     API->>DB: Calcule les prix depuis le catalogue
     API->>DB: Réserve les stocks par UPDATE conditionnel
     alt Toutes les quantités sont disponibles
-        API->>DB: Enregistre orders et order_items
+        API->>DB: Enregistre orders, order_items et outbox_events
         API-->>Web: 201 Created + commande
     else Stock insuffisant
         API->>DB: Rollback de la transaction
@@ -80,9 +80,10 @@ La création suit une seule transaction PostgreSQL :
 2. vérifier que tous les produits demandés existent et sont actifs ;
 3. réserver chaque quantité avec une instruction SQL conditionnelle UPDATE ... WHERE quantity >= quantité_demandée ;
 4. enregistrer la commande et ses lignes avec les prix lus dans la base ;
-5. valider la transaction.
+5. ajouter l'événement `order.created` dans `outbox_events`, dans la même transaction ;
+6. valider la transaction.
 
-Les réservations sont traitées dans l'ordre des identifiants produit afin de réduire le risque d'interblocage sur les commandes multi-articles.
+Les réservations sont traitées dans l'ordre des identifiants produit afin de réduire le risque d'interblocage sur les commandes multi-articles. L'événement Outbox est écrit après le flush de la commande, avant la validation de la transaction.
 
 Si un seul article manque, une erreur HTTP 409 est renvoyée et toute la transaction est annulée. Les quantités déjà modifiées pendant cette tentative sont restaurées par le rollback : il n'existe pas de commande partielle.
 
@@ -96,7 +97,15 @@ Sous PostgreSQL, l'instruction UPDATE prend un verrou sur la ligne concernée. A
 - Le détail d'une commande appartenant à un autre client renvoie HTTP 404, sans confirmer son existence.
 - Aucun identifiant de client fourni dans le corps de la requête n'est utilisé pour déterminer le propriétaire.
 
-## 6. Tests
+## 6. Transactional Outbox — première étape
+
+La création d'une commande ajoute maintenant un événement `order.created` dans `outbox_events`, au cours de la même transaction PostgreSQL que la commande, ses lignes et la réservation du stock.
+
+L'enveloppe stockée contient un identifiant UUID, un type d'événement, une version de schéma, le type et l'identifiant de l'agrégat, un payload JSON minimal et la date de création. Le payload actuel contient uniquement l'identifiant de commande, le magasin, le statut, le total, la devise et le nombre de lignes. Le sujet OIDC du client, les jetons et les coordonnées personnelles ne sont pas publiés dans cet événement.
+
+Cette table est le journal de sortie durable. À ce stade, aucun relais ne publie encore vers Kafka : si la commande est validée, l'événement reste disponible dans PostgreSQL pour le prochain lot. Si la transaction échoue, l'événement est annulé avec elle. Le worker Kafka et le consommateur idempotent seront ajoutés ensuite dans le cadre de l'issue #104.
+
+## 7. Tests
 
 Les tests API isolés vérifient la création, les prix calculés côté serveur, les erreurs de stock, le rollback des commandes multi-articles, les doublons, les rôles et l'isolation des historiques.
 
@@ -104,7 +113,7 @@ Le smoke test Docker utilise en plus PostgreSQL et un vrai jeton émis par Keycl
 
 Cette vérification porte sur PostgreSQL réel, pas uniquement sur SQLite utilisé par les tests unitaires/API.
 
-## 7. Limites de cette étape
+## 8. Limites de cette étape
 
 - Le panier et la confirmation de commande ne sont pas encore intégrés dans React.
 - Aucun paiement, remboursement ou annulation n'est implémenté.

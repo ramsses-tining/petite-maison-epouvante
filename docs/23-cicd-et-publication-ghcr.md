@@ -152,13 +152,22 @@ Ces limites sont volontaires : la livraison d'images validées et versionnées e
 
 Le Compose actuel reste l'environnement reproductible de développement. Pour l'environnement hébergé, la cible est désormais un cluster K3s hautement disponible, car le projet doit démontrer la tolérance à la panne de nœuds, la réplication des services critiques et la restauration des données.
 
-Le travail est séparé en deux issues :
+Le travail est séparé entre cadrage, intégration métier et déploiement :
 
 - [#102 — Cadrer l'architecture K3s HA, la réplication PostgreSQL et le plan de reprise](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) : choisir la topologie, les ressources, le stockage, le RPO/RTO, la sécurité, les stratégies de backup et les tests.
-- [#93 — Déployer la plateforme sur K3s HA avec sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : déployer le cluster, les replicas applicatifs, PostgreSQL avec failover, les sauvegardes automatiques et les procédures de restauration.
+- [#93 — Déployer la plateforme sur K3s HA avec PostgreSQL, Kafka et sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : déployer le cluster, les replicas applicatifs, PostgreSQL avec failover, Kafka/Strimzi, les sauvegardes automatiques et les procédures de restauration.
+- [#104 — Ajouter le flux métier Kafka avec Transactional Outbox](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) : intégrer l'événement de commande, son relais, les consommateurs idempotents et les tests de reprise.
 
 La CD GHCR est déjà opérationnelle et publie les cinq images de développement. La prochaine évolution consistera à ajouter des manifests Helm/Kustomize et un workflow de déploiement vers K3s, en utilisant les images par digest et avec une promotion maîtrisée.
 
-Kafka n'est pas prévu à ce stade : aucun besoin d'événementiel ou de traitement asynchrone n'est identifié dans le parcours actuel. Il sera réévalué uniquement si un vrai cas d'usage le justifie.
+Kafka fait désormais partie de la cible d'architecture et du backlog applicatif :
+
+- [#102 — Architecture K3s HA, Kafka, PostgreSQL répliqué et plan de reprise](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) ;
+- [#93 — Déploiement K3s HA avec PostgreSQL, Kafka et sauvegardes testées](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) ;
+- [#104 — Flux métier Kafka avec Transactional Outbox et consommateurs idempotents](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104).
+
+La première étape applicative ajoute `outbox_events` dans PostgreSQL et écrit `order.created` dans la même transaction que la commande. Le relais et le consommateur Kafka restent à implémenter. Ils réutiliseront l'image API, avec une commande de démarrage distincte pour le worker : la CD existante continuera donc à publier un artefact API unique contenant le code de l'API, les migrations et le relais. Ce choix évite de maintenir deux images applicatives presque identiques.
+
+À chaque fusion vers `develop`, la CD attend la réussite de CI et Security sur le même SHA, puis reconstruit et publie l'image API avec les tags `develop` et `sha-<commit>`, sa SBOM et sa provenance. La CD de release reprendra la même image sur un tag stable. Cela ne constitue pas encore le déploiement K3s : le workflow de déploiement sera ajouté lorsque le cluster, les secrets et le stockage seront définis.
 
 Le transport TLS, le durcissement des namespaces, RBAC et NetworkPolicies, ainsi que l'observabilité des nœuds et sauvegardes restent suivis dans l'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57).
