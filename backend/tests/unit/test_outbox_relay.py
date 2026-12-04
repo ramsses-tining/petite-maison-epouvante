@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
-from app.ops import kafka_outbox_smoke
 from app.models.outbox_event import OutboxEvent
+from app.ops import kafka_outbox_smoke
 from app.workers import outbox_relay
 from app.workers.outbox_relay import publish_pending_batch, serialize_event
 
