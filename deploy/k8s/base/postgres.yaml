@@ -100,6 +100,8 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql
             - name: postgres-tmp
               mountPath: /tmp
             - name: postgres-run
@@ -111,11 +113,11 @@ spec:
         - name: postgres-run
           emptyDir:
             sizeLimit: 32Mi
-      volumeClaimTemplates:
-        - metadata:
-            name: postgres-data
-          spec:
-            accessModes: ["ReadWriteOnce"]
-            resources:
-              requests:
-                storage: 2Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

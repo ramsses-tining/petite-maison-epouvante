@@ -27,7 +27,7 @@ Aucune VM, aucun VPS, aucun service Kubernetes hébergé, aucune adresse IP paya
 
 L'overlay `deploy/k8s/overlays/demo` décrit une seule instance de chaque composant :
 
-- PostgreSQL : un StatefulSet, un PVC local de 2 Gio ;
+- PostgreSQL : un StatefulSet, un PVC de 2 Gio monté sur `/var/lib/postgresql` (même répertoire de données que Compose) ;
 - Keycloak : un StatefulSet, une instance en mode développement avec H2 local ;
 - Kafka : un broker KRaft combiné contrôleur/broker et un PVC local de 1 Gio ;
 - API, frontend, relais Outbox et consommateur d'audit : un replica chacun ;
@@ -97,7 +97,7 @@ Si aucun cluster local n'existe, arrête-toi là : **n'installe pas de K3s et ne
 
 ## 6. Construire et examiner les manifests
 
-La CI utilise Kustomize `5.8.3`, téléchargé depuis la release officielle et vérifié par SHA-256.
+La CI utilise Kustomize `5.8.3` et Kubeconform `0.8.0`, téléchargés depuis leurs releases officielles et vérifiés par SHA-256. Kubeconform valide le rendu avec les schémas Kubernetes `1.32.0` en mode strict.
 
 ```bash
 bash scripts/validate_kustomize.sh
@@ -148,9 +148,10 @@ La CI :
 1. télécharge Kustomize à une version fixe ;
 2. vérifie le SHA-256 de l'archive officielle ;
 3. construit l'overlay `demo` ;
-4. contrôle la présence des ressources attendues ;
+4. contrôle les schémas Kubernetes en mode strict et vérifie la présence des ressources attendues ;
 5. vérifie que chaque image Kubernetes est référencée par tag et digest SHA-256 ;
-6. passe les manifests dans le scan IaC Trivy du workflow Security (dont la vérification d'un système de fichiers racine en lecture seule et les volumes temporaires explicitement montés).
+6. vérifie explicitement que chaque PVC des StatefulSets PostgreSQL, Keycloak et Kafka est monté dans son conteneur, et que le chemin des données PostgreSQL correspond au volume Compose ;
+7. passe les manifests dans le scan IaC Trivy du workflow Security (dont la vérification d'un système de fichiers racine en lecture seule et les volumes temporaires explicitement montés).
 
 La CI ne lance pas les Pods et ne teste pas le comportement d'un cluster réel. La vérification d'intégration fonctionnelle de référence reste celle de Docker Compose, avec migrations, parcours OIDC/PKCE, Playwright, Kafka, Prometheus et Grafana.
 

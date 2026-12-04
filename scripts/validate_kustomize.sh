@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Télécharge Kustomize à une version fixe et vérifie le checksum officiel.
+# Télécharge Kustomize et Kubeconform à des versions fixes, puis vérifie leurs SHA-256.
 set -Eeuo pipefail
 
-VERSION="5.8.3"
-ARCHIVE="kustomize_v${VERSION}_linux_amd64.tar.gz"
-EXPECTED_SHA256="cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61"
-ASSET_ID="621661332"
-API_URL="https://api.github.com/repos/kubernetes-sigs/kustomize/releases/assets/${ASSET_ID}"
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
@@ -14,9 +9,16 @@ CURL_HEADERS=(-H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 20
 if [[ -n "${GITHUB_TOKEN:-}" ]]; then
   CURL_HEADERS+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
 fi
-curl --fail --location --retry 3 --retry-delay 2 "${CURL_HEADERS[@]}" "$API_URL" --output "$TEMP_DIR/$ARCHIVE"
-printf '%s  %s\n' "$EXPECTED_SHA256" "$TEMP_DIR/$ARCHIVE" | sha256sum --check
-tar -xzf "$TEMP_DIR/$ARCHIVE" -C "$TEMP_DIR"
+
+KUSTOMIZE_VERSION="5.8.3"
+KUSTOMIZE_ARCHIVE="kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+KUSTOMIZE_SHA256="cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61"
+KUSTOMIZE_ASSET_ID="621661332"
+KUSTOMIZE_API_URL="https://api.github.com/repos/kubernetes-sigs/kustomize/releases/assets/${KUSTOMIZE_ASSET_ID}"
+
+curl --fail --location --retry 3 --retry-delay 2 "${CURL_HEADERS[@]}" "${KUSTOMIZE_API_URL}" --output "$TEMP_DIR/$KUSTOMIZE_ARCHIVE"
+printf '%s  %s\n' "$KUSTOMIZE_SHA256" "$TEMP_DIR/$KUSTOMIZE_ARCHIVE" | sha256sum --check
+tar -xzf "$TEMP_DIR/$KUSTOMIZE_ARCHIVE" -C "$TEMP_DIR"
 
 test -x "$TEMP_DIR/kustomize"
 "$TEMP_DIR/kustomize" version
@@ -30,7 +32,21 @@ for expected_kind in Namespace ConfigMap StatefulSet Deployment Job Service; do
   fi
 done
 
+KUBECONFORM_VERSION="0.8.0"
+KUBECONFORM_ARCHIVE="kubeconform-linux-amd64.tar.gz"
+KUBECONFORM_SHA256="9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+KUBECONFORM_ASSET_ID="438612666"
+KUBECONFORM_API_URL="https://api.github.com/repos/yannh/kubeconform/releases/assets/${KUBECONFORM_ASSET_ID}"
+
+curl --fail --location --retry 3 --retry-delay 2 "${CURL_HEADERS[@]}" "${KUBECONFORM_API_URL}" --output "$TEMP_DIR/$KUBECONFORM_ARCHIVE"
+printf '%s  %s\n' "$KUBECONFORM_SHA256" "$TEMP_DIR/$KUBECONFORM_ARCHIVE" | sha256sum --check
+tar -xzf "$TEMP_DIR/$KUBECONFORM_ARCHIVE" -C "$TEMP_DIR"
+
+test -x "$TEMP_DIR/kubeconform"
+"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered.yaml"
+
 python3 scripts/check_image_pins.py
+python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
 
-echo "Kustomize $VERSION : rendu demo valide, ressources attendues présentes et images épinglées."
+echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas Kubernetes, digests et PVC validés."
