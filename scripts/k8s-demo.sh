@@ -144,7 +144,7 @@ ensure_k3d() {
   local release_url="https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/$asset" --output "$tmp/$asset"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/checksums.txt" --output "$tmp/checksums.txt"
-  expected="$(awk -v asset="$asset" '$2 == asset { print $1 }' "$tmp/checksums.txt")"
+  expected="$(awk -v asset="$asset" '$2 == asset || $2 == "_dist/" asset { print $1 }' "$tmp/checksums.txt")"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Checksum SHA-256 officiel introuvable pour $asset."
   printf '%s  %s\n' "$expected" "$tmp/$asset" | sha256sum --check --status || die "Checksum SHA-256 k3d invalide."
   install -m 0755 "$tmp/$asset" "$K3D_BIN"
@@ -356,7 +356,7 @@ run_up() {
   fi
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
-  KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
+  PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   kube apply -k deploy/k8s/overlays/demo
