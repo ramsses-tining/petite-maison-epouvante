@@ -13,7 +13,7 @@ flowchart LR
     Relay -->|"published_at"| DB
 ~~~
 
-Le worker partage l'image API PME ; seule sa commande de démarrage diffère. Le broker local utilise l'image officielle Apache Kafka Native 4.4.0, épinglée par digest. Apache la réserve explicitement au développement et aux tests ; cela correspond à notre profil Compose, tandis que la cible hébergée restera Strimzi sur K3s. La CD GHCR continue de publier les cinq images PME existantes, sans créer de package broker distinct.
+Le worker partage l'image API PME ; seule sa commande de démarrage diffère. Le broker local utilise une image PME dérivée de l'image officielle Apache Kafka Native 4.4.0, épinglée par digest dans `infra/kafka/Dockerfile`. La couche locale met à jour BusyBox, OpenSSL et musl vers les révisions Alpine corrigées et figées. Apache réserve l'image native au développement et aux tests ; cela correspond à notre profil Compose, tandis que la cible hébergée restera Strimzi sur K3s. Cette image Kafka locale n'est pas publiée dans GHCR. La CD GHCR continue de publier les cinq images PME existantes, sans créer de package broker distinct.
 
 ## Contrat de message
 
@@ -52,7 +52,7 @@ Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kaf
 
 La CI crée un événement pendant que le profil Kafka est arrêté, démarre ensuite le broker et le relais, puis vérifie que l'événement est marqué publié dans PostgreSQL et qu'il est réellement consommable depuis le topic. Les tests unitaires couvrent la clé d'agrégat, l'enveloppe versionnée, l'ACK et le cas d'échec/retry.
 
-Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka, en plus des scans existants. La CD réutilise l'image API unique, qui contient l'API et le worker ; elle republie cette image dans GHCR après CI et Security sur le même SHA. Kafka lui-même est utilisé depuis l'image officielle amont, référencée par tag et digest, et n'est pas republié comme package PME.
+Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka locale durcie, en plus des scans existants. La base Apache reste épinglée par digest et les versions Alpine corrigées sont fixées dans le Dockerfile. La CD réutilise l'image API unique, qui contient l'API et le worker ; elle republie cette image dans GHCR après CI et Security sur le même SHA. Le broker de développement est construit localement à partir de cette base épinglée ; il n'ajoute pas de package GHCR à la CD. La publication GHCR conserve donc les cinq images applicatives et la seule image API partagée par l'API et le worker.
 
 ## Limites et prochaine étape
 
