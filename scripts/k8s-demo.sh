@@ -372,6 +372,7 @@ run_up() {
   log "Attente des migrations, de la configuration OIDC et des topics Kafka"
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 
   log "Attente de l'API, des workers et de la supervision"

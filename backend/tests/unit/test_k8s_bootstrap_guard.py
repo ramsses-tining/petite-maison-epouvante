@@ -110,6 +110,8 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
         "KEYCLOAK_ADMIN_PASSWORD",
         "GRAFANA_ADMIN_PASSWORD",
         "POSTGRES_EXPORTER_PASSWORD",
+        "PME_CUSTOMER_PASSWORD",
+        "PME_ADMIN_PASSWORD",
     }
     assert all(secrets.values())
 
@@ -191,3 +193,53 @@ def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
     assert secrets["KEYCLOAK_ADMIN_PASSWORD"] == "existing-keycloak"
     assert secrets["GRAFANA_ADMIN_PASSWORD"] == "existing-grafana"
     assert secrets["POSTGRES_EXPORTER_PASSWORD"]
+    assert secrets["PME_CUSTOMER_PASSWORD"]
+    assert secrets["PME_ADMIN_PASSWORD"]
+
+
+
+def test_k8s_demo_user_provisioner_creates_customer_and_admin_accounts() -> None:
+    provisioner = (
+        REPOSITORY_ROOT / "deploy/k8s/base/provision-demo-users.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'PME_CUSTOMER_USERNAME' in provisioner
+    assert 'PME_ADMIN_USERNAME' in provisioner
+    assert '"customer"' in provisioner
+    assert '"admin"' in provisioner
+    assert "reset-password" in provisioner
+
+
+def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
+    prometheus_config = (
+        REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml"
+    ).read_text(encoding="utf-8")
+    postgres_exporter = (
+        REPOSITORY_ROOT / "deploy/k8s/base/postgres-exporter.yaml"
+    ).read_text(encoding="utf-8")
+    dashboard = json.loads(
+        (
+            REPOSITORY_ROOT
+            / "infra/observability/grafana/dashboards/pme-overview.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    expected_jobs = {
+        "fastapi",
+        "postgres",
+        "keycloak",
+        "kafka-order-audit-consumer",
+    }
+    for job in expected_jobs:
+        assert f"job_name: {job}" in prometheus_config
+
+    query_text = " ".join(
+        target.get("expr", "")
+        for panel in dashboard["panels"]
+        for target in panel.get("targets", [])
+    )
+    for job in expected_jobs:
+        assert f'job="{job}"' in query_text or f'job=\"{job}\"' in query_text
+
+    assert "postgres-exporter:v0.21.1@sha256:" in postgres_exporter
+    assert "alerts.yml" in prometheus_config

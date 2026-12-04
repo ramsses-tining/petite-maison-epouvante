@@ -344,6 +344,90 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
+  name: pme-keycloak-demo-users
+  labels:
+    app.kubernetes.io/name: pme-keycloak-demo-users
+spec:
+  backoffLimit: 8
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pme-keycloak-demo-users
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: provision-demo-users
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/scripts/provision-demo-users.py"]
+          env:
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: KEYCLOAK_INTERNAL_URL
+              value: http://keycloak:8080
+            - name: KEYCLOAK_MANAGEMENT_URL
+              value: http://keycloak:9000
+            - name: KEYCLOAK_ADMIN_USERNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-app-config
+                  key: KEYCLOAK_ADMIN_USERNAME
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: KEYCLOAK_ADMIN_PASSWORD
+            - name: PME_CUSTOMER_USERNAME
+              value: client-demo
+            - name: PME_CUSTOMER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: PME_CUSTOMER_PASSWORD
+            - name: PME_ADMIN_USERNAME
+              value: admin-demo
+            - name: PME_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pme-demo-secrets
+                  key: PME_ADMIN_PASSWORD
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: provisioner-script
+              mountPath: /scripts/provision-demo-users.py
+              subPath: provision-demo-users.py
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: provisioner-script
+          configMap:
+            name: pme-demo-user-provisioner
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
   name: pme-kafka-init
   labels:
     app.kubernetes.io/name: pme-kafka-init
