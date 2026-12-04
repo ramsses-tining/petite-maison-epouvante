@@ -40,8 +40,8 @@ def require_claim_and_mount(
 
     content = manifest.read_text(encoding="utf-8")
     template_pattern = re.compile(
-        rf"(?m)^      volumeClaimTemplates:\n"
-        rf"        - metadata:\n"
+        rf"(?m)^  volumeClaimTemplates:\n"
+        rf"    - metadata:\n"
         rf"            name: {re.escape(claim_name)}\s*$"
     )
     mount_pattern = re.compile(
