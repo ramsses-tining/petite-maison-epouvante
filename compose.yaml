@@ -216,15 +216,13 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: "1"
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: "1"
-      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_NUM_PARTITIONS: "3"
       KAFKA_LOG_RETENTION_HOURS: "168"
       KAFKA_MIN_INSYNC_REPLICAS: "1"
     ports:
       - "127.0.0.1:9092:9092"
-    volumes:
-      - kafka_data:/var/lib/kafka/data
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -428,4 +426,3 @@ volumes:
   frontend_dist:
   prometheus_data:
   grafana_data:
-  kafka_data:
