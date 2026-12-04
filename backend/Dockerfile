@@ -34,7 +34,7 @@ COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
 
-RUN python -m pip uninstall -y pip setuptools \
+RUN /usr/local/bin/python -m pip uninstall -y pip setuptools \
     && rm -rf /usr/local/lib/python3.12/ensurepip \
         /usr/local/lib/python3.12/site-packages/pip \
         /usr/local/lib/python3.12/site-packages/pip-*.dist-info \
