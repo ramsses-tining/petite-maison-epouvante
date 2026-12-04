@@ -79,7 +79,6 @@ def verify_published_event(event_id: str) -> None:
         enable_auto_commit=False,
         auto_offset_reset="earliest",
         request_timeout_ms=10_000,
-        api_version_auto_timeout_ms=10_000,
         max_poll_records=100,
     )
     consumer.subscribe([topic])
