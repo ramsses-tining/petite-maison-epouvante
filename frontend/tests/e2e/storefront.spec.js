@@ -233,6 +233,39 @@ test.describe("Parcours réels de la boutique", () => {
     await expect(page.locator(".product-card")).toHaveCount(1);
   });
 
+  test("respecte prefers-reduced-motion en suspendant la boucle d'animation 3D", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      window.__pmeAnimationFrameRequests = 0;
+      const originalRequestAnimationFrame =
+        window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => {
+        window.__pmeAnimationFrameRequests += 1;
+        return originalRequestAnimationFrame(callback);
+      };
+    });
+
+    await page.goto("/");
+    await expect.poll(() =>
+      page.evaluate(() => window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches),
+    ).toBe(true);
+
+    const canvas = page.locator(".hero-3d-stage canvas");
+    await page.waitForTimeout(500);
+
+    if (await canvas.count() === 0) {
+      test.skip(true, "WebGL indisponible dans cet environnement CI.");
+    }
+
+    expect(
+      await page.evaluate(() => window.__pmeAnimationFrameRequests),
+    ).toBe(0);
+  });
+
   test("la scène d'accueil conserve son illustration lorsque WebGL est indisponible", async ({
     page,
   }) => {
