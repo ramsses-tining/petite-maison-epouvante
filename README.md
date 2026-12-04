@@ -42,6 +42,7 @@ La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie
 - [Déploiement de développement, script de démarrage et diagnostic Keycloak](docs/20-deploiement-et-diagnostic.md)
 - [CI/CD et publication des images dans GHCR](docs/23-cicd-et-publication-ghcr.md)
 - [Dépendances reproductibles et mise à jour des lockfiles](docs/25-dependances-reproductibles.md)
+- [Manifests Kubernetes avec Kustomize — laboratoire mono-nœud](docs/30-kustomize-lab.md)
 
 ## Principes de travail
 
@@ -55,5 +56,7 @@ La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie
 ## Environnement
 
 Le projet privilégiera des outils open source et des services gratuits lorsque leurs limites sont compatibles avec le besoin. Les quotas, la persistance des données et la localisation européenne de l'hébergement seront vérifiés avant de retenir un service pour une démonstration durable.
+
+Les manifests Kustomize sous `deploy/k8s/` préparent un laboratoire mono-nœud facultatif ; Docker Compose dans Codespaces reste la méthode de démonstration de référence et aucun cluster hébergé n'est provisionné.
 
 Les instructions de démarrage du backend et de l'environnement local sont dans [docs/06-socle-technique-et-ci.md](docs/06-socle-technique-et-ci.md), [docs/13-authentification-keycloak-oidc.md](docs/13-authentification-keycloak-oidc.md), [docs/15-demarrage-codespaces-et-authentification.md](docs/15-demarrage-codespaces-et-authentification.md) et [docs/16-interface-web-react.md](docs/16-interface-web-react.md).

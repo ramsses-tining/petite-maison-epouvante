@@ -1,0 +1,157 @@
+# Manifests Kubernetes avec Kustomize — laboratoire mono-nœud
+
+Date : 4 décembre 2026  
+Statut : manifests de démonstration validés statiquement par la CI ; aucun cluster n'est déployé.  
+Périmètre : API, frontend, PostgreSQL, Keycloak, Kafka, Outbox, audit, Prometheus et Grafana.
+
+## 1. La règle pour notre projet CESI
+
+**Le Codespace reste l'environnement principal pour développer, démarrer et présenter le site.** La commande à utiliser pour la démonstration reste :
+
+```bash
+bash scripts/dev-up.sh
+```
+
+Pour démarrer le flux Kafka et ses workers en plus de la pile principale :
+
+```bash
+docker compose --profile kafka up --build --detach kafka outbox-relay order-audit-consumer
+docker compose --profile observability ps
+```
+
+Les manifests Kustomize de ce dossier sont une préparation d'architecture et un laboratoire facultatif. Ils ne remplacent pas Compose et ne sont pas nécessaires pour ouvrir le site dans Codespaces. La CI construit le rendu Kustomize et vérifie les références des images, mais **ne crée aucun cluster et ne déploie aucune ressource**.
+
+Aucune VM, aucun VPS, aucun service Kubernetes hébergé, aucune adresse IP payante et aucun stockage cloud ne sont requis ni créés par cette évolution.
+
+## 2. Périmètre volontairement limité
+
+L'overlay `deploy/k8s/overlays/demo` décrit une seule instance de chaque composant :
+
+- PostgreSQL : un StatefulSet, un PVC local de 2 Gio ;
+- Keycloak : un StatefulSet, une instance en mode développement avec H2 local ;
+- Kafka : un broker KRaft combiné contrôleur/broker et un PVC local de 1 Gio ;
+- API, frontend, relais Outbox et consommateur d'audit : un replica chacun ;
+- Prometheus et Grafana : une instance chacun.
+
+Il n'y a pas d'Ingress, de LoadBalancer, de DNS, de TLS géré par Kubernetes ni de réplication multi-nœuds. Les services restent de type ClusterIP et l'accès de laboratoire se fait par `kubectl port-forward`.
+
+Ce profil **n'est pas une architecture HA et n'est pas une configuration de production**. La perte du nœud ou du disque local peut entraîner la perte des données persistées. Keycloak utilise `start-dev` et une base H2, comme le profil Compose actuel. Le frontend utilise le serveur Vite de développement. Kafka fonctionne avec un seul broker et un facteur de réplication de 1.
+
+## 3. Images versionnées utilisées
+
+Les images PME sont celles de la release stable `v0.1.0`, construites en multi-architecture et publiées sur GHCR avec SBOM et attestations de provenance. Les manifests contiennent le tag lisible et le digest OCI immuable.
+
+| Composant | Référence immuable |
+|---|---|
+| API | `ghcr.io/ramsses-tining/petite-maison-epouvante-api:v0.1.0@sha256:34a62ddfb31d601f33706b2a8baede5afe378c4eca3dee673642dc3f8a01b669` |
+| Frontend | `ghcr.io/ramsses-tining/petite-maison-epouvante-frontend:v0.1.0@sha256:58cb82758c072c2ccc06bd82a2e51e34b3cb7ac81f8c8bcab9353f99ea56bb37` |
+| PostgreSQL | `ghcr.io/ramsses-tining/petite-maison-epouvante-postgres:v0.1.0@sha256:bf5df3e0fde0eb76f6f783bcfbbcd035446ab9d30af17bd8f0ca0a6446ebc6bd` |
+| Keycloak | `ghcr.io/ramsses-tining/petite-maison-epouvante-keycloak:v0.1.0@sha256:6b8faa2616c7fb5858e10602573c07684b3e6631b48015434be18d8954894fc2` |
+| Grafana | `ghcr.io/ramsses-tining/petite-maison-epouvante-grafana:v0.1.0@sha256:97f033f2ceccb607a0a4948cb71dab0452ae2ad4c4e88d1fa4f857b8e911d907` |
+| Kafka Native | `apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4` |
+| Prometheus | `prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a` |
+
+Kafka et Prometheus sont des images amont épinglées par digest ; les images applicatives PME sont issues de la CD de release. Aucun tag `latest` ou tag mobile de branche n'est utilisé.
+
+## 4. Structure
+
+```text
+deploy/k8s/
+├── base/
+│   ├── kustomization.yaml
+│   ├── namespace.yaml
+│   ├── configmap.yaml
+│   ├── postgres.yaml
+│   ├── keycloak.yaml
+│   ├── kafka.yaml
+│   ├── application.yaml
+│   ├── workers-jobs.yaml
+│   └── monitoring.yaml
+└── overlays/
+    └── demo/
+        └── kustomization.yaml
+```
+
+Le namespace est `pme-demo`. Les valeurs publiques qui dépendent du Codespace, le realm Keycloak, le dashboard Grafana et les mots de passe ne sont pas stockés dans Git.
+
+## 5. Préparer un laboratoire local existant
+
+Cette procédure suppose que tu disposes déjà d'un cluster **local et jetable** démarré par kind, k3d ou minikube. Elle ne crée aucune machine. Le script refuse volontairement tout contexte Kubernetes qui ne porte pas l'un de ces noms locaux.
+
+Depuis la racine du dépôt :
+
+```bash
+bash scripts/bootstrap-k8s-demo.sh
+```
+
+Le script crée ou met à jour dans ce cluster local :
+- le namespace `pme-demo` ;
+- un Secret généré aléatoirement pour PostgreSQL, Keycloak et Grafana ;
+- la ConfigMap des URLs publiques ;
+- la ConfigMap du realm Keycloak depuis `infra/keycloak/realm-pme.json` ;
+- la ConfigMap des dashboards depuis `infra/observability/grafana/dashboards`.
+
+Les secrets sont conservés dans `.local/k8s-demo-secrets.env` avec des permissions Unix `0600`. Ce fichier est ignoré par Git. Ne le copie pas dans une issue ou une PR. Le script ne lance pas `kubectl apply -k`.
+
+Si aucun cluster local n'existe, arrête-toi là : **n'installe pas de K3s et ne crée pas de machine payante pour ce projet**. Continue à utiliser Docker Compose dans Codespaces.
+
+## 6. Construire et examiner les manifests
+
+La CI utilise Kustomize `5.8.3`, téléchargé depuis la release officielle et vérifié par SHA-256.
+
+```bash
+bash scripts/validate_kustomize.sh
+```
+
+Pour rendre les manifests manuellement avec une installation Kustomize déjà disponible :
+
+```bash
+kustomize build deploy/k8s/overlays/demo
+```
+
+Cette commande ne contacte aucun cluster et n'applique aucune ressource.
+
+## 7. Commandes du laboratoire (uniquement si un cluster local existe)
+
+Après la préparation des ressources locales et seulement sur le cluster jetable :
+
+```bash
+kubectl apply -k deploy/k8s/overlays/demo
+kubectl -n pme-demo wait --for=condition=ready pod -l app.kubernetes.io/name=postgres --timeout=180s
+kubectl -n pme-demo wait --for=condition=ready pod -l app.kubernetes.io/name=keycloak --timeout=300s
+kubectl -n pme-demo wait --for=condition=ready pod -l app.kubernetes.io/name=kafka --timeout=300s
+kubectl -n pme-demo wait --for=condition=complete job/pme-db-migrate --timeout=300s
+kubectl -n pme-demo wait --for=condition=complete job/pme-keycloak-client-config --timeout=300s
+kubectl -n pme-demo wait --for=condition=complete job/pme-kafka-init --timeout=300s
+```
+
+Les services ne sont pas exposés publiquement. Dans des terminaux séparés, ouvrir uniquement les transferts nécessaires :
+
+```bash
+kubectl -n pme-demo port-forward svc/frontend 5173:5173
+kubectl -n pme-demo port-forward svc/keycloak 8081:8080
+kubectl -n pme-demo port-forward svc/grafana 3000:3000
+```
+
+Les identifiants de démonstration Keycloak et Grafana sont générés dans `.local/k8s-demo-secrets.env`. Le compte Keycloak est `admin`. Ne partage jamais le fichier de secrets.
+
+Lorsqu'un Job a déjà terminé et doit être rejoué après une modification, le supprimer explicitement avant de réappliquer les manifests :
+
+```bash
+kubectl -n pme-demo delete job pme-db-migrate pme-keycloak-client-config pme-kafka-init --ignore-not-found
+kubectl apply -k deploy/k8s/overlays/demo
+```
+
+## 8. Validation CI et limites
+
+La CI :
+1. télécharge Kustomize à une version fixe ;
+2. vérifie le SHA-256 de l'archive officielle ;
+3. construit l'overlay `demo` ;
+4. contrôle la présence des ressources attendues ;
+5. vérifie que chaque image Kubernetes est référencée par tag et digest SHA-256 ;
+6. passe les manifests dans le scan IaC Trivy du workflow Security (dont la vérification d'un système de fichiers racine en lecture seule et les volumes temporaires explicitement montés).
+
+La CI ne lance pas les Pods et ne teste pas le comportement d'un cluster réel. La vérification d'intégration fonctionnelle de référence reste celle de Docker Compose, avec migrations, parcours OIDC/PKCE, Playwright, Kafka, Prometheus et Grafana.
+
+Une vraie cible HA demanderait plusieurs domaines de panne indépendants, des stockages adaptés, des sauvegardes externes et des tests de restauration. Ce n'est pas le périmètre de cette PR et cela ne doit pas être acheté ni provisionné pour la présentation CESI actuelle.
