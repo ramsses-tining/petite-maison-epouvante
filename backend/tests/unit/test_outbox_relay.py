@@ -1,11 +1,11 @@
 """Tests unitaires du relais de publication Kafka pour l'Outbox."""
 
 import json
-import pytest
 from collections.abc import Generator
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
