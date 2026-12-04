@@ -81,7 +81,6 @@ def main() -> None:
                 admin.close()
 
 
-
 if __name__ == "__main__":
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO"),
