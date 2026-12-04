@@ -31,7 +31,7 @@ L'overlay `deploy/k8s/overlays/demo` décrit une seule instance de chaque compos
 - Kafka : un broker KRaft combiné contrôleur/broker et un PVC local de 1 Gio ;
 - API, frontend, relais Outbox et consommateur d'audit : un replica chacun ;
 - Prometheus et Grafana : une instance chacun ;
-- postgres_exporter : collecte les métriques PostgreSQL avec un compte dédié en lecture seule ; un Job crée/actualise ce rôle sans exposer son mot de passe ;
+- postgres_exporter : collecte les métriques PostgreSQL avec un compte dédié en lecture seule ; un Job crée/actualise ce rôle, et le mot de passe est monté depuis un Secret Kubernetes en fichier non modifiable (pas en argument ni variable d'environnement) ;
 - Prometheus charge les alertes PME et scrappe les jobs `fastapi`, `postgres`, `keycloak` et `kafka-order-audit-consumer`, avec les mêmes labels que le dashboard Grafana.
 
 Il n'y a pas d'Ingress, de LoadBalancer, de DNS, de TLS géré par Kubernetes ni de réplication multi-nœuds. Les services restent de type ClusterIP et l'accès de laboratoire se fait par `kubectl port-forward`.
@@ -106,7 +106,7 @@ Le script prépare également deux comptes métier dans le realm `pme` : `client
 grep -E '^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=' .local/k8s-demo-secrets.env
 ```
 
-Le compte technique `admin` du realm `master` reste distinct : son mot de passe est `KEYCLOAK_ADMIN_PASSWORD` dans le même fichier.
+Le compte technique `admin` du realm `master` reste distinct : son mot de passe est `KEYCLOAK_ADMIN_PASSWORD` dans le même fichier. Le mot de passe Grafana est `GRAFANA_ADMIN_PASSWORD`. Le script affiche les commandes pour retrouver ces deux valeurs, sans les imprimer dans le terminal.
 
 Les secrets sont conservés dans `.local/k8s-demo-secrets.env` avec des permissions Unix `0600`. Ce fichier est ignoré par Git. Ne le copie pas dans une issue ou une PR. Le script `bootstrap-k8s-demo.sh`, utilisé seul, prépare uniquement les Secrets et ConfigMaps. C'est l'orchestrateur `k8s-demo.sh` qui applique ensuite les manifests avec `kubectl apply -k`.
 

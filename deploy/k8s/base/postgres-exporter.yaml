@@ -30,6 +30,7 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+        fsGroup: 65534
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -38,14 +39,10 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - --datasource.uri=db:5432/petite_maison?sslmode=disable
+            - --datasource.pass-file=/run/secrets/postgres-exporter/password
           env:
             - name: DATA_SOURCE_USER
               value: pme_exporter
-            - name: DATA_SOURCE_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: pme-demo-secrets
-                  key: POSTGRES_EXPORTER_PASSWORD
           ports:
             - name: metrics
               containerPort: 9187
@@ -75,6 +72,18 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: postgres-exporter-password
+              mountPath: /run/secrets/postgres-exporter
+              readOnly: true
+      volumes:
+        - name: postgres-exporter-password
+          secret:
+            secretName: pme-demo-secrets
+            defaultMode: 0440
+            items:
+              - key: POSTGRES_EXPORTER_PASSWORD
+                path: password
 ---
 apiVersion: batch/v1
 kind: Job

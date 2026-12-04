@@ -238,6 +238,9 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
         assert f'job="{job}"' in query_text
 
     assert "postgres-exporter:v0.21.1@sha256:" in postgres_exporter
+    assert "--datasource.pass-file=/run/secrets/postgres-exporter/password" in postgres_exporter
+    assert "DATA_SOURCE_PASS" not in postgres_exporter
+    assert "POSTGRES_EXPORTER_PASSWORD" in postgres_exporter
     assert "alerts.yml" in prometheus_config
 
 
