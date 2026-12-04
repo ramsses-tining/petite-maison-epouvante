@@ -2,6 +2,9 @@
 
 from typing import Any
 
+import pytest
+from kafka.errors import KafkaError, TopicAlreadyExistsError
+
 from app.ops import kafka_topic_init
 
 
@@ -78,8 +81,6 @@ def test_main_does_not_recreate_existing_topics(monkeypatch: Any) -> None:
 def test_main_retries_when_broker_is_temporarily_unavailable(
     monkeypatch: Any,
 ) -> None:
-    from kafka.errors import KafkaError
-
     attempts = 0
     close_calls = 0
     expected = {
@@ -113,8 +114,6 @@ def test_main_retries_when_broker_is_temporarily_unavailable(
 def test_main_treats_topic_created_by_another_initializer_as_success(
     monkeypatch: Any,
 ) -> None:
-    from kafka.errors import TopicAlreadyExistsError
-
     existing: set[str] = set()
     create_calls = 0
 
@@ -162,8 +161,6 @@ def test_main_fails_after_startup_deadline_and_closes_admin(
 
     monkeypatch.setattr(kafka_topic_init, "KafkaAdminClient", lambda **_kwargs: FakeAdmin())
     monkeypatch.setattr(kafka_topic_init, "monotonic", lambda: next(times))
-
-    import pytest
 
     with pytest.raises(RuntimeError, match="après 60 secondes") as error:
         kafka_topic_init.main()
