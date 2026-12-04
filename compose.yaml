@@ -247,6 +247,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       KAFKA_TOPIC_ORDERS_CREATED: orders.created.v1
+      KAFKA_TOPIC_ORDERS_RETRY: orders.created.retry.v1
+      KAFKA_TOPIC_ORDERS_DLQ: orders.created.dlq.v1
     depends_on:
       kafka:
         condition: service_started
@@ -297,6 +299,45 @@ services:
       - ALL
     mem_limit: 256m
 
+
+  order-audit-consumer:
+    image: petite-maison-epouvante-api:0.1.0
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    profiles:
+      - kafka
+    entrypoint:
+      - python
+      - -m
+      - app.events.order_audit_consumer
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-petite_maison}
+      POSTGRES_USER: ${POSTGRES_USER:-pme_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      KAFKA_TOPIC_ORDERS_CREATED: orders.created.v1
+      KAFKA_TOPIC_ORDERS_RETRY: orders.created.retry.v1
+      KAFKA_TOPIC_ORDERS_DLQ: orders.created.dlq.v1
+      KAFKA_CONSUMER_GROUP: pme-order-audit-v1
+    ports:
+      - "127.0.0.1:9109:9109"
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
 
   postgres-exporter-init:
     image: petite-maison-epouvante-postgres:18.7.0-pme.1
