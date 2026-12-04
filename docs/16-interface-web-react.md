@@ -53,6 +53,8 @@ Le panier peut être préparé avant la connexion. La commande et l'historique r
 | Three.js | 0.187.0 |
 | Image Node | `node:26.14.0-trixie-slim`, épinglée par digest SHA-256 |
 
+L'image installe aussi des versions Debian exactes des paquets `libzstd1`, `libssl3t64` et `openssl-provider-legacy`. Ces correctifs système sont explicitement épinglés dans `frontend/Dockerfile` afin que le scan Trivy ne retrouve pas les versions vulnérables héritées de l'image Node.
+
 Les versions directes sont déclarées sans plage flottante dans `frontend/package.json`. Le Dockerfile n'utilise pas de tag `latest`.
 
 ## 3. Appels API et sécurité
