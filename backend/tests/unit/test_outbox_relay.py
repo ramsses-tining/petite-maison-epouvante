@@ -485,7 +485,7 @@ def test_outbox_smoke_fails_when_published_message_cannot_be_found(
             self.closed = True
 
     consumer = EmptyConsumer()
-    times = iter((0.0, 0.0, 46.0))
+    times = iter((0.0, 0.0, 0.0, 0.0, 46.0))
     monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
     monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", lambda **_kwargs: consumer)
     monkeypatch.setattr(kafka_outbox_smoke, "monotonic", lambda: next(times))
