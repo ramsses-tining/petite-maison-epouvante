@@ -13,7 +13,7 @@ flowchart LR
     Relay -->|"published_at"| DB
 ~~~
 
-Le worker partage l'image API PME ; seule sa commande de démarrage diffère. L'image Kafka est l'image officielle Apache, épinglée par digest dans Compose et analysée par Trivy. La CD GHCR continue donc de publier les cinq images PME existantes, sans créer de package broker distinct.
+Le worker partage l'image API PME ; seule sa commande de démarrage diffère. Le broker local utilise l'image officielle Apache Kafka Native 4.4.0, épinglée par digest. Apache la réserve explicitement au développement et aux tests ; cela correspond à notre profil Compose, tandis que la cible hébergée restera Strimzi sur K3s. La CD GHCR continue de publier les cinq images PME existantes, sans créer de package broker distinct.
 
 ## Contrat de message
 
@@ -42,12 +42,11 @@ Cette livraison reste au moins une fois. Si Kafka acquitte un message puis que l
 ~~~bash
 docker compose --profile kafka up --build --detach kafka outbox-relay
 docker compose logs -f kafka outbox-relay
-docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --describe --topic orders.created.v1
-docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic orders.created.v1 --from-beginning --property print.key=true
+docker compose exec -T outbox-relay python -m app.ops.kafka_topic_init
 docker compose --profile kafka stop outbox-relay kafka-init kafka
 ~~~
 
-Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
+Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
 
 ## CI, sécurité et CD
 
