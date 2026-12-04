@@ -150,11 +150,16 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
+            - name: postgres-exporter-tmp
+              mountPath: /tmp
             - name: exporter-init-sql
               mountPath: /scripts/create-exporter-role.sql
               subPath: create-exporter-role.sql
               readOnly: true
       volumes:
+        - name: postgres-exporter-tmp
+          emptyDir:
+            sizeLimit: 64Mi
         - name: exporter-init-sql
           configMap:
             name: pme-postgres-exporter-init

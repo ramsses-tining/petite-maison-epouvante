@@ -25,7 +25,7 @@ def request(
     *,
     method: str = "GET",
     token: str | None = None,
-    payload: dict[str, object] | None = None,
+    payload: dict[str, object] | list[dict[str, object]] | None = None,
     form: dict[str, str] | None = None,
     expected_status: tuple[int, ...] = (200,),
 ) -> tuple[dict[str, str], bytes]:
@@ -151,7 +151,7 @@ def ensure_role(token: str, user_id: str, role_name: str) -> None:
         f"/admin/realms/{REALM}/users/{quote(user_id, safe='')}/role-mappings/realm",
         method="POST",
         token=token,
-        payload=role if isinstance(role, dict) else None,
+        payload=[role],
         expected_status=(204,),
     )
 
@@ -183,6 +183,14 @@ def provision_user(
     if not isinstance(user, dict) or not isinstance(user.get("id"), str):
         raise RuntimeError(f"Impossible de créer ou retrouver le compte {username}.")
     user_id = user["id"]
+    if user.get("enabled") is not True:
+        request(
+            f"/admin/realms/{REALM}/users/{quote(user_id, safe='')}",
+            method="PUT",
+            token=token,
+            payload={"enabled": True},
+            expected_status=(204,),
+        )
 
     # Keep the credentials aligned with the local mode-0600 secret file.
     request(

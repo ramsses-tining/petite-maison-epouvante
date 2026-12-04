@@ -110,7 +110,7 @@ Le compte technique `admin` du realm `master` reste distinct : son mot de passe 
 
 Les secrets sont conservés dans `.local/k8s-demo-secrets.env` avec des permissions Unix `0600`. Ce fichier est ignoré par Git. Ne le copie pas dans une issue ou une PR. Le script `bootstrap-k8s-demo.sh`, utilisé seul, prépare uniquement les Secrets et ConfigMaps. C'est l'orchestrateur `k8s-demo.sh` qui applique ensuite les manifests avec `kubectl apply -k`.
 
-Le cluster k3d tourne dans Docker-in-Docker du Dev Container. Aucune VM ni ressource cloud n'est créée. La création du cluster garde le contexte courant de kubectl inchangé ; les commandes s'adressent explicitement au contexte `k3d-pme-demo`. Le script attend aussi le Job du compte postgres_exporter et du provisionnement des deux comptes métier. Il vérifie que les quatre cibles Prometheus métier sont effectivement en état `UP` et que PostgreSQL répond à l'exporter avant d'afficher les accès.
+Le cluster k3d tourne dans Docker-in-Docker du Dev Container. Aucune VM ni ressource cloud n'est créée. La création du cluster garde le contexte courant de kubectl inchangé ; les commandes s'adressent explicitement au contexte `k3d-pme-demo`. À chaque lancement, l'orchestrateur supprime puis recrée les Jobs ponctuels (migrations, configuration OIDC, comptes, topics Kafka et rôle exporter). Ces tâches sont idempotentes : elles reprennent l'état existant et ne réinitialisent pas les stocks ni les comptes déjà présents. Le script attend les Jobs, les Deployments, puis les premières collectes Prometheus. Il vérifie que les quatre cibles métier sont en état `UP`, que `pg_up=1` et que les règles d'alerte sont chargées avant d'afficher les accès.
 
 ## 6. Construire et examiner les manifests
 

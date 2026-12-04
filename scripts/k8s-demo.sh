@@ -316,6 +316,9 @@ print_urls() {
   printf 'Grafana     : %s (compte admin)\n' "$grafana"
   printf 'Prometheus  : %s\n' "$prometheus"
   printf 'Secrets     : %s/.local/k8s-demo-secrets.env\n' "$ROOT_DIR"
+  printf 'Compte client : client-demo (rôle customer)\n'
+  printf 'Compte admin métier : admin-demo (rôles customer, admin)\n'
+  printf 'Pour lire les mots de passe : grep -E \'^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=\' .local/k8s-demo-secrets.env\n'
   printf 'Logs        : %s\n' "$LOG_DIR"
   printf '\nLes ports Codespaces restent privés par défaut.\n'
   printf 'Pour arrêter les accès et mettre le cluster en pause : bash scripts/k8s-demo.sh stop\n'
@@ -357,6 +360,15 @@ run_up() {
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
+
+  log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
+  kube -n "$NAMESPACE" delete job \
+    pme-db-migrate \
+    pme-keycloak-client-config \
+    pme-keycloak-demo-users \
+    pme-kafka-init \
+    pme-postgres-exporter-init \
+    --ignore-not-found
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   kube apply -k deploy/k8s/overlays/demo
