@@ -1,0 +1,180 @@
+import { randomBytes } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+const API_URL = process.env.E2E_API_URL || "http://127.0.0.1:8000";
+
+function requiredEnvironment(name) {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`La variable ${name} n'est pas définie par le global setup.`);
+  }
+  return value;
+}
+
+async function signIn(page, username, password) {
+  await page.goto("/");
+  await page.locator(".header-account").getByRole("button", {
+    name: /Se connecter/,
+  }).click();
+
+  await page.locator('input[name="username"]').fill(username);
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator("#kc-login").click();
+
+  await expect(page.locator(".account-name")).toContainText(username, {
+    timeout: 30_000,
+  });
+  await expect(page.locator(".profile-summary")).toContainText(
+    `Bienvenue, ${username}.`,
+    { timeout: 30_000 },
+  );
+}
+
+test.describe("Parcours réels de la boutique", () => {
+  test("un client se connecte, commande un article et ne peut pas accéder à l'administration", async ({
+    page,
+    request,
+  }) => {
+    const username = requiredEnvironment("E2E_CUSTOMER_USERNAME");
+    const password = requiredEnvironment("E2E_CUSTOMER_PASSWORD");
+    let customerAuthorization = "";
+
+    page.on("request", (browserRequest) => {
+      if (browserRequest.url().includes("/api/auth/me")) {
+        customerAuthorization = browserRequest.headers().authorization || "";
+      }
+    });
+
+    const anonymousResponse = await request.get(
+      `${API_URL}/admin/products?limit=100`,
+    );
+    expect(anonymousResponse.status()).toBe(401);
+
+    await signIn(page, username, password);
+
+    await expect(
+      page.getByRole("link", { name: "Administration" }),
+    ).toHaveCount(0);
+    await expect(page.locator("#administration")).toHaveCount(0);
+
+    await expect.poll(() => customerAuthorization).toMatch(/^Bearer\s+\S+/);
+    const forbiddenResponse = await request.get(
+      `${API_URL}/admin/products?limit=100`,
+      { headers: { Authorization: customerAuthorization } },
+    );
+    expect(forbiddenResponse.status()).toBe(403);
+
+    const productCard = page.locator(".product-card").filter({
+      hasText: "PME-DEMO-001",
+    });
+    await expect(productCard).toBeVisible();
+    const addButton = productCard.getByRole("button", {
+      name: /Ajouter au panier/,
+    });
+    await expect(addButton).toBeEnabled();
+    await addButton.click();
+
+    await expect(page.locator("#panier .cart-item")).toHaveCount(1);
+    await page.locator("#panier").getByRole("button", {
+      name: "Confirmer la commande",
+    }).click();
+
+    await expect(page.locator(".order-confirmation")).toContainText(
+      "Commande enregistrée",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator("#espace-client .order-card")).toHaveCount(1);
+
+    await page.locator(".header-account").getByRole("button", {
+      name: "Déconnexion",
+    }).click();
+    await expect(
+      page.locator(".header-account").getByRole("button", {
+        name: /Se connecter/,
+      }),
+    ).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("un administrateur crée un produit, ajuste son stock puis le désactive", async ({
+    page,
+    request,
+  }) => {
+    const username = requiredEnvironment("E2E_ADMIN_USERNAME");
+    const password = requiredEnvironment("E2E_ADMIN_PASSWORD");
+    const sku = `PME-E2E-${randomBytes(4).toString("hex").toUpperCase()}`;
+    const initialName = "Objet de test E2E";
+    const updatedName = "Objet de test E2E désactivé";
+
+    await signIn(page, username, password);
+
+    await expect(
+      page.getByRole("link", { name: "Administration" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Les coulisses/ }),
+    ).toBeVisible();
+
+    const productForm = page.locator(".admin-product-form");
+    await productForm.getByLabel("SKU").fill(sku);
+    await productForm.getByLabel("Nom du produit").fill(initialName);
+    await productForm.getByLabel("Description").fill(
+      "Produit créé par le test navigateur automatisé.",
+    );
+    await productForm.getByLabel("Prix").fill("12.50");
+    await productForm.getByLabel("Devise (ISO)").fill("EUR");
+    await productForm.getByRole("button", {
+      name: "Créer le produit",
+    }).click();
+
+    await expect(page.locator(".admin-feedback")).toContainText(
+      "Le produit a été créé.",
+      { timeout: 20_000 },
+    );
+
+    const stockRow = page.locator(".admin-stock-table tbody tr").filter({
+      hasText: sku,
+    });
+    await expect(stockRow).toBeVisible({ timeout: 20_000 });
+    await stockRow.getByRole("button", { name: "Ajuster" }).click();
+
+    await page.getByLabel("Variation entière (+ / −)").fill("3");
+    await page.getByLabel("Motif obligatoire").fill("Réception E2E");
+    await page.getByRole("button", {
+      name: "Valider le mouvement",
+    }).click();
+
+    await expect(page.locator(".admin-feedback")).toContainText(
+      "3 unité(s) ajoutée(s) au stock.",
+      { timeout: 20_000 },
+    );
+    await expect(stockRow.locator(".admin-quantity")).toHaveText("3");
+    await expect(page.locator(".admin-movement-table")).toContainText(
+      "Réception E2E",
+    );
+
+    const productRow = page.locator(".admin-card").first()
+      .locator("tbody tr")
+      .filter({ hasText: sku });
+    await expect(productRow).toBeVisible();
+    await productRow.getByRole("button", { name: "Modifier" }).click();
+
+    await page.getByLabel("Nom du produit").fill(updatedName);
+    await page.getByLabel("Produit visible dans le catalogue public").uncheck();
+    await page.getByRole("button", {
+      name: "Enregistrer les modifications",
+    }).click();
+
+    const updatedProductRow = page.locator(".admin-card").first()
+      .locator("tbody tr")
+      .filter({ hasText: sku });
+    await expect(updatedProductRow).toContainText(updatedName);
+    await expect(updatedProductRow).toContainText("Inactif");
+
+    const publicResponse = await request.get(
+      `${API_URL}/products?limit=100`,
+    );
+    expect(publicResponse.ok()).toBeTruthy();
+    const publicProducts = await publicResponse.json();
+    expect(publicProducts.some((product) => product.sku === sku)).toBe(false);
+  });
+});
