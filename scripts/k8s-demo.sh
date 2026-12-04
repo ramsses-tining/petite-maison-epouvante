@@ -401,10 +401,52 @@ run_up() {
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
 
-  log "Vérification des cibles Prometheus de l'API, PostgreSQL, Keycloak et Kafka"
-  local targets_json
-  targets_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active")"
-  printf '%s' "$targets_json" | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]["activeTargets"]; expected={"fastapi","postgres","keycloak","kafka-order-audit-consumer"}; states={t["labels"].get("job"):t["health"] for t in d}; missing=expected-set(states); down={name:states.get(name) for name in expected if states.get(name)!="up"}; assert not missing and not down, f"Cibles Prometheus manquantes={sorted(missing)}, indisponibles={down}"; print("Prometheus : 4 cibles métier en état UP.")'
+  log "Vérification des cibles Prometheus, de PostgreSQL et des alertes"
+  local targets_json query_json rules_json
+  local prometheus_ready="false"
+  for attempt in {1..30}; do
+    targets_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active" 2>/dev/null || true)"
+    if [[ -n "$targets_json" ]] && printf '%s' "$targets_json" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)["data"]["activeTargets"]
+expected = {"fastapi", "postgres", "keycloak", "kafka-order-audit-consumer"}
+states = {target["labels"].get("job"): target["health"] for target in data}
+missing = expected - set(states)
+down = {name: states.get(name) for name in expected if states.get(name) != "up"}
+if missing or down:
+    raise SystemExit(f"Cibles manquantes={sorted(missing)}, indisponibles={down}")
+' >/dev/null 2>&1; then
+      query_json="$(curl --fail --silent --show-error --get --data-urlencode 'query=pg_up' "http://127.0.0.1:9090/api/v1/query" 2>/dev/null || true)"
+      if [[ -n "$query_json" ]] && printf '%s' "$query_json" | python3 -c '
+import json, sys
+results = json.load(sys.stdin).get("data", {}).get("result", [])
+values = [
+    float(item["value"][1])
+    for item in results
+    if isinstance(item.get("value"), list) and len(item["value"]) == 2
+]
+if not any(value == 1.0 for value in values):
+    raise SystemExit("pg_up n'indique pas une connexion PostgreSQL valide.")
+' >/dev/null 2>&1; then
+        rules_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/rules?type=alert" 2>/dev/null || true)"
+        if [[ -n "$rules_json" ]] && printf '%s' "$rules_json" | python3 -c '
+import json, sys
+groups = json.load(sys.stdin).get("data", {}).get("groups", [])
+names = {rule.get("name") for group in groups for rule in group.get("rules", [])}
+required = {"PmeScrapeTargetDown", "PmePostgresUnavailable", "PmeKafkaOrderConsumerDeadLettered"}
+missing = required - names
+if missing:
+    raise SystemExit(f"Règles Prometheus absentes : {sorted(missing)}")
+' >/dev/null 2>&1; then
+          prometheus_ready="true"
+          break
+        fi
+      fi
+    fi
+    sleep 2
+  done
+  [[ "$prometheus_ready" == "true" ]] || die "Prometheus n'a pas rendu UP les quatre cibles, confirmé pg_up=1 et chargé les alertes dans les 60 secondes."
+  log "Prometheus : 4 cibles métier UP, PostgreSQL joignable et règles d'alerte chargées."
 
   local keycloak_code
   keycloak_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8081/realms/pme/.well-known/openid-configuration" || true)"

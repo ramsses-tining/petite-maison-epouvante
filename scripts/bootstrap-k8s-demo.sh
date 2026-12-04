@@ -68,7 +68,7 @@ fi
 for secret_name in POSTGRES_EXPORTER_PASSWORD PME_CUSTOMER_PASSWORD PME_ADMIN_PASSWORD; do
   if ! grep -q "^\${secret_name}=." "$SECRET_FILE"; then
     umask 077
-    printf '%s=%s\\n' "$secret_name" "$(openssl rand -hex 32)" >> "$SECRET_FILE"
+    printf '%s=%s\n' "$secret_name" "$(openssl rand -hex 32)" >> "$SECRET_FILE"
   fi
 done
 chmod 600 "$SECRET_FILE"
