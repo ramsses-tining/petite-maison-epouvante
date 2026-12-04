@@ -127,18 +127,13 @@ ensure_k3d() {
   command -v curl >/dev/null 2>&1 || die "curl est requis."
   command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
 
-  local arch checksum tmp
+  local arch asset tmp expected
   case "$(uname -m)" in
-    x86_64)
-      arch="amd64"
-      checksum="06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0"
-      ;;
-    aarch64|arm64)
-      arch="arm64"
-      checksum="03cde5cf23e6e8e67de5a039ecf26e5b85aca82fba3e5d13dadf904cd218a250"
-      ;;
+    x86_64) arch="amd64" ;;
+    aarch64|arm64) arch="arm64" ;;
     *) die "Architecture Linux non prise en charge pour k3d : $(uname -m)." ;;
   esac
+  asset="k3d-linux-$arch"
 
   if [[ -x "$K3D_BIN" ]] && "$K3D_BIN" version 2>/dev/null | grep -Fq "$K3D_VERSION"; then
     return
@@ -146,9 +141,13 @@ ensure_k3d() {
 
   tmp="$(mktemp -d)"
   log "Installation locale de k3d $K3D_VERSION (binaire contrôlé par SHA-256)"
-  curl --fail --location --retry 3 --retry-delay 2 "https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION/k3d-linux-$arch" --output "$tmp/k3d"
-  printf '%s  %s\n' "$checksum" "$tmp/k3d" | sha256sum --check --status || die "Checksum SHA-256 k3d invalide."
-  install -m 0755 "$tmp/k3d" "$K3D_BIN"
+  local release_url="https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION"
+  curl --fail --location --retry 3 --retry-delay 2 "$release_url/$asset" --output "$tmp/$asset"
+  curl --fail --location --retry 3 --retry-delay 2 "$release_url/checksums.txt" --output "$tmp/checksums.txt"
+  expected="$(awk -v asset="$asset" '$2 == asset { print $1 }' "$tmp/checksums.txt")"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Checksum SHA-256 officiel introuvable pour $asset."
+  printf '%s  %s\n' "$expected" "$tmp/$asset" | sha256sum --check --status || die "Checksum SHA-256 k3d invalide."
+  install -m 0755 "$tmp/$asset" "$K3D_BIN"
   rm -rf "$tmp"
 }
 
@@ -170,10 +169,10 @@ ensure_cluster() {
     "$K3D_BIN" cluster start "$CLUSTER_NAME"
   else
     log "Création du cluster k3d local $CLUSTER_NAME avec $K3S_IMAGE"
-    "$K3D_BIN" cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --servers 1 --agents 0 --no-lb --wait --timeout 240s --kubeconfig-switch-context=false
+    "$K3D_BIN" cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --servers 1 --agents 0 --no-lb --wait --timeout 240s --kubeconfig-update-default --kubeconfig-switch-context=false
   fi
 
-  "$K3D_BIN" kubeconfig merge "$CLUSTER_NAME" --kubeconfig-switch-context=false >/dev/null
+  "$K3D_BIN" kubeconfig merge "$CLUSTER_NAME" --kubeconfig-merge-default --kubeconfig-switch-context=false >/dev/null
   kube config get-contexts -o name | grep -Fxq "$TARGET_CONTEXT" || die "Le contexte $TARGET_CONTEXT n'a pas été créé dans kubeconfig."
 }
 

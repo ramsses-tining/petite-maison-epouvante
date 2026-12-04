@@ -82,7 +82,7 @@ kubectl "${kubectl_context_args[@]}" create secret generic pme-demo-secrets \
   --namespace "$NAMESPACE" \
   --from-env-file="$SECRET_FILE" \
   --dry-run=client \
-  -o yaml | kubectl apply -f -
+  -o yaml | kubectl "${kubectl_context_args[@]}" apply -f -
 
 kubectl "${kubectl_context_args[@]}" create configmap pme-public-urls \
   --namespace "$NAMESPACE" \
@@ -91,19 +91,19 @@ kubectl "${kubectl_context_args[@]}" create configmap pme-public-urls \
   --from-literal="API_PUBLIC_URL=$API_PUBLIC_URL" \
   --from-literal="CODESPACES=$CODESPACES_VALUE" \
   --dry-run=client \
-  -o yaml | kubectl apply -f -
+  -o yaml | kubectl "${kubectl_context_args[@]}" apply -f -
 
 kubectl "${kubectl_context_args[@]}" create configmap pme-keycloak-realm \
   --namespace "$NAMESPACE" \
   --from-file=realm-pme.json=infra/keycloak/realm-pme.json \
   --dry-run=client \
-  -o yaml | kubectl apply -f -
+  -o yaml | kubectl "${kubectl_context_args[@]}" apply -f -
 
 kubectl "${kubectl_context_args[@]}" create configmap pme-grafana-dashboards \
   --namespace "$NAMESPACE" \
   --from-file=infra/observability/grafana/dashboards \
   --dry-run=client \
-  -o yaml | kubectl apply -f -
+  -o yaml | kubectl "${kubectl_context_args[@]}" apply -f -
 
 echo "Configuration de démonstration préparée sur le contexte local : $context"
 echo "Namespace : $NAMESPACE"

@@ -116,7 +116,8 @@ def test_bootstrap_can_target_explicit_local_context_without_switching_current_c
     calls = call_log.read_text(encoding="utf-8").splitlines()
     assert all("production-eks" not in call for call in calls)
     assert all("config current-context" not in call for call in calls)
-    assert any(call.startswith("--context k3d-pme-demo apply -f -") for call in calls)
+    assert all(call.startswith("--context k3d-pme-demo ") for call in calls)
+    assert sum(call.startswith("--context k3d-pme-demo apply -f -") for call in calls) == 5
     assert any(
         call.startswith("--context k3d-pme-demo create secret generic pme-demo-secrets")
         for call in calls
