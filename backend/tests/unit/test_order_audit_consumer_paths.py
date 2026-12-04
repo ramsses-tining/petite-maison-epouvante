@@ -1,7 +1,7 @@
 """Tests des chemins de reprise, d'idempotence et d'arrêt du consumer Kafka."""
 
-from collections.abc import Generator
 import json
+from collections.abc import Generator
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -17,6 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
 from app.events import order_audit_consumer as worker
+from app.events.contracts import parse_order_created_event
 from app.models.order_event_audit import OrderEventAudit
 
 
@@ -239,8 +240,6 @@ def test_persist_order_event_treats_concurrent_primary_key_conflict_as_duplicate
             return FakeSession()
 
     envelope = build_envelope()
-    from app.events.contracts import parse_order_created_event
-
     parsed = parse_order_created_event(json.dumps(envelope).encode("utf-8"))
 
     assert worker.persist_order_event(FakeFactory(), parsed) is False  # type: ignore[arg-type]
@@ -249,8 +248,6 @@ def test_persist_order_event_treats_concurrent_primary_key_conflict_as_duplicate
 def test_handle_record_processes_and_deduplicates_a_valid_event(
     session_factory: sessionmaker[Session],
 ) -> None:
-    from app.events.contracts import parse_order_created_event
-
     envelope = build_envelope()
     record = make_record(value=json.dumps(envelope).encode("utf-8"))
     producer = RecordingProducer()
