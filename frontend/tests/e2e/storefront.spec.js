@@ -88,12 +88,6 @@ test.describe("Parcours réels de la boutique", () => {
     }).click();
     await expect(cartItem.locator(".quantity-control span")).toHaveText("1");
 
-    await cartItem.getByRole("button", { name: "Retirer" }).click();
-    await expect(page.locator("#panier .cart-item")).toHaveCount(0);
-
-    // Reconstituer une sélection d'une unité pour tester le checkout.
-    await addButton.click();
-    await expect(page.locator("#panier .cart-item")).toHaveCount(1);
     await page.locator("#panier").getByRole("button", {
       name: "Confirmer la commande",
     }).click();
@@ -112,6 +106,30 @@ test.describe("Parcours réels de la boutique", () => {
         name: /Se connecter/,
       }),
     ).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("un client peut retirer un article du panier", async ({ page }) => {
+    const username = requiredEnvironment("E2E_CUSTOMER_USERNAME");
+    const password = requiredEnvironment("E2E_CUSTOMER_PASSWORD");
+
+    await signIn(page, username, password);
+
+    const productCard = page.locator(".product-card").filter({
+      hasText: "PME-DEMO-001",
+    });
+    const addButton = productCard.getByRole("button", {
+      name: /Ajouter au panier/,
+    });
+    await expect(addButton).toBeEnabled();
+    await addButton.click();
+
+    const cartItem = page.locator("#panier .cart-item");
+    await expect(cartItem).toHaveCount(1);
+    await cartItem.getByRole("button", { name: "Retirer" }).click();
+    await expect(cartItem).toHaveCount(0);
+    await expect(page.locator("#panier [role='status']")).toContainText(
+      "L'article a été retiré du panier.",
+    );
   });
 
   test("un administrateur crée un produit, ajuste son stock puis le désactive", async ({
