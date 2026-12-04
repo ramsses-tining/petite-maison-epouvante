@@ -1,6 +1,7 @@
 """Tests unitaires du relais de publication Kafka pour l'Outbox."""
 
 import json
+import sys
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -496,3 +497,84 @@ def test_outbox_smoke_fails_when_published_message_cannot_be_found(
     assert consumer.closed is True
     with outbox_session_factory() as session:
         assert session.get(OutboxEvent, event.id) is not None
+
+
+def test_worker_main_waits_when_outbox_is_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeStopEvent:
+        stopped = False
+        delays: list[float] = []
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def wait(self, delay: float) -> None:
+            self.delays.append(delay)
+            self.stopped = True
+
+    class ClosableProducer:
+        closed = False
+
+        def close(self, *, timeout: float) -> None:
+            assert timeout == 30.0
+            self.closed = True
+
+    stop_event = FakeStopEvent()
+    stop_event.delays = []
+    producer = ClosableProducer()
+    monkeypatch.setattr(outbox_relay, "Event", lambda: stop_event)
+    monkeypatch.setattr(outbox_relay.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(outbox_relay, "_build_producer", lambda *_args: producer)
+    monkeypatch.setattr(
+        outbox_relay,
+        "publish_pending_batch",
+        lambda *_args, **_kwargs: outbox_relay.BatchResult(
+            attempted=0,
+            published=0,
+            failed=False,
+        ),
+    )
+    monkeypatch.setenv("OUTBOX_POLL_INTERVAL_SECONDS", "3")
+
+    outbox_relay.main()
+
+    assert stop_event.delays == [3.0]
+    assert producer.closed is True
+
+
+def test_outbox_smoke_cli_seed_action(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(sys, "argv", ["kafka_outbox_smoke", "seed"])
+    monkeypatch.setattr(kafka_outbox_smoke, "seed_event", lambda: calls.append("seed"))
+
+    kafka_outbox_smoke.main()
+
+    assert calls == ["seed"]
+
+
+def test_outbox_smoke_cli_verify_requires_event_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["kafka_outbox_smoke", "verify"])
+
+    with pytest.raises(SystemExit):
+        kafka_outbox_smoke.main()
+
+
+def test_outbox_smoke_cli_verifies_requested_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(sys, "argv", ["kafka_outbox_smoke", "verify", "event-123"])
+    monkeypatch.setattr(
+        kafka_outbox_smoke,
+        "verify_published_event",
+        lambda event_id: calls.append(event_id),
+    )
+
+    kafka_outbox_smoke.main()
+
+    assert calls == ["event-123"]
