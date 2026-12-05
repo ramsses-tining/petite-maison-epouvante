@@ -1,7 +1,7 @@
-# Manifests Kubernetes avec Kustomize — laboratoire mono-nœud
+# Manifests Kubernetes avec Kustomize — laboratoire multi-nœuds
 
 Date : 4 décembre 2026  
-Statut : manifests validés statiquement par la CI ; orchestrateur disponible pour déployer le laboratoire local K3d dans Codespaces.  
+Statut : manifests validés statiquement et déploiement K3d multi-nœuds contrôlé par la CI ; recette locale Codespaces décrite dans docs/36-laboratoire-k3d-multi-noeuds.md.  
 Périmètre : API, frontend, PostgreSQL, Keycloak, Kafka, Outbox, audit, Prometheus et Grafana.
 
 ## 1. La règle pour notre projet CESI
@@ -18,25 +18,25 @@ Pour démarrer le laboratoire Kubernetes local complet en une seule commande :
 bash scripts/k8s-demo.sh
 ```
 
-Ce second parcours crée ou réutilise un cluster K3d dans Docker-in-Docker, applique les manifests, attend les services et Jobs, vérifie le catalogue et les stocks, puis lance les port-forward vers les interfaces. Le laboratoire Kubernetes est séparé du cycle Compose quotidien afin de ne consommer ses ressources que lorsque tu en as besoin. La CI valide la configuration mais ne crée pas de cluster dans GitHub Actions.
+Ce second parcours crée ou réutilise le cluster K3d unique `pme-demo` dans Docker-in-Docker : trois serveurs K3s/etcd et trois agents par défaut. Il applique les manifests, attend les services et Jobs, vérifie le catalogue et les stocks, contrôle la répartition des workloads sur les agents, puis lance les port-forward vers les interfaces. Le laboratoire Kubernetes utilise le même contexte applicatif à chaque lancement et reste séparé du cycle Compose quotidien afin de ne consommer ses ressources que lorsque tu en as besoin. Un workflow runtime CI crée un cluster éphémère avec trois serveurs et un agent pour valider le déploiement et le quorum etcd.
 
 Aucune VM, aucun VPS, aucun service Kubernetes hébergé, aucune adresse IP payante et aucun stockage cloud ne sont requis ni créés par cette évolution.
 
-## 2. Périmètre volontairement limité
+## 2. Périmètre du profil de démonstration
 
-L'overlay `deploy/k8s/overlays/demo` décrit une seule instance de chaque composant :
+L'overlay `deploy/k8s/overlays/demo` déploie l'application dans le namespace `pme-demo` sur le cluster unique multi-nœuds :
 
-- PostgreSQL : un StatefulSet, un PVC de 2 Gio monté sur `/var/lib/postgresql` (même répertoire de données que Compose) ;
-- Keycloak : un StatefulSet, une instance en mode développement avec H2 local ;
-- Kafka : un broker KRaft combiné contrôleur/broker et un PVC local de 1 Gio ;
-- API, frontend, relais Outbox et consommateur d'audit : un replica chacun ;
-- Prometheus et Grafana : une instance chacun ;
-- postgres_exporter : collecte les métriques PostgreSQL avec un compte dédié en lecture seule ; un Job crée/actualise ce rôle, et le mot de passe est monté depuis un Secret Kubernetes en fichier non modifiable (pas en argument ni variable d'environnement) ;
-- Prometheus charge les alertes PME et scrappe les jobs `fastapi`, `postgres`, `keycloak` et `kafka-order-audit-consumer`, avec les mêmes labels que le dashboard Grafana.
+- **Control plane :** trois serveurs K3s avec etcd embarqué ; un serveur secondaire peut être arrêté dans le test de quorum sans perdre la majorité.
+- **Workers :** trois agents par défaut dans Codespaces. Les workloads applicatifs sont planifiés sur les agents, pas sur les serveurs.
+- **API, frontend, relais Outbox et consommateur d'audit :** deux réplicas chacun, répartis par hostname et protégés par un PodDisruptionBudget conservant au moins un Pod disponible lors d'une éviction volontaire.
+- **PostgreSQL :** un StatefulSet et un PVC local de 2 Gio ; pas de réplication de base dans ce profil.
+- **Keycloak :** une instance en mode développement avec H2 local.
+- **Kafka :** un broker KRaft combiné contrôleur/broker et un PVC local de 1 Gio ; facteur de réplication 1.
+- **Prometheus, Grafana et postgres_exporter :** une instance chacun ; Prometheus collecte les métriques applicatives, PostgreSQL, Keycloak et Kafka.
 
-Il n'y a pas d'Ingress, de LoadBalancer, de DNS, de TLS géré par Kubernetes ni de réplication multi-nœuds. Les services restent de type ClusterIP et l'accès de laboratoire se fait par `kubectl port-forward`.
+Il n'y a pas d'Ingress, de LoadBalancer, de DNS ni de TLS géré par Kubernetes. Les services restent de type ClusterIP et l'accès de laboratoire se fait par les port-forward privés de Codespaces.
 
-Ce profil **n'est pas une architecture HA et n'est pas une configuration de production**. La perte du nœud ou du disque local peut entraîner la perte des données persistées. Keycloak utilise `start-dev` et une base H2, comme le profil Compose actuel. Le frontend utilise le serveur Vite de développement. Kafka fonctionne avec un seul broker et un facteur de réplication de 1.
+Ce profil démontre un control plane K3s multi-serveurs, la planification sur plusieurs agents et la résilience des réplicas stateless. **Ce n'est pas une HA complète de production** : les six nœuds K3d partagent un seul hôte Codespaces, les zones sont simulées par des labels, et PostgreSQL, Keycloak et Kafka restent des instances uniques avec du stockage local. Les manifests CloudNativePG, Strimzi et CSI de `deploy/k3s` préparent la couche de données HA ; leur activation requiert un stockage adapté et ne doit pas être confondue avec le profil de démonstration courant.
 
 ## 3. Images versionnées utilisées
 
@@ -77,7 +77,7 @@ Le namespace est `pme-demo`. Les valeurs publiques qui dépendent du Codespace, 
 
 ## 5. Préparer un laboratoire local existant
 
-Le chemin recommandé est désormais le script orchestrateur. Par défaut, il crée/réutilise un cluster k3d dédié nommé pme-demo, avec une version fixe de k3d et une image K3s versionnée. Il vérifie le moteur Docker avant toute création de cluster.
+Le chemin recommandé est désormais le script orchestrateur. Par défaut, il crée/réutilise l'unique cluster K3d du projet nommé `pme-demo`, avec trois serveurs et trois agents dans Codespaces, une version fixe de K3d et une image K3s versionnée. Il vérifie le moteur Docker avant toute création de cluster et refuse de convertir implicitement l'ancien cluster mono-serveur.
 
 ```bash
 bash scripts/k8s-demo.sh
@@ -152,13 +152,13 @@ kubectl -n pme-demo port-forward svc/grafana 3000:3000
 
 Les identifiants de démonstration Keycloak et Grafana sont générés dans `.local/k8s-demo-secrets.env`. Le compte Keycloak est `admin`. Ne partage jamais le fichier de secrets.
 
-Pour mettre le cluster en pause sans supprimer les volumes ni les données :
+Pour mettre le cluster multi-nœuds en pause sans supprimer les volumes ni les données :
 
 ```bash
 bash scripts/k8s-demo.sh stop
 ```
 
-Cette commande arrête aussi les port-forward. Elle ne supprime pas le cluster ni les volumes persistants. Pour consulter l'état du laboratoire, utilise bash scripts/k8s-demo.sh status. Pour supprimer délibérément toutes les données locales, la suppression du cluster k3d doit être faite explicitement avec k3d cluster delete pme-demo.
+Cette commande arrête aussi les port-forward. Elle ne supprime pas le cluster ni les volumes persistants. Pour le test réversible de quorum etcd, utilise `bash scripts/test_k3d_control_plane_failover.sh` ; la procédure est détaillée dans `docs/36-laboratoire-k3d-multi-noeuds.md`. Pour consulter l'état du laboratoire, utilise bash scripts/k8s-demo.sh status. Pour supprimer délibérément toutes les données locales, la suppression du cluster k3d doit être faite explicitement avec k3d cluster delete pme-demo.
 
 ## 8. Validation CI et limites
 
