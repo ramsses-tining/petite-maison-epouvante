@@ -20,11 +20,10 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import httpx
-
 from test_keycloak_auth_flow import (
     CLIENT_ID,
-    REDIRECT_URI,
     REALM,
+    REDIRECT_URI,
     admin_request,
     create_admin_token,
     create_test_user,
@@ -171,7 +170,7 @@ def main() -> int:
         'sum(keycloak_user_events_total{job="keycloak",realm="pme",'
         'event="login",error!=""}) or vector(0)'
     )
-    api_401_metric = (
+    http_denials_metric = (
         'sum(http_requests_total{job="fastapi",status="401"}) or vector(0)'
     )
 
@@ -183,7 +182,7 @@ def main() -> int:
     try:
         user_id = create_test_user(keycloak_url, admin_token, username, valid_password)
         failed_login_before = prometheus_query(prometheus_url, failed_login_metric)
-        api_401_before = prometheus_query(prometheus_url, api_401_metric)
+        denied_requests_before = prometheus_query(prometheus_url, http_denials_metric)
 
         trigger_anonymous_api_denial(api_url)
         authorize_with_invalid_password(
@@ -195,14 +194,14 @@ def main() -> int:
 
         deadline = time.monotonic() + wait_seconds
         failed_login_after = failed_login_before
-        api_401_after = api_401_before
+        denied_requests_after = denied_requests_before
         while time.monotonic() < deadline:
             time.sleep(3)
             failed_login_after = prometheus_query(prometheus_url, failed_login_metric)
-            api_401_after = prometheus_query(prometheus_url, api_401_metric)
+            denied_requests_after = prometheus_query(prometheus_url, http_denials_metric)
             if (
                 failed_login_after > failed_login_before
-                and api_401_after > api_401_before
+                and denied_requests_after > denied_requests_before
             ):
                 print(
                     "Métrique Keycloak LOGIN_ERROR confirmée par Prometheus : "
@@ -210,14 +209,14 @@ def main() -> int:
                 )
                 print(
                     "Métrique FastAPI HTTP 401 confirmée par Prometheus : "
-                    f"{api_401_before:g} -> {api_401_after:g}."
+                    f"{denied_requests_before:g} -> {denied_requests_after:g}."
                 )
                 return 0
 
         raise RuntimeError(
             "Les métriques de refus n'ont pas toutes augmenté dans le délai imparti. "
             f"Keycloak LOGIN_ERROR={failed_login_before:g}->{failed_login_after:g}; "
-            f"API HTTP 401={api_401_before:g}->{api_401_after:g}. "
+            f"API HTTP 401={denied_requests_before:g}->{denied_requests_after:g}. "
             "Vérifier le label status exact, la configuration KC_EVENT_METRICS_USER_* "
             "et les cibles de scrape Prometheus."
         )
