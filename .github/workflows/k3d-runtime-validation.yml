@@ -9,6 +9,7 @@ on:
       - "deploy/k8s/**"
       - "scripts/k8s-demo.sh"
       - "scripts/check_k3d_lab_topology.py"
+      - "scripts/test_k3d_control_plane_failover.sh"
       - "scripts/bootstrap-k8s-demo.sh"
       - "scripts/validate_kustomize.sh"
       - "infra/keycloak/realm-pme.json"
@@ -59,6 +60,9 @@ jobs:
 
       - name: Créer le cluster K3d, déployer et vérifier le projet
         run: bash scripts/k8s-demo.sh
+
+      - name: Vérifier le quorum etcd pendant la perte d'un serveur secondaire
+        run: bash scripts/test_k3d_control_plane_failover.sh
 
       - name: Afficher le statut final du cluster
         run: bash scripts/k8s-demo.sh status
