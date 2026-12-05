@@ -40,7 +40,7 @@ fi
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-echo "1/3 — cert-manager \${CERT_MANAGER_VERSION}"
+echo "1/3 — cert-manager ${CERT_MANAGER_VERSION}"
 curl --fail --location --retry 3 --retry-delay 2 "$CERT_MANAGER_URL" \
   --output "$tmp_dir/cert-manager.yaml"
 printf '%s  %s\n' "$CERT_MANAGER_SHA256" "$tmp_dir/cert-manager.yaml" | sha256sum --check
@@ -51,15 +51,15 @@ done
 kube wait --for=condition=Established --timeout=180s \
   crd/certificates.cert-manager.io crd/issuers.cert-manager.io
 
-echo "2/3 — CloudNativePG \${CNPG_VERSION}"
-cnpg_url="https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/\${CNPG_COMMIT}/releases/cnpg-\${CNPG_VERSION}.yaml"
+echo "2/3 — CloudNativePG ${CNPG_VERSION}"
+cnpg_url="https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/${CNPG_COMMIT}/releases/cnpg-${CNPG_VERSION}.yaml"
 curl --fail --location --retry 3 --retry-delay 2 "$cnpg_url" \
   --output "$tmp_dir/cloudnative-pg.yaml"
 
 # L'URL est ancrée sur le commit du tag v1.30.2 ; l'image est épinglée sur son digest OCI.
-grep -Fq "ghcr.io/cloudnative-pg/cloudnative-pg:\${CNPG_VERSION}" "$tmp_dir/cloudnative-pg.yaml"
+grep -Fq "ghcr.io/cloudnative-pg/cloudnative-pg:${CNPG_VERSION}" "$tmp_dir/cloudnative-pg.yaml"
 sed -i \
-  "s#ghcr.io/cloudnative-pg/cloudnative-pg:\${CNPG_VERSION}#\${CNPG_IMAGE}#g" \
+  "s#ghcr.io/cloudnative-pg/cloudnative-pg:${CNPG_VERSION}#${CNPG_IMAGE}#g" \
   "$tmp_dir/cloudnative-pg.yaml"
 if grep -Eq 'image:.*cloudnative-pg:1\.30\.2([^@]|$)' "$tmp_dir/cloudnative-pg.yaml"; then
   echo "L'image CloudNativePG n'a pas été correctement verrouillée par digest." >&2
@@ -72,7 +72,7 @@ kube wait --for=condition=Established --timeout=180s \
   crd/scheduledbackups.postgresql.cnpg.io
 kube rollout status --namespace cnpg-system deployment/cnpg-controller-manager --timeout=300s
 
-echo "3/3 — Barman Cloud Plugin \${BARMAN_VERSION}"
+echo "3/3 — Barman Cloud Plugin ${BARMAN_VERSION}"
 curl --fail --location --retry 3 --retry-delay 2 "$BARMAN_URL" \
   --output "$tmp_dir/barman-cloud.yaml"
 printf '%s  %s\n' "$BARMAN_SHA256" "$tmp_dir/barman-cloud.yaml" | sha256sum --check
@@ -80,9 +80,9 @@ printf '%s  %s\n' "$BARMAN_SHA256" "$tmp_dir/barman-cloud.yaml" | sha256sum --ch
 # Le manifeste est l'artefact officiel de release, vérifié par SHA-256.
 # L'image du contrôleur est verrouillée par digest ; le sidecar reste celui
 # embarqué dans ce même manifeste de release vérifié.
-grep -Fq "ghcr.io/cloudnative-pg/plugin-barman-cloud:\${BARMAN_VERSION}" "$tmp_dir/barman-cloud.yaml"
+grep -Fq "ghcr.io/cloudnative-pg/plugin-barman-cloud:${BARMAN_VERSION}" "$tmp_dir/barman-cloud.yaml"
 sed -i \
-  "s#ghcr.io/cloudnative-pg/plugin-barman-cloud:\${BARMAN_VERSION}#\${BARMAN_IMAGE}#g" \
+  "s#ghcr.io/cloudnative-pg/plugin-barman-cloud:${BARMAN_VERSION}#${BARMAN_IMAGE}#g" \
   "$tmp_dir/barman-cloud.yaml"
 if grep -Fq "plugin-barman-cloud-testing:main" "$tmp_dir/barman-cloud.yaml"; then
   echo "Manifeste de développement détecté : le manifeste de release est requis." >&2
