@@ -720,3 +720,11 @@ Informations visibles :
 
 Ne pas publier de cookies, jetons, en-têtes d'authentification ou identifiants. Aucune modification du dashboard, des ConfigMaps ou des services n'a été effectuée pendant cet examen.
 
+**Complément de l'onglet Données transmis le 5 décembre 2026 :**
+- dans Query Inspector → `Données`, l'interface affiche `No data` ;
+- le JSON affiché contient `"message": ""`, `"error": ""`, `"response": ""` ;
+- aucune frame ni série n'est présentée dans cet onglet ;
+- cela confirme que l'inspecteur navigateur ne montre pas de données exploitables, mais ne fournit pas le corps brut de la réponse réseau ni une erreur explicite.
+
+**Contrôle toujours requis :** récupérer le contenu de l'onglet `Erreurs et avertissements` après un `Refresh` dans Query Inspector. À ce stade, ne pas conclure à un défaut Prometheus : les requêtes de même expression fonctionnent via API Grafana instantanée et temporelle. Le diagnostic reste centré sur le retour navigateur / DataFrame / rendu du panel.
+
