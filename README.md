@@ -43,6 +43,7 @@ La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie
 - [CI/CD et publication des images dans GHCR](docs/23-cicd-et-publication-ghcr.md)
 - [Dépendances reproductibles et mise à jour des lockfiles](docs/25-dependances-reproductibles.md)
 - [Manifests Kubernetes avec Kustomize — laboratoire mono-nœud](docs/30-kustomize-lab.md)
+- [Recette progressive Codespaces et Kubernetes](docs/31-recette-complete-codespaces-k3s.md)
 
 ## Principes de travail
 
