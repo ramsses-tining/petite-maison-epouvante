@@ -142,7 +142,9 @@ Après le démarrage de la pile de supervision, le workflow CI :
 - attend que Prometheus récupère l'événement Keycloak et le HTTP 401 ;
 - exécute \`scripts/check_observability_stack.py\` ;
 - vérifie l'API Grafana, l'UID de la datasource, les quatre dashboards provisionnés et leurs références datasource ;
-- exécute des requêtes instantanées représentatives via l'API Grafana et l'API Prometheus.
+- exécute et valide toutes les expressions PromQL des quatre dashboards via l'API Grafana ;
+- exécute des requêtes de santé représentatives via l'API Grafana et l'API Prometheus ;
+- vérifie que les compteurs Keycloak LOGIN_ERROR et FastAPI HTTP 401 ont progressé après la sonde réelle.
 
 Cette validation s'exécute dans le réseau local de la CI ; elle ne prétend pas valider le rendu visuel à travers le tunnel navigateur GitHub Codespaces. Le problème HTTP 400 du tunnel observé dans le laboratoire doit rester une vérification navigateur distincte.
 
