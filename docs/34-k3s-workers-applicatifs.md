@@ -34,8 +34,6 @@ Les deux workers utilisent la même image immuable avec des commandes différent
 
 | Origine | Destination | Port | Usage |
 |---|---|---:|---|
-| Origine | Destination | Port | Usage |
-|---|---|---:|---|
 | pme-app | pme-messaging | TCP 9093 | Kafka interne, TLS/SCRAM |
 | pme-app | pme-data | TCP 5432 | Service PostgreSQL CNPG RW |
 | pme-app | kube-system | UDP/TCP 53 | Résolution DNS Kubernetes |
@@ -110,6 +108,7 @@ Pour le relais Outbox, le code ne déclare le worker prêt qu'après récupérat
 Le heartbeat devient obsolète après 120 secondes sans progression. Le contrôle des dépendances du consommateur est renouvelé toutes les 15 secondes. Lors d'un SIGTERM, le worker retire sa readiness avant de fermer ses clients. Les tests de code couvrent les réponses HTTP 200/503/404, l'expiration du heartbeat et l'arrêt gracieux.
 
 Les deux Deployments configurent maintenant trois sondes HTTP sur le port nommé `health` (9108) :
+
 | Sonde | Endpoint | Période | Timeout | Seuil |
 |---|---|---:|---:|---:|
 | startup | `/health/live` | 2 s | 2 s | 60 échecs |
