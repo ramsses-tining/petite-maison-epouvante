@@ -104,6 +104,64 @@ def grafana_query(authorization: str, expression: str) -> float:
     return numeric_result(item)
 
 
+
+def validate_dashboard_queries(
+    authorization: str,
+    dashboard_uid: str,
+    panels: list[dict],
+) -> int:
+    """Faire valider par Grafana toutes les expressions PromQL d'un dashboard."""
+    queries = []
+    for panel_index, panel in enumerate(panels):
+        for target_index, target in enumerate(panel.get("targets", [])):
+            expression = target.get("expr")
+            if not isinstance(expression, str) or not expression.strip():
+                continue
+            queries.append(
+                {
+                    "refId": f"P{panel_index:02d}T{target_index:02d}",
+                    "datasource": {"type": "prometheus", "uid": "prometheus"},
+                    "expr": expression,
+                    "instant": True,
+                    "range": False,
+                    "format": "table",
+                    "intervalMs": 15000,
+                    "maxDataPoints": 1000,
+                }
+            )
+
+    if not queries:
+        raise RuntimeError(f"Le dashboard {dashboard_uid} ne contient aucune requête PromQL.")
+
+    # Grafana accepte plusieurs requêtes dans un même appel /api/ds/query.
+    payload = {
+        "from": "now-1h",
+        "to": "now",
+        "queries": queries,
+    }
+    response = request_json(
+        f"{GRAFANA_URL}/api/ds/query",
+        method="POST",
+        payload=payload,
+        authorization=authorization,
+    )
+    results = response.get("results", {})
+    for query in queries:
+        result = results.get(query["refId"], {})
+        status_code = int(result.get("status", 0))
+        error = result.get("error")
+        if status_code != 200 or error:
+            raise RuntimeError(
+                f"PromQL invalide ou refusée dans {dashboard_uid} "
+                f"(panel ref {query['refId']}): HTTP {status_code}, erreur={error!r}"
+            )
+
+    print(
+        f"Requêtes PromQL valides : {dashboard_uid} "
+        f"({len(queries)} expression(s))."
+    )
+    return len(queries)
+
 def main() -> int:
     if not GRAFANA_PASSWORD:
         raise RuntimeError("GRAFANA_ADMIN_PASSWORD est obligatoire.")
@@ -132,6 +190,7 @@ def main() -> int:
         raise RuntimeError("L'URL interne de la datasource Prometheus est inattendue.")
     print("Datasource Prometheus OK : UID stable, URL interne correcte.")
 
+    total_promql_queries = 0
     for uid, (expected_title, minimum_panels) in EXPECTED_DASHBOARDS.items():
         payload = request_json(
             f"{GRAFANA_URL}/api/dashboards/uid/{uid}",
@@ -160,6 +219,13 @@ def main() -> int:
             if not panel.get("targets"):
                 raise RuntimeError(f"Panel {panel.get('title')!r} sans cible PromQL.")
         print(f"Dashboard OK : {expected_title} ({len(panels)} panneaux).")
+        total_promql_queries += validate_dashboard_queries(
+            authorization,
+            uid,
+            panels,
+        )
+
+    print(f"Expressions PromQL validées par Grafana : {total_promql_queries}.")
 
     checks = [
         ("Cibles Prometheus", "sum(up)", 4.0),
