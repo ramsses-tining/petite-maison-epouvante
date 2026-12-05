@@ -23,6 +23,8 @@ on:
       - ".github/workflows/k3d-runtime-validation.yml"
       - "deploy/k8s/**"
       - "scripts/k8s-demo.sh"
+      - "scripts/check_k3d_lab_topology.py"
+      - "scripts/test_k3d_control_plane_failover.sh"
       - "scripts/bootstrap-k8s-demo.sh"
       - "scripts/validate_kustomize.sh"
       - "infra/keycloak/realm-pme.json"
