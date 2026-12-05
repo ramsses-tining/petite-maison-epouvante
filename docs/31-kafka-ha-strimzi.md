@@ -73,6 +73,7 @@ Les six volumes utilisent la StorageClass pme-ha-block déjà définie comme con
 - provisionneur CSI bloc du fournisseur, pas rancher.io/local-path ;
 - WaitForFirstConsumer pour prendre en compte la zone du Pod ;
 - extension des PVC autorisée ;
+- `reclaimPolicy: Retain` pour éviter la suppression automatique du volume si un PVC est libéré ;
 - performances, réplication et comportement après perte d'une zone documentés par le fournisseur.
 
 Les claims sont protégés par deleteClaim: false afin qu'un retrait accidentel du KafkaNodePool ne supprime pas automatiquement les données. Cela n'est pas une sauvegarde et ne protège pas contre la suppression manuelle d'un PVC/PV. Une reprise complète après corruption/suppression logique et la stratégie d'export des événements restent à définir séparément.

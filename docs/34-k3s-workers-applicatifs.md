@@ -146,13 +146,13 @@ export PME_KUBE_CONTEXT="<nom-exact-du-contexte-k3s-ha-approuve>"
 ~~~bash
 python3 scripts/check_k3s_app_runtime.py
 
-PME_KUBE_CONTEXT=<contexte-ha-approuve> \
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
   bash scripts/sync_k3s_kafka_client_secrets.sh
 
-PME_KUBE_CONTEXT=<contexte-ha-approuve> \
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
   bash scripts/sync_k3s_postgres_client_secret.sh
 
-PME_KUBE_CONTEXT=<contexte-ha-approuve> \
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
   bash scripts/apply_k3s_app_runtime.sh
 ~~~
 
