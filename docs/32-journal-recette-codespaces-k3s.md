@@ -259,7 +259,7 @@ Déjà contrôlé :
 
 ### Étape 11 — Grafana
 
-<badge>À faire</badge>
+<badge>En cours — correction appliquée, vérifications finales restantes</badge>
 
 À faire dans l'interface Web avec le compte technique Grafana :
 - se connecter ;
@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | À faire |
+| Interface Grafana | Correction appliquée ; vérification API et dashboard à faire |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -490,7 +490,7 @@ La PR corrective **#125** a été fusionnée dans `develop` le 5 décembre 2026.
 - Le fichier `deploy/k8s/base/configmap.yaml` contient désormais `deleteDatasources` pour l'ancienne datasource `Prometheus`, puis la recréation avec `uid: prometheus`.
 - Le test de non-régression correspondant a été ajouté dans `backend/tests/unit/test_k8s_bootstrap_guard.py`.
 
-**Application dans le laboratoire K3s encore en cours :** pas encore exécutée au moment de cette entrée. Le Codespace doit rester sur `develop`, être synchronisé après vérification de son état Git, puis seule la ConfigMap `pme-grafana-provisioning` doit être actualisée. Le Deployment Grafana devra ensuite être redémarré seul, car la datasource YAML est montée avec `subPath`. Ne pas relancer `scripts/k8s-demo.sh`, ne pas redémarrer les autres Deployments et ne pas supprimer de stockage.
+**État au moment de cette entrée :** l'application manuelle au cluster restait à effectuer. Elle a depuis été réalisée et ses résultats sont détaillés en section 11.6. Le Codespace est resté sur `develop` ; seule la ConfigMap `pme-grafana-provisioning` a été actualisée, puis seul le Deployment Grafana a été redémarré.
 
 Contrôles GitHub Actions consultés après la fusion sur le commit `6510f800319d39bfffaa4b380b2aa92f2fba3f82` :
 - succès : Build et test du Dev Container ;
@@ -502,3 +502,42 @@ Contrôles GitHub Actions consultés après la fusion sur le commit `6510f800319
 - encore en cours au dernier relevé : Build/migrations/intégration, Trivy, attente CI/Security sur le même SHA et runtime K3d.
 
 L'application de la ConfigMap au cluster de recette est donc une étape manuelle distincte, qui reste à faire après synchronisation sûre du Codespace sur le commit fusionné.
+
+#### 11.6 Synchronisation et application ciblée de la correction dans K3s
+
+Le 5 décembre 2026, après fusion de la PR #125, l'utilisateur a synchronisé son Codespace en restant sur la branche `develop`.
+
+**Synchronisation Git :**
+- `git fetch origin` puis `git pull --ff-only origin develop` ont réussi en fast-forward ;
+- HEAD local et `origin/develop` correspondent au commit de fusion `6510f80` (`6510f800319d39bfffaa4b380b2aa92f2fba3f82`) ;
+- `.local/` apparaissait comme non suivi dans `git status` ; il a été conservé localement et n'a été ni ajouté à Git ni supprimé.
+
+**État initial de la ressource K3s :**
+- le ConfigMap `pme-grafana-provisioning` existait dans le namespace `pme-demo` ;
+- son ancienne valeur `datasource.yaml` ne contenait ni `deleteDatasources`, ni UID explicite ;
+- le dashboard, lui, attendait l'UID `prometheus`.
+
+**Validation puis application ciblée :**
+- un script Python a extrait exactement le document YAML nommé `pme-grafana-provisioning` depuis `deploy/k8s/base/configmap.yaml` ;
+- `kubectl apply --dry-run=server -f -` a répondu `configmap/pme-grafana-provisioning configured (server dry run)` ;
+- l'application réelle du même document ciblé a répondu `configmap/pme-grafana-provisioning configured` ;
+- la lecture immédiate du ConfigMap via JSONPath a confirmé `deleteDatasources` pour `Prometheus`, `orgId: 1`, puis `uid: prometheus`, `type: prometheus`, `access: proxy`, URL `http://prometheus:9090`, `isDefault: true` et `editable: false`.
+
+La sélection du document unique a évité de réappliquer les autres ConfigMaps ou l'ensemble des ressources Kustomize.
+
+**Redémarrage contrôlé de Grafana :**
+- commande exécutée : `kubectl --context k3d-pme-demo -n pme-demo rollout restart deployment/grafana` ;
+- résultat : `deployment.apps/grafana restarted` ;
+- attente de déploiement : `kubectl ... rollout status deployment/grafana --timeout=180s` ;
+- résultat final : `deployment "grafana" successfully rolled out`.
+
+Le redémarrage du seul Deployment Grafana est donc confirmé. Aucune commande de redémarrage de PostgreSQL, Kafka, Keycloak, API, frontend, Prometheus ou des autres services n'a été exécutée dans cette séquence. Aucun PVC, aucune commande client et aucun stock n'ont été modifiés par ces opérations.
+
+**État de validation à ce stade :**
+- le nouveau contenu du ConfigMap est confirmé dans Kubernetes ;
+- le redémarrage contrôlé de Grafana est réussi ;
+- l'UID réellement provisionné après redémarrage n'a pas encore été relu via l'API Grafana ;
+- le dashboard `PME - Vue générale` doit encore être rechargé dans le navigateur et ses panneaux vérifiés.
+
+La correction de configuration est appliquée, mais le rétablissement des panneaux ne doit pas être déclaré validé tant que l'API Grafana et l'affichage du dashboard n'ont pas été contrôlés.
+
