@@ -71,6 +71,13 @@ jobs:
         working-directory: deploy/k3s/ansible
         run: ansible-inventory -i inventory.example.ini --list > /tmp/k3s-inventory.json
 
+      - name: Exécuter le préflight en mode check sans contacter les nœuds
+        working-directory: deploy/k3s/ansible
+        run: |
+          ansible-playbook --check --limit localhost -i inventory.example.ini site.yml \
+            --extra-vars 'k3s_api_endpoint=api.validation.example.org vault_etcd_s3_endpoint=s3.validation.example.org vault_etcd_s3_region=eu-west-3 vault_etcd_s3_bucket=pme-ci-validation vault_etcd_s3_access_key=ci-only vault_etcd_s3_secret_key=ci-only'
+
+
   devcontainer-validation:
     name: Build et test du Dev Container Codespaces
     runs-on: ubuntu-24.04
