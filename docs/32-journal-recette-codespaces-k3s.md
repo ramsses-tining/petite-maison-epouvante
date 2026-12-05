@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | UID API validé (`prometheus`) ; contrôle visuel du dashboard à faire |
+| Interface Grafana | UID API validé ; datasource OK ; 20 panneaux encore `No data`, diagnostic PromQL en cours |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -584,6 +584,12 @@ La correction de configuration est appliquée, mais le rétablissement des panne
 - cette structure de commande est inadaptée à une exécution interactive. La cause exacte de l'échec du port-forward n'est pas encore confirmée ;
 - méthode de reprise retenue : lancer `kubectl port-forward` au premier plan dans un terminal dédié (le terminal doit rester occupé tant que le tunnel fonctionne), puis effectuer les tests depuis un second terminal. Aucun redémarrage de service n'est nécessaire.
 
+**Retour visuel Grafana après le contrôle API (5 décembre 2026) :**
+- page datasource Prometheus : le bandeau `Successfully queried the Prometheus API.` est visible ; URL `http://prometheus:9090`, scrape interval affiché 15 s ;
+- page Metrics Drilldown : source Prometheus sélectionnée et catalogue de 912 métriques affiché ;
+- dashboard `PME - Vue générale`, période `Last 1 hour` : les 20 panneaux affichent encore `No data`, y compris `Cibles UP`, `État PostgreSQL`, `État Keycloak`, `Alertes actives` et les panneaux Kafka.
 
+**Interprétation :** l'UID est confirmé correct et Grafana peut joindre l'API Prometheus / découvrir les noms de métriques. La correction UID a donc résolu le problème de datasource, mais pas le problème d'exécution ou de résultat des requêtes du dashboard. L'hypothèse d'un simple manque de trafic ne peut pas expliquer les panneaux d'état tels que `sum(up)`, `pg_up` ou `up{job="keycloak"}`.
 
+**Diagnostic suivant :** interroger directement l'API HTTP de Prometheus pour quelques expressions de base (`sum(up)`, `pg_up{job="postgres"}`, `up{job="keycloak"}`, `up{job="kafka-order-audit-consumer"}`). Ces résultats permettront de séparer un problème de données Prometheus d'un problème de requêtes/configuration du dashboard Grafana. Aucune modification du dashboard ni des services n'a été effectuée pendant ce contrôle visuel.
 
