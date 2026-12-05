@@ -482,3 +482,12 @@ Une PR corrective séparée a été ouverte :
 La première exécution de CI sur la PR a détecté un défaut de formatage dans le nouveau test (lignes vides autour de la fonction). Le formatage a été corrigé dans le commit `b461c5903d4e3b472a419a7e0044d3df2a40a510`. Sur ce dernier SHA, la validation Kustomize est de nouveau réussie ; les autres jobs CI, Security et K3d runtime sont encore en cours au moment de cette mise à jour.
 
 **Aucun changement n'a été appliqué au cluster K3s de recette.** L'ancienne datasource continue donc d'être utilisée jusqu'à validation et fusion de la PR, puis déploiement ciblé de la ConfigMap et redémarrage du seul Deployment Grafana. Le Codespace de recette reste sur `develop`.
+
+#### 11.5 Correction de l'UID Grafana fusionnée
+
+La PR corrective **#125** a été fusionnée dans `develop` le 5 décembre 2026.
+- Commit de fusion sur `develop` : `6510f800319d39bfffaa4b380b2aa92f2fba3f82`.
+- Le fichier `deploy/k8s/base/configmap.yaml` contient désormais `deleteDatasources` pour l'ancienne datasource `Prometheus`, puis la recréation avec `uid: prometheus`.
+- Le test de non-régression correspondant a été ajouté dans `backend/tests/unit/test_k8s_bootstrap_guard.py`.
+
+**Application dans le laboratoire K3s encore en cours :** pas encore exécutée au moment de cette entrée. Le Codespace doit rester sur `develop`, être synchronisé après vérification de son état Git, puis seule la ConfigMap `pme-grafana-provisioning` doit être actualisée. Le Deployment Grafana devra ensuite être redémarré seul, car la datasource YAML est montée avec `subPath`. Ne pas relancer `scripts/k8s-demo.sh`, ne pas redémarrer les autres Deployments et ne pas supprimer de stockage.
