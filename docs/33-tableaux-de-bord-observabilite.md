@@ -151,6 +151,50 @@ Après le démarrage de la pile de supervision, le workflow CI :
 
 Cette validation s'exécute dans le réseau local de la CI ; elle ne prétend pas valider le rendu visuel à travers le tunnel navigateur GitHub Codespaces. Le problème HTTP 400 du tunnel observé dans le laboratoire doit rester une vérification navigateur distincte.
 
+## Résultats de validation CI — 5 décembre 2026
+
+La PR #126 a été validée par les workflows GitHub Actions sur le commit `28732853df1002598c5217470ba2dbe50211eecd`.
+
+| Contrôle | Résultat observé |
+|---|---|
+| Tests qualité / API | Succès : Ruff, formatage, tests unitaires/API, rapport JUnit et couverture |
+| Validation Kustomize | Succès |
+| Dev Container Codespaces | Succès |
+| Runtime K3d éphémère | Succès : déploiement/test et nettoyage du cluster temporaire |
+| CodeQL Python | Succès |
+| Gitleaks | Succès |
+| Analyse des workflows (zizmor) | Succès |
+| Trivy dépendances, configurations et images | Succès |
+| Build/intégration services | Succès, 36/36 étapes |
+
+Détails de l'intégration supervision :
+- les cinq cibles Prometheus attendues sont toutes `UP` ;
+- les dix règles Prometheus attendues sont chargées ;
+- le dashboard principal est accessible dans Grafana et retourne 19 panneaux ;
+- la datasource Prometheus est confirmée avec UID `prometheus` et URL interne attendue ;
+- les quatre dashboards sont servis par l'API Grafana :
+  - `pme-overview` : 19 panneaux, 23 expressions ;
+  - `pme-security-auth` : 13 panneaux, 13 expressions ;
+  - `pme-kafka-outbox` : 15 panneaux, 17 expressions ;
+  - `pme-infrastructure` : 14 panneaux, 17 expressions ;
+- les **70 expressions PromQL** ont été exécutées et acceptées par l'API Grafana.
+
+Résultats de la sonde d'authentification :
+- l'API FastAPI a refusé la requête anonyme `GET /auth/me` en HTTP 401 ;
+- Keycloak a refusé l'authentification OIDC du compte éphémère (aucun code OAuth retourné) ;
+- le compteur Keycloak `LOGIN_ERROR` a progressé de `0` à `1` dans Prometheus ;
+- le compteur FastAPI HTTP 401 a progressé de `0` à `1` dans Prometheus ;
+- le compte Keycloak temporaire a été supprimé par le bloc de nettoyage du script.
+
+La simulation a donc produit des événements réels sur les services de test et vérifié leur collecte Prometheus ; aucune valeur artificielle n'a été injectée dans les métriques. Les comptes métier `client-demo` et `admin-demo` n'ont pas été utilisés.
+
+Liens des exécutions :
+- [CI backend / intégration — run 47516804543](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804543)
+- [Security — run 47516804560](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804560)
+- [K3d runtime — run 47516804559](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804559)
+
+Ces résultats valident le comportement API de Grafana/Prometheus en réseau interne CI. Ils ne valident pas le rendu visuel via le tunnel navigateur GitHub Codespaces ; le HTTP 400 observé dans l'ancien Codespace reste un sujet distinct à réexaminer lors du prochain accès au cluster utilisateur.
+
 ## Mise à jour du cluster K3s existant après fusion
 
 Le bootstrap K3s crée le ConfigMap \`pme-grafana-dashboards\` depuis l'ensemble du dossier \`infra/observability/grafana/dashboards\`. Pour un cluster de démonstration déjà créé avant cette modification, il faudra actualiser uniquement ce ConfigMap après la fusion :
