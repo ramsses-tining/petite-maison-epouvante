@@ -115,18 +115,16 @@ def test_overview_dashboard_contains_operational_kpis_and_explanations() -> None
         "DLQ · événements / 1 h",
     }.issubset(titles)
 
-    explanation = next(
-        panel for panel in dashboard["panels"] if panel.get("type") == "text"
-    )
+    explanation = next(panel for panel in dashboard["panels"] if panel.get("type") == "text")
     assert "LOGIN_ERROR" in explanation["options"]["content"]
     assert "Alertmanager" in explanation["options"]["content"]
 
 
 def test_http_metrics_keep_exact_status_codes_for_security_panels() -> None:
     main_source = (REPOSITORY_ROOT / "backend/app/main.py").read_text(encoding="utf-8")
-    metrics_tests = (
-        REPOSITORY_ROOT / "backend/tests/api/test_metrics_endpoint.py"
-    ).read_text(encoding="utf-8")
+    metrics_tests = (REPOSITORY_ROOT / "backend/tests/api/test_metrics_endpoint.py").read_text(
+        encoding="utf-8"
+    )
 
     assert "should_group_status_codes=False" in main_source
     assert 'status="401"' in metrics_tests
@@ -134,12 +132,10 @@ def test_http_metrics_keep_exact_status_codes_for_security_panels() -> None:
 
 
 def test_api_auth_denial_alert_is_aligned_between_compose_and_k3s() -> None:
-    compose_alerts = (
-        REPOSITORY_ROOT / "infra/observability/prometheus/alerts.yml"
-    ).read_text(encoding="utf-8")
-    k8s_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
+    compose_alerts = (REPOSITORY_ROOT / "infra/observability/prometheus/alerts.yml").read_text(
         encoding="utf-8"
     )
+    k8s_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(encoding="utf-8")
 
     assert "PmeApiAuthDenialsHigh" in compose_alerts
     assert "PmeApiAuthDenialsHigh" in k8s_config
@@ -148,9 +144,7 @@ def test_api_auth_denial_alert_is_aligned_between_compose_and_k3s() -> None:
 
 
 def test_k8s_grafana_dashboard_provider_reloads_configmap_files() -> None:
-    configmap = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
-        encoding="utf-8"
-    )
+    configmap = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(encoding="utf-8")
     dashboards_section = configmap.split("  dashboards.yaml: |", maxsplit=1)[1]
 
     assert "updateIntervalSeconds: 30" in dashboards_section
@@ -158,9 +152,9 @@ def test_k8s_grafana_dashboard_provider_reloads_configmap_files() -> None:
 
 
 def test_failed_login_probe_uses_an_ephemeral_account_not_business_users() -> None:
-    script = (
-        REPOSITORY_ROOT / "scripts/simulate_keycloak_failed_login.py"
-    ).read_text(encoding="utf-8")
+    script = (REPOSITORY_ROOT / "scripts/simulate_keycloak_failed_login.py").read_text(
+        encoding="utf-8"
+    )
 
     assert "pme-metrics-probe-" in script
     assert "authorize_with_invalid_password" in script
