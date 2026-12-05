@@ -1,0 +1,56 @@
+# Exemple de restauration vers un NOUVEAU cluster isolé.
+# Ce fichier est volontairement exclu du Kustomization de production normal.
+# Remplacer le nom, les ressources et la cible PITR après choix du backup.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pme-postgres-restore
+  namespace: pme-data
+  labels:
+    app.kubernetes.io/part-of: petite-maison-epouvante
+    app.kubernetes.io/component: recovery
+spec:
+  instances: 3
+  imagePullPolicy: IfNotPresent
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: pme-postgresql-minimal-trixie
+    major: 18
+  affinity:
+    podAntiAffinityType: required
+  topologySpreadConstraints:
+    - maxSkew: 1
+      minDomains: 3
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          cnpg.io/cluster: pme-postgres-restore
+  bootstrap:
+    recovery:
+      source: pme-postgres-source
+      # Pour un PITR, ajouter recoveryTarget.targetTime avec l'heure UTC choisie.
+  externalClusters:
+    - name: pme-postgres-source
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: pme-postgres-restore
+          serverName: pme-postgres-ha
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: pme-postgres-backup
+  storage:
+    storageClass: pme-ha-block
+    size: 20Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  primaryUpdateStrategy: unsupervised

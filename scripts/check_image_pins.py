@@ -19,7 +19,7 @@ DOCKERFILES = (
 )
 
 COMPOSE_FILE = Path("compose.yaml")
-KUSTOMIZE_MANIFEST_DIR = Path("deploy/k8s")
+KUSTOMIZE_MANIFEST_DIRS = (Path("deploy/k8s"), Path("deploy/k3s"))
 DEVCONTAINER_FILE = Path(".devcontainer/devcontainer.json")
 DEVCONTAINER_LOCK_FILE = Path(".devcontainer/devcontainer-lock.json")
 
@@ -206,8 +206,10 @@ def main() -> int:
             except ValueError as exc:
                 errors.append(str(exc))
 
-    if KUSTOMIZE_MANIFEST_DIR.is_dir():
-        for manifest in sorted(KUSTOMIZE_MANIFEST_DIR.rglob("*.yaml")):
+    for manifest_dir in KUSTOMIZE_MANIFEST_DIRS:
+        if not manifest_dir.is_dir():
+            continue
+        for manifest in sorted(manifest_dir.rglob("*.yaml")):
             if manifest.name == "kustomization.yaml":
                 continue
             for line_number, line in enumerate(

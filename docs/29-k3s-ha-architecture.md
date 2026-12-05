@@ -1,6 +1,6 @@
 # Architecture cible K3s HA, PostgreSQL, Kafka et PRA
 
-Date de cadrage : 4 décembre 2026  
+Date de cadrage : 5 décembre 2026  
 Statut : proposition technique à valider avant tout provisionnement  
 Issue de référence : [#102 — Cadrer l'architecture K3s HA](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102)  
 Implémentation future : [#93 — Déployer K3s HA](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93)
@@ -31,7 +31,7 @@ Les versions ci-dessous forment une matrice de compatibilité candidate relevée
 | Apache Kafka hébergé | `4.3.2` | Version prise en charge par Strimzi 1.3.1 |
 | CloudNativePG | `1.30.2` | Version stable ; la branche 1.30 prend officiellement en charge Kubernetes 1.34 à 1.36 |
 | PostgreSQL | `18.7` | Version par défaut de CNPG 1.30.2 ; l'image de production devra être explicitement configurée et épinglée |
-| Barman Cloud Plugin | `0.15.1` | Plugin officiel de sauvegarde objet, avec archivage WAL et restauration PITR |
+| Barman Cloud Plugin | `0.16.0` | Plugin officiel de sauvegarde objet, avec archivage WAL et restauration PITR |
 
 ### Pourquoi ne pas choisir K3s 1.37 tout de suite ?
 
@@ -97,6 +97,8 @@ Ils ne sont donc pas un dimensionnement pour le projet. Le dimensionnement réel
 Cette enveloppe est une hypothèse de chiffrage, pas une garantie de capacité ni une prescription fournisseur. Elle devra être ajustée après le choix de la cible et un test de charge. Trois VM placées sur le même hôte physique ne constituent pas trois domaines de panne indépendants.
 
 ## 5. PostgreSQL avec CloudNativePG
+
+La première tranche déclarative est suivie dans [docs/30-postgresql-ha-cloudnativepg.md](30-postgresql-ha-cloudnativepg.md) : CNPG 1.30.2, PostgreSQL 18.7, Barman Cloud Plugin 0.16.0, trois instances et procédure de restauration. Le déploiement réel reste conditionné au CSI bloc HA et au stockage objet.
 
 ### Topologie
 
