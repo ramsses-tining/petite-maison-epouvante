@@ -416,3 +416,18 @@ Aucune modification de configuration n'a été effectuée à ce stade. Ne pas mo
 5. Si le test échoue, relever le message exact sans exposer de secrets.
 
 En attente de cette vérification avant toute correction. L'utilisateur reste sur `develop` dans Codespaces ; la branche documentaire reste séparée.
+
+#### 11.1 Inspection de la datasource Grafana
+
+L'utilisateur a ouvert `Connections → Data sources → Prometheus`.
+
+Observations de la capture :
+- source nommée `Prometheus`, type Prometheus ;
+- source déclarée comme provisionnée, donc non modifiable depuis l'interface ;
+- URL serveur affichée : `http://prometheus:9090` ;
+- authentification : aucune ;
+- intervalle de récupération : 15 s.
+
+L'UID réel de la datasource n'est pas visible dans le contenu transmis (la barre d'adresse du navigateur n'est pas incluse). Le bouton `Test` est disponible en bas de page mais son résultat n'a pas encore été communiqué. **La piste d'un UID différent de `prometheus` reste donc une hypothèse non confirmée.**
+
+Aucune modification n'a été faite dans Grafana ou dans les ConfigMaps.
