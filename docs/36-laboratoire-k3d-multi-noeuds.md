@@ -25,12 +25,12 @@ Le script applique les labels suivants :
 
 | Nœud | Label `pme.io/role` | Zone de laboratoire |
 |---|---|---|
-| `pme-demo-server-0` | `control-plane` | `lab-zone-1` |
-| `pme-demo-server-1` | `control-plane` | `lab-zone-2` |
-| `pme-demo-server-2` | `control-plane` | `lab-zone-3` |
-| `pme-demo-agent-0` | `worker` | `lab-zone-1` |
-| `pme-demo-agent-1` | `worker` | `lab-zone-2` |
-| `pme-demo-agent-2` | `worker` | `lab-zone-3` |
+| `k3d-pme-demo-server-0` | `control-plane` | `lab-zone-1` |
+| `k3d-pme-demo-server-1` | `control-plane` | `lab-zone-2` |
+| `k3d-pme-demo-server-2` | `control-plane` | `lab-zone-3` |
+| `k3d-pme-demo-agent-0` | `worker` | `lab-zone-1` |
+| `k3d-pme-demo-agent-1` | `worker` | `lab-zone-2` |
+| `k3d-pme-demo-agent-2` | `worker` | `lab-zone-3` |
 
 Les noms de conteneurs K3d sont préfixés par `k3d-`. Les zones sont des labels Kubernetes de laboratoire ; elles ne sont pas la preuve de trois zones physiques ou de trois machines indépendantes.
 
