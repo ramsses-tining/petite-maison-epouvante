@@ -127,6 +127,10 @@ jobs:
       - name: Installer les dépendances verrouillées
         run: uv sync --locked --extra dev
 
+      - name: Diagnostic temporaire de l'ordre des imports Ruff
+        run: |
+          uv run --locked --extra dev ruff check --select I --fix --diff ../scripts/check_observability_stack.py || true
+
       - name: Vérifier le code avec Ruff
         run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py
 
