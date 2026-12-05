@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | API manuelle OK ; requête navigateur en HTTP 400, cause à identifier dans payload/logs |
+| Interface Grafana | API manuelle OK ; Query Inspector 400 et crash frontend `insertBefore`, test navigateur propre à faire |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -752,4 +752,26 @@ Aucun changement de code, de dashboard ou de ressource Kubernetes n'a été appl
 **Interprétation prudente :** les lignes fournies ne montrent pas un échec du plugin Prometheus pour l'appel `queryData` journalisé ; celui-ci est marqué `status=ok`. Les réponses HTTP 501 concernent une autre route API Grafana (`quotas.grafana.app`) et ne sont pas démontrées comme la cause du HTTP 400 affiché par le Query Inspector. Les avertissements du manifest watcher ne sont pas non plus établis comme liés aux requêtes Prometheus. La corrélation exacte entre le 400 navigateur et les logs serveur n'est donc pas encore trouvée.
 
 **Contrôle décisif restant :** dans Query Inspector → onglet `Requête` puis `JSON`, récupérer le corps JSON exact transmis par le navigateur (et si affiché, statut/response brut). Masquer les cookies, tokens, headers Authorization et toute donnée d'identification. On comparera ce payload au POST manuel qui retourne 200. Éviter pour l'instant de modifier la configuration, le plugin, le dashboard ou de désactiver des extensions sans preuve.
+
+#### 11.12 Erreur JavaScript Grafana lors de l'ouverture de l'inspecteur / page
+
+Le 5 décembre 2026, au lieu de l'onglet JSON de Query Inspector, l'interface Grafana a affiché une page `Page error` avec l'erreur navigateur :
+`NotFoundError: Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node.`
+
+La trace transmise contient principalement les bundles frontend Grafana :
+- `/public/build/69375.40e3294b3bba01ca.js` ;
+- `/public/build/18631.ceb2a2734f477243.js` ;
+- `/public/build/97417.253edfc081798061.js`.
+
+Le contenu de la page inclut également une interface injectée/overlay « Chat AI / QuestionAI » au-dessus de Grafana. Une erreur de manipulation du DOM par le frontend Grafana, un plugin ou une extension/injection navigateur est plausible, mais la trace fournie ne permet pas encore d'identifier le composant fautif avec certitude. Il n'est pas démontré que cette exception DOM soit la cause serveur du HTTP 400 observé dans Query Inspector.
+
+Cette erreur s'ajoute à la précédente exception DOM `removeChild` / `insertBefore` apparue dans une trace contenant `grafana-metricsdrilldown-app/drilldown`. La répétition renforce la piste d'un problème de rendu frontend ou d'interférence DOM côté navigateur, sans la confirmer.
+
+**Prochaine vérification non destructive :**
+1. ouvrir Grafana dans une fenêtre de navigation privée ou dans un profil de navigateur propre, en désactivant les extensions et outils qui injectent une interface dans la page ;
+2. se reconnecter à Grafana et ouvrir directement le dashboard `/d/pme-overview/pme-vue-generale` ;
+3. vérifier si la page error se reproduit et si le panneau `Cibles UP` affiche toujours `No data` ;
+4. si le dashboard fonctionne dans une session propre, isoler l'extension/injection responsable en réactivant les extensions une à une ; si l'erreur se reproduit, conserver la capture et la console navigateur pour diagnostic Grafana/plugin.
+
+Aucun code, dashboard, ConfigMap ou service Kubernetes n'a été modifié à la suite de cette erreur.
 
