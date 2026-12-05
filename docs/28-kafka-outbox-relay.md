@@ -61,6 +61,13 @@ Les utilisateurs Kubernetes pme-outbox-relay et pme-order-audit-consumer sont cr
 
 Le protocole Compose local reste volontairement distinct : PLAINTEXT, éphémère, réplication 1 et accessible uniquement sur loopback. Il ne faut pas le présenter comme une configuration de production ni modifier son image Kafka Native 4.4.0 pour l'aligner sur Kafka 4.3.2 sans une PR séparée et des tests de compatibilité.
 
+
+### Sécurité des clients hébergés K3s
+
+Les fabriques Python partagées prennent désormais en charge les deux profils sans modifier Compose : PLAINTEXT reste le défaut local, tandis que le mode hébergé active explicitement SASL_SSL et SCRAM-SHA-512. Le consommateur, le relais Outbox et le smoke test utilisent la même configuration. En K3s, le username est fourni par le Deployment, la CA et le mot de passe sont montés depuis des fichiers Secret en lecture seule. La procédure de synchronisation entre pme-messaging et pme-app est détaillée dans [docs/32-kafka-clients-tls-scram.md](32-kafka-clients-tls-scram.md).
+
+Aucun secret n'est inscrit dans Git, la ConfigMap ou une variable d'environnement contenant le mot de passe. Le raccordement du code et les contrats de montage sont préparés ; les Deployments applicatifs K3s de l'API et des workers, les tests de connexions acceptées/refusées sur le cluster hébergé et les validations ACL réelles restent à réaliser. Le script local kafka_topic_init reste réservé au profil Compose ; en K3s, les topics sont administrés par Strimzi KafkaTopic.
+
 ## CI, sécurité et CD
 
 La CI crée un événement pendant que le profil Kafka est arrêté, démarre ensuite le broker et le relais, puis vérifie que l'événement est marqué publié dans PostgreSQL et réellement consommé. Elle vérifie aussi l'écriture d'audit, la rediffusion du même event_id, la route DLQ d'un message invalide, les métriques du consommateur dans Prometheus et les panneaux Grafana.
@@ -69,7 +76,7 @@ Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka loca
 
 ## Limites et prochaine étape
 
-Ce profil de développement ne remplace pas Strimzi/K3s. Il inclut un consommateur d'audit idempotent, une table de déduplication et une DLQ pour le prototype local, mais pas de sécurité Kafka adaptée à un réseau hébergé. En K3s, prévoir plusieurs brokers, un facteur de réplication adapté, TLS, KafkaUser/ACL, NetworkPolicies, stockage persistant, supervision du lag, reprise contrôlée des messages DLQ et tests de panne. Les topics et le consumer group devront recevoir des ACL minimales ; le profil Compose local reste en PLAINTEXT et ne doit pas être exposé.
+Ce profil de développement ne remplace pas Strimzi/K3s. Il inclut un consommateur d'audit idempotent, une table de déduplication et une DLQ pour le prototype local, mais pas de sécurité Kafka adaptée à un réseau hébergé. En K3s, la topologie multi-brokers Strimzi, le stockage, TLS/SCRAM, KafkaUser/ACL, NetworkPolicies et le dashboard brokers sont maintenant préparés. Le raccordement des clients Python aux fichiers Secret est également livré côté code et scripts ; les Deployments applicatifs K3s, tests d'authentification réels, supervision live du lag, sauvegarde/reprise Kafka et tests physiques de panne restent à effectuer. Les topics et le consumer group devront recevoir des ACL minimales ; le profil Compose local reste en PLAINTEXT et ne doit pas être exposé.
 
 
 ### Dépannage local

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from time import monotonic, sleep
 from uuid import UUID, uuid4
 
@@ -12,6 +11,7 @@ from kafka import KafkaConsumer
 from sqlalchemy import select
 
 from app.db.session import SessionLocal
+from app.events.config import get_bootstrap_servers, get_orders_topic, get_security_config
 from app.models.outbox_event import OutboxEvent
 
 
@@ -66,12 +66,8 @@ def verify_published_event(event_id: str) -> None:
     else:
         raise SystemExit(f"L'événement {event_id} n'a pas été publié depuis l'Outbox.")
 
-    bootstrap_servers = [
-        item.strip()
-        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092").split(",")
-        if item.strip()
-    ]
-    topic = os.environ.get("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
+    bootstrap_servers = get_bootstrap_servers(default="kafka:19092")
+    topic = get_orders_topic()
     aggregate_id = _load_aggregate_id(parsed_event_id)
     consumer = KafkaConsumer(
         bootstrap_servers=bootstrap_servers,
@@ -80,6 +76,7 @@ def verify_published_event(event_id: str) -> None:
         auto_offset_reset="earliest",
         request_timeout_ms=10_000,
         max_poll_records=100,
+        **get_security_config(),
     )
     consumer.subscribe([topic])
     found = False
