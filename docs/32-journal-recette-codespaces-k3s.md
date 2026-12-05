@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | UID API validé ; Prometheus renvoie les données ; 20 panneaux `No data`, diagnostic dashboard/Grafana en cours |
+| Interface Grafana | Dashboard et requête instantanée API validés ; mode range à diagnostiquer, 20 panneaux `No data` |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -604,4 +604,30 @@ Les quatre requêtes ont été exécutées sur `http://127.0.0.1:9090/api/v1/que
 
 **Diagnostic suivant :** lire le dashboard actuellement servi par l'API Grafana (`GET /api/dashboards/uid/pme-overview`) et comparer son contenu aux expressions versionnées. Ensuite, tester une requête Prometheus via l'API datasource Grafana pour distinguer l'exécution Grafana d'un problème de provisionnement/chargement du dashboard.
 
+#### 11.7 Dashboard réellement chargé et exécution instantanée via Grafana
+
+Le 5 décembre 2026, les contrôles suivants ont été exécutés contre l'API Grafana locale, avec le secret technique lu depuis `.local/k8s-demo-secrets.env` sans affichage du mot de passe.
+
+**Dashboard servi par Grafana :**
+- endpoint : `GET /api/dashboards/uid/pme-overview` ;
+- réponse HTTP : `200` ;
+- titre : `PME - Vue générale` ;
+- UID : `pme-overview` ;
+- version retournée par l'API : `1` ;
+- 20 panneaux chargés ;
+- les panneaux contrôlés (IDs 1, 6, 7 et 20) utilisent tous la datasource `{type: prometheus, uid: prometheus}` ;
+- leurs expressions correspondent au JSON versionné : `sum(up)`, `pg_up{job="postgres"}`, `up{job="keycloak"}`, `up{job="kafka-order-audit-consumer"}`.
+
+**Exécution d'une requête instantanée via la datasource Grafana :**
+- endpoint : `POST /api/ds/query` ;
+- datasource fournie : Prometheus, UID `prometheus` ;
+- expression : `sum(up)` ;
+- mode : instantané (`instant=true`) ;
+- réponse HTTP globale et résultat de la requête : `200` ;
+- une frame numérique retournée, avec valeur `5` ;
+- expression exécutée exposée par Grafana : `sum(up)`, type résultat `vector`.
+
+**Conclusion intermédiaire :** Grafana charge bien le dashboard attendu, ses références de datasource et les expressions de santé sont correctes, et son backend sait interroger Prometheus en mode instantané. Le diagnostic n'est donc plus compatible avec une panne générale de datasource ou une absence de données. Le mode temporel des panneaux (requêtes range) doit être comparé au test instantané, car les panneaux Time series utilisent normalement une requête sur un intervalle.
+
+**Étape suivante :** exécuter `sum(up)` et `pg_up{job="postgres"}` via `POST /api/ds/query` en mode range (`instant=false`, `range=true`) sur la même période d'une heure. Noter le statut, le nombre de frames et d'échantillons, les premières/dernières valeurs, et toute erreur retournée. Ne modifier aucun panneau ni ressource Kubernetes avant ce résultat.
 
