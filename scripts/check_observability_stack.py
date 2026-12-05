@@ -7,8 +7,8 @@ import base64
 import json
 import os
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+import urllib.error
+import urllib.request
 
 
 GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
@@ -40,17 +40,17 @@ def request_json(
     if authorization:
         headers["Authorization"] = authorization
 
-    request = Request(url, data=data, headers=headers, method=method)
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=20) as response:
+        with urllib.request.urlopen(request, timeout=20) as response:
             raw = response.read()
             if not raw:
                 return {}
             return json.loads(raw.decode("utf-8"))
-    except HTTPError as error:
+    except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8", errors="replace")[:1000]
         raise RuntimeError(f"HTTP {error.code} pour {url}: {body}") from error
-    except (TimeoutError, URLError) as error:
+    except (TimeoutError, urllib.error.URLError) as error:
         raise RuntimeError(f"Service injoignable pour {url}: {error}") from error
 
 
@@ -112,8 +112,8 @@ def validate_dashboard_queries(
 ) -> int:
     """Faire valider par Grafana toutes les expressions PromQL d'un dashboard."""
     queries = []
-    for panel_index, panel in enumerate(panels):
-        for target_index, target in enumerate(panel.get("targets", [])):
+    for panel in panels:
+        for target in panel.get("targets", []):
             expression = target.get("expr")
             if not isinstance(expression, str) or not expression.strip():
                 continue
@@ -173,7 +173,7 @@ def main() -> int:
         raise RuntimeError("GRAFANA_ADMIN_PASSWORD est obligatoire.")
 
     token = base64.b64encode(
-        f"{GRAFANA_USERNAME}:{GRAFANA_PASSWORD}".encode("utf-8")
+        f"{GRAFANA_USERNAME}:{GRAFANA_PASSWORD}".encode()
     ).decode("ascii")
     authorization = f"Basic {token}"
 
