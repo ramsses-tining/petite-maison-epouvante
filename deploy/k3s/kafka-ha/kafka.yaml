@@ -1,0 +1,45 @@
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: pme-kafka
+  namespace: pme-messaging
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: "4.3.2"
+    image: quay.io/strimzi/kafka:1.3.1-kafka-4.3.2@sha256:9cea505e434a53cea40941d2c6e9aa5896792fe9c9380feb1d7adea3867a3a0b
+    listeners:
+      - name: internal
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: scram-sha-512
+    authorization:
+      type: simple
+    rack:
+      type: topology-label
+      topologyKey: topology.kubernetes.io/zone
+    config:
+      auto.create.topics.enable: "false"
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      unclean.leader.election.enable: "false"
+      log.message.timestamp.type: CreateTime
+    metricsConfig:
+      type: jmxPrometheusExporter
+      valueFrom:
+        configMapKeyRef:
+          name: kafka-metrics
+          key: kafka-metrics-config.yml
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+  kafkaExporter:
+    topicRegex: "^(orders\\.created\\.v1|orders\\.created\\.retry\\.v1|orders\\.created\\.dlq\\.v1)$"
+    groupRegex: "^pme-order-audit-v1$"

@@ -55,6 +55,9 @@ python3 scripts/check_image_pins.py
 python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
 bash -n scripts/k8s-demo.sh
+bash -n scripts/install_k3s_kafka_operator.sh
+bash -n scripts/preflight_k3s_kafka_ha.sh
+bash -n scripts/apply_k3s_kafka_ha.sh
 python3 -c 'from pathlib import Path; p=Path("deploy/k8s/base/provision-demo-users.py"); compile(p.read_text(encoding="utf-8"), str(p), "exec")'
 
 echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas Kubernetes, digests et PVC validés."

@@ -107,6 +107,35 @@ jobs:
           bash -n scripts/preflight_k3s_postgres_ha.sh
           bash -n scripts/apply_k3s_postgres_ha.sh
 
+  kafka-ha-validation:
+    name: Validation des manifests Kafka HA / Strimzi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Installer Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12.16"
+          check-latest: false
+
+      - name: Installer PyYAML à version fixe
+        run: python -m pip install --disable-pip-version-check --no-cache-dir PyYAML==6.0.4
+
+      - name: Vérifier les manifests Strimzi/Kafka HA sans cluster
+        run: python scripts/check_k3s_kafka_ha.py
+
+      - name: Vérifier la syntaxe des scripts d'exploitation
+        run: |
+          bash -n scripts/install_k3s_kafka_operator.sh
+          bash -n scripts/preflight_k3s_kafka_ha.sh
+          bash -n scripts/apply_k3s_kafka_ha.sh
+
   devcontainer-validation:
     name: Build et test du Dev Container Codespaces
     runs-on: ubuntu-24.04

@@ -132,6 +132,8 @@ Ne pas démarrer une nouvelle installation avec l'ancien bloc CNPG `barmanObject
 
 ## 6. Kafka avec Strimzi et KRaft
 
+La première tranche déclarative est proposée dans [docs/31-kafka-ha-strimzi.md](31-kafka-ha-strimzi.md) et dans deploy/k3s/kafka-ha. Elle épingle Strimzi 1.3.1 et Kafka 4.3.2, sépare les trois contrôleurs des trois brokers, définit TLS/SCRAM/ACL, les topics répliqués et les exports Prometheus. La CI valide la structure et les références d'images ; aucun cluster Kafka n'est encore déployé.
+
 ### Topologie HA
 
 - Strimzi Operator avec version explicitement épinglée.
@@ -274,6 +276,8 @@ Sur trois domaines de panne indépendants :
 - [K3s — sauvegarde et restauration](https://docs.k3s.io/datastore/backup-restore)
 - [K3s — snapshots etcd](https://docs.k3s.io/cli/etcd-snapshot)
 - [Strimzi — versions et publication](https://github.com/strimzi/strimzi-kafka-operator/releases)
+- [Strimzi 1.3.1 — documentation de déploiement](https://strimzi.io/docs/operators/1.3.1/deploying)
+- [Strimzi 1.3.1 — référence API](https://strimzi.io/docs/operators/1.3.1/configuring)
 - [Strimzi — déploiement KRaft et node pools](https://strimzi.io/docs/operators/latest/full/deploying)
 - [CloudNativePG — versions supportées](https://cloudnative-pg.io/docs/devel/supported_releases/)
 - [CloudNativePG — releases](https://github.com/cloudnative-pg/cloudnative-pg/releases)

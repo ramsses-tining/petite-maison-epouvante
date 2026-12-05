@@ -52,6 +52,15 @@ docker compose --profile kafka stop outbox-relay order-audit-consumer kafka-init
 
 Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. Les métriques du consommateur sont disponibles sur `http://127.0.0.1:9109/metrics` et sont scrappées par Prometheus sous le job `kafka-order-audit-consumer`. Lorsque le profil `kafka` n'est pas activé, la cible optionnelle apparaît sans données dans le panneau d'état ; elle est volontairement exclue de l'alerte générique de cible indisponible. Les alertes Kafka sur la DLQ, le lag et les retries s'évaluent lorsque le consommateur est actif. Les données du broker local sont éphémères et sont perdues lorsque le conteneur est recréé. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
 
+
+### Cible hébergée K3s / Strimzi
+
+La topologie de référence n'est pas le broker Compose ci-dessus. La première proposition de manifests est décrite dans [docs/31-kafka-ha-strimzi.md](31-kafka-ha-strimzi.md) : Strimzi 1.3.1, Kafka 4.3.2 en KRaft, trois contrôleurs dédiés et trois brokers, chacun avec PVC, rack awareness par zone, TLS/SCRAM-SHA-512 et ACL minimales. Les topics métier sont déclarés dans Kubernetes avec RF=3 et min ISR=2 ; ils ne sont donc pas initialisés par le script Compose qui garde RF=1 sur son broker unique.
+
+Les utilisateurs Kubernetes pme-outbox-relay et pme-order-audit-consumer sont créés par Strimzi. Leurs Secrets sont générés hors Git par le User Operator. **Les workers actuels ne consomment pas encore ces Secrets et ne configurent pas encore SASL/SCRAM/TLS** : le raccordement des paramètres kafka-python, le montage des Secrets dans les Deployments API/worker et les tests de bout en bout sur K3s constituent une tranche applicative distincte. Ne pas copier les mots de passe dans un fichier versionné ou dans une commande tracée par le shell.
+
+Le protocole Compose local reste volontairement distinct : PLAINTEXT, éphémère, réplication 1 et accessible uniquement sur loopback. Il ne faut pas le présenter comme une configuration de production ni modifier son image Kafka Native 4.4.0 pour l'aligner sur Kafka 4.3.2 sans une PR séparée et des tests de compatibilité.
+
 ## CI, sécurité et CD
 
 La CI crée un événement pendant que le profil Kafka est arrêté, démarre ensuite le broker et le relais, puis vérifie que l'événement est marqué publié dans PostgreSQL et réellement consommé. Elle vérifie aussi l'écriture d'audit, la rediffusion du même event_id, la route DLQ d'un message invalide, les métriques du consommateur dans Prometheus et les panneaux Grafana.
