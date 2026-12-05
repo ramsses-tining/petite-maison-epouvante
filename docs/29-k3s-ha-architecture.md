@@ -262,7 +262,7 @@ Sur trois domaines de panne indépendants :
 | Version Kubernetes | K3s 1.36.7 | Compatibilité finale opérateurs/hébergeur |
 | Kafka | Strimzi 1.3.1 + Kafka 4.3.2 | Alignement du broker Compose et digest |
 | PostgreSQL | CNPG 1.30.2 + PostgreSQL 18.7 | Image OCI exacte et tests de charge |
-| Backups PostgreSQL | Barman Cloud Plugin 0.15.1 | Fournisseur S3, chiffrement et rétention |
+| Backups PostgreSQL | Barman Cloud Plugin 0.16.0 | Fournisseur S3, chiffrement et rétention |
 | Stockage PVC | CSI bloc hébergeur ou Longhorn | Choix selon région, budget et performance |
 | Réplication PostgreSQL | 3 instances | Asynchrone ou synchrone selon RPO |
 | Ingress | HTTPS avec contrôleur maintenu | DNS, fournisseur et terminaison TLS |

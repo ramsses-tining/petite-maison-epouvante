@@ -42,7 +42,7 @@ Le ConfigMap JMX est dérivé de l'exemple métriques livré avec la release Str
 
 ## 3. Architecture
 
-~~~
+~~~mermaid
 flowchart TB
     App["API / Outbox relay / audit consumer - namespace pme-app"] -->|"TLS + SCRAM - 9093"| Bootstrap["pme-kafka-kafka-bootstrap - listener interne"]
     Bootstrap --> B1["Broker 0 - zone A - PVC"]
