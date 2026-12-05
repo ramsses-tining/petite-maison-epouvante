@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | API range OK ; Query Inspector navigateur : 0 ligne, détail Données/Erreurs à examiner |
+| Interface Grafana | API manuelle OK ; requête navigateur en HTTP 400, cause à identifier dans payload/logs |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -727,4 +727,18 @@ Ne pas publier de cookies, jetons, en-têtes d'authentification ou identifiants.
 - cela confirme que l'inspecteur navigateur ne montre pas de données exploitables, mais ne fournit pas le corps brut de la réponse réseau ni une erreur explicite.
 
 **Contrôle toujours requis :** récupérer le contenu de l'onglet `Erreurs et avertissements` après un `Refresh` dans Query Inspector. À ce stade, ne pas conclure à un défaut Prometheus : les requêtes de même expression fonctionnent via API Grafana instantanée et temporelle. Le diagnostic reste centré sur le retour navigateur / DataFrame / rendu du panel.
+
+**Résultat de l'onglet Erreurs et avertissements transmis le 5 décembre 2026 :**
+- Query Inspector du panneau `Cibles UP` affiche `Error` puis `Query error: 400` ;
+- le bloc de réponse affiché contient toujours `message`, `error` et `response` vides ;
+- ce résultat confirme que la requête déclenchée par l'interface échoue avec HTTP 400, au lieu de renvoyer simplement une série vide ;
+- cela explique l'état `No data` des panneaux, mais la cause précise du 400 reste à établir.
+
+**Écart avec les tests API manuels :** les requêtes `sum(up)` instantanée et temporelle envoyées manuellement à `POST /api/ds/query` ont répondu HTTP 200 (valeur 5, puis 241 échantillons), alors que la requête lancée par le panneau en navigateur échoue HTTP 400. Il faut comparer le corps JSON exact envoyé par le navigateur au payload manuel, puis examiner les logs du serveur Grafana au moment du test.
+
+**Contrôles suivants :**
+1. Query Inspector → onglet `Requête` puis `JSON` : récupérer le corps de la requête effective et les détails de l'erreur, en masquant tout cookie, jeton, en-tête d'authentification ou identifiant sensible ;
+2. logs du Deployment Grafana sur les dernières minutes afin de repérer le message serveur associé au HTTP 400.
+
+Aucun changement de code, de dashboard ou de ressource Kubernetes n'a été appliqué après cette erreur.
 
