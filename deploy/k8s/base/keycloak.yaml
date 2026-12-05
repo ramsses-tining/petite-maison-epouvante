@@ -59,7 +59,7 @@ spec:
           command:
             - /bin/bash
             - -ec
-            - cp -a /opt/keycloak/lib/quarkus/. /writable-quarkus/
+            - cp -R /opt/keycloak/lib/quarkus/. /writable-quarkus/
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

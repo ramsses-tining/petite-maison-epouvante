@@ -162,7 +162,7 @@ spec:
           # Le chargeur natif évite le répertoire temporaire node_modules/.vite-temp.
           # Le cache de pré-bundling reste sur le volume /tmp.
           command: ["node", "node_modules/vite/bin/vite.js"]
-          args: ["--host", "0.0.0.0", "--configLoader", "native", "--cacheDir", "/tmp/vite"]
+          args: ["--host", "0.0.0.0", "--configLoader", "native"]
           ports:
             - name: http
               containerPort: 5173

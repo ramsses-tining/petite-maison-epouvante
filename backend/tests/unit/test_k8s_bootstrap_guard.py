@@ -267,17 +267,21 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     keycloak = (REPOSITORY_ROOT / "deploy/k8s/base/keycloak.yaml").read_text(encoding="utf-8")
     kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
     application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
+    vite_config = (REPOSITORY_ROOT / "frontend/vite.config.js").read_text(encoding="utf-8")
 
     assert "name: prepare-quarkus-cache" in keycloak
-    assert "cp -a /opt/keycloak/lib/quarkus/." in keycloak
+    assert "cp -R /opt/keycloak/lib/quarkus/." in keycloak
     assert "mountPath: /opt/keycloak/lib/quarkus" in keycloak
     assert "readOnlyRootFilesystem: true" in keycloak
 
     assert "name: prepare-kafka-config" in kafka
-    assert "cp -a /opt/kafka/config/." in kafka
+    assert "cp -R /opt/kafka/config/." in kafka
     assert "mountPath: /opt/kafka/config" in kafka
     assert "mountPath: /mnt/shared/config" in kafka
+    assert kafka.count("tcpSocket:") == 3
+    assert "kafka-broker-api-versions.sh" not in kafka
     assert "readOnlyRootFilesystem: true" in kafka
 
     assert '--configLoader", "native' in application
-    assert '--cacheDir", "/tmp/vite' in application
+    assert "--cacheDir" not in application
+    assert 'cacheDir: "/tmp/vite"' in vite_config
