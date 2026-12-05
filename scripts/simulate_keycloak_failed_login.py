@@ -132,21 +132,15 @@ def trigger_anonymous_api_denial(api_url: str) -> None:
         status_code = error.code
 
     if status_code != 401:
-        raise RuntimeError(
-            f"GET /auth/me sans jeton devait répondre HTTP 401, reçu {status_code}."
-        )
+        raise RuntimeError(f"GET /auth/me sans jeton devait répondre HTTP 401, reçu {status_code}.")
 
     print("FastAPI a refusé la requête anonyme avec HTTP 401.")
 
 
 def main() -> int:
     api_url = os.environ.get("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-    keycloak_url = os.environ.get(
-        "KEYCLOAK_PUBLIC_URL", "http://127.0.0.1:8081"
-    ).rstrip("/")
-    prometheus_url = os.environ.get(
-        "PROMETHEUS_URL", "http://127.0.0.1:9090"
-    ).rstrip("/")
+    keycloak_url = os.environ.get("KEYCLOAK_PUBLIC_URL", "http://127.0.0.1:8081").rstrip("/")
+    prometheus_url = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
     admin_username = os.environ.get("KEYCLOAK_ADMIN_USERNAME", "admin")
     admin_password = os.environ.get("KEYCLOAK_ADMIN_PASSWORD")
     wait_seconds = int(os.environ.get("KEYCLOAK_METRICS_WAIT_SECONDS", "60"))
@@ -170,9 +164,7 @@ def main() -> int:
         'sum(keycloak_user_events_total{job="keycloak",realm="pme",'
         'event="login",error!=""}) or vector(0)'
     )
-    http_denials_metric = (
-        'sum(http_requests_total{job="fastapi",status="401"}) or vector(0)'
-    )
+    http_denials_metric = 'sum(http_requests_total{job="fastapi",status="401"}) or vector(0)'
 
     admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
     username = f"pme-metrics-probe-{secrets.token_hex(8)}"
