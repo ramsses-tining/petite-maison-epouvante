@@ -13,7 +13,7 @@
     - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
       action: replace
       target_label: __address__
-      regex: ([^;]+);(\\d+)
+      regex: ([^;]+);(\d+)
       replacement: $1:$2
     - source_labels: [__meta_kubernetes_pod_label_strimzi_io_cluster]
       target_label: strimzi_io_cluster
