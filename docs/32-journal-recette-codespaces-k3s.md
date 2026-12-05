@@ -330,3 +330,54 @@ Aucune modification applicative n'est incluse dans cette branche à ce stade : s
 - La branche `docs/recette-journal-codespaces-k3s` est réservée au journal de recette ; ses mises à jour sont effectuées séparément au fil des résultats confirmés.
 - La PR documentaire vers `develop` sera créée à la fin de la campagne, lorsque les tests prévus seront couverts et que le journal aura été relu.
 - Les commandes de test et les éventuelles modifications applicatives restent sur le flux de travail normal de `develop`. Toute modification de code nécessitant une PR applicative sera traitée séparément selon le processus habituel.
+
+### Étape 10 — vérification graphique Prometheus
+
+<badge>Interface Targets et règles consultées</badge>
+
+L'utilisateur a parcouru l'interface Web Prometheus le 5 décembre 2026 et a transmis le contenu des pages Targets, Rules/Alerts, Status/TSDB, Flags et Alertmanagers.
+
+#### 10.1 Targets
+
+Cinq groupes de cibles ont été affichés, chacun à 1/1 et en état **UP** :
+- `fastapi` — `api:8000/metrics`, dernier scrape d'environ 8,2 s, durée 5 ms ;
+- `kafka-order-audit-consumer` — `order-audit-consumer:9109/metrics`, dernier scrape d'environ 4,2 s, durée 3 ms ;
+- `keycloak` — `keycloak:9000/metrics`, dernier scrape d'environ 8,6 s, durée 9 ms ;
+- `postgres` — `postgres-exporter:9187/metrics`, dernier scrape d'environ 6,6 s, durée 56 ms ;
+- `prometheus` — `prometheus:9090/metrics`, dernier scrape d'environ 13,2 s, durée 6 ms.
+
+Les cibles sont toutes joignables au moment de la capture. L'interface affiche un intervalle de scrape de 15 secondes et un timeout de 10 secondes.
+
+#### 10.2 Règles d'alerte
+
+La page des règles montre le groupe `pme-service-sante`, chargé depuis `/etc/prometheus/alerts.yml`, avec neuf règles :
+- `PmeScrapeTargetDown` ;
+- `PmeApiServerErrors` (libellé UI traduit « Erreurs du serveur PmeApi ») ;
+- `PmeApiLatencyP95High` ;
+- `PmePostgresUnavailable` ;
+- `PmeKeycloakHigh` (libellé UI traduit « Échecs de connexion PmeKeycloakHigh ») ;
+- `PmeKafkaOrderConsumerDeadLettered` ;
+- `PmeKafkaOrderConsumerLagHigh` ;
+- `PmeKafkaOrderConsumerRetriesHigh` ;
+- `PmePrometheusConfigReloadFailed` (libellé UI traduit « Échec du rechargement de la configuration de PmePrometheus »).
+
+Les neuf règles étaient présentes et affichées `OK` / inactives au moment de la consultation. Cela indique qu'aucune condition d'alerte n'était actuellement active ; cela ne prouve pas qu'une notification a été émise pendant les tests précédents. En particulier, l'événement DLQ avait été créé plusieurs minutes avant la consultation. L'expression de l'alerte regarde une fenêtre de cinq minutes et comporte un `for: 1m` : la page consultée plus tard ne permet donc pas de confirmer rétrospectivement son passage à l'état Pending/Firing.
+
+La métrique DLQ a, elle, été vérifiée séparément à 1 en exporter direct et dans Prometheus après le scrape suivant. Le compteur et le scraping sont validés ; le déclenchement effectif de la règle DLQ au moment de l'événement n'a pas été observé en direct.
+
+#### 10.3 État du serveur, TSDB et Flags
+
+La page de statut indique :
+- Prometheus `3.17.0-rc.0` ;
+- rechargement de configuration réussi ;
+- zéro corruption WAL ;
+- rétention annoncée d'une semaine ou 512 Mio ;
+- environ 3 445 séries dans le head au moment de la capture.
+
+La page Flags confirme notamment `--web.enable-lifecycle=true`, `--web.enable-admin-api=false`, `--storage.tsdb.retention.time=1w` et `--storage.tsdb.retention.size=512MiB`.
+
+#### 10.4 Alertmanagers
+
+La page Alertmanagers affiche **aucun gestionnaire d'alertes actif** et aucun gestionnaire supprimé. C'est cohérent avec le périmètre documenté du laboratoire : les règles sont visibles et évaluées dans Prometheus, mais aucun canal de notification externe e-mail/Slack/Alertmanager n'est configuré. Aucune notification externe n'est donc attendue.
+
+**Bilan de l'étape 10 :** cibles Prometheus, règles chargées, état courant des règles, pages de statut/flags et absence d'Alertmanager ont été vérifiés dans le navigateur. Le déclenchement réel d'une alerte n'a pas été testé volontairement et reste hors de ce contrôle.
