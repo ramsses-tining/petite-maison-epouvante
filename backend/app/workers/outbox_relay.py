@@ -278,5 +278,6 @@ def main() -> None:
             logger.info("Arrêt du producteur Kafka.")
             producer.close(timeout=delivery_timeout)
 
+
 if __name__ == "__main__":
     main()

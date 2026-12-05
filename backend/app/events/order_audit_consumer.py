@@ -327,5 +327,6 @@ def main() -> None:
             producer.close(timeout=10)
         WORKER_HEALTH = None
 
+
 if __name__ == "__main__":
     main()
