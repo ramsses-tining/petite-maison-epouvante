@@ -170,11 +170,32 @@ def main() -> int:
                     for rule in rules),
                 "Les métriques doivent être limitées au namespace pme-observability.")
 
+        # Seuls les fichiers Kubernetes sont traités comme manifests. Le fichier
+        # prometheus-scrape-example.yaml est volontairement un fragment Prometheus
+        # (liste de scrape_configs), non une ressource Kubernetes/Kustomize.
+        manifest_paths = (
+            "namespace.yaml",
+            "kafka-metrics-config.yaml",
+            "kafka.yaml",
+            "controllers.yaml",
+            "brokers.yaml",
+            "topics.yaml",
+            "users.yaml",
+            "network-policy.yaml",
+        )
         secrets = []
-        for path in sorted(BASE.rglob("*.yaml")):
-            for item in documents(path):
+        for filename in manifest_paths:
+            for item in documents(BASE / filename):
                 if item.get("kind") == "Secret":
-                    secrets.append(str(path.relative_to(ROOT)))
+                    secrets.append(filename)
+        scrape_path = BASE / "prometheus-scrape-example.yaml"
+        scrape_jobs = yaml.safe_load(scrape_path.read_text(encoding="utf-8"))
+        require(isinstance(scrape_jobs, list), "L'exemple Prometheus doit être une liste scrape_configs.")
+        job_names = {job.get("job_name") for job in scrape_jobs if isinstance(job, dict)}
+        require(
+            {"pme-kafka-strimzi", "pme-kafka-exporter"}.issubset(job_names),
+            "Les jobs de scrape Strimzi et Kafka Exporter doivent être présents.",
+        )
         require(not secrets, f"Aucun Secret ne doit être commité : {secrets!r}")
         metrics_content = (BASE / "kafka-metrics-config.yaml").read_text(encoding="utf-8")
         require("kafka.server<type=raft-metrics>" in metrics_content, "Règles de métriques KRaft absentes.")
