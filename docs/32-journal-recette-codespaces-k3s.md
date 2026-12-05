@@ -533,10 +533,22 @@ La sélection du document unique a évité de réappliquer les autres ConfigMaps
 
 Le redémarrage du seul Deployment Grafana est donc confirmé. Aucune commande de redémarrage de PostgreSQL, Kafka, Keycloak, API, frontend, Prometheus ou des autres services n'a été exécutée dans cette séquence. Aucun PVC, aucune commande client et aucun stock n'ont été modifiés par ces opérations.
 
+**Contrôle API Grafana après rétablissement de l'accès local :**
+- endpoint interrogé : `GET http://127.0.0.1:3000/api/datasources` ;
+- authentification Basic lue depuis `.local/k8s-demo-secrets.env` ; aucun mot de passe n'a été affiché ;
+- datasource retournée :
+  - nom : `Prometheus` ;
+  - UID : `prometheus` ;
+  - type : `prometheus` ;
+  - URL : `http://prometheus:9090` ;
+  - `isDefault: true`.
+
+**Résultat :** l'UID réel provisionné après le redémarrage correspond exactement à l'UID attendu par les panneaux du dashboard. Le contrôle de configuration via l'API Grafana est validé. La vérification visuelle du dashboard (présence de données et comportement des 20 panneaux) reste à réaliser ; ne pas déclarer la recette Grafana complètement terminée avant ce contrôle.
+
 **État de validation à ce stade :**
 - le nouveau contenu du ConfigMap est confirmé dans Kubernetes ;
 - le redémarrage contrôlé de Grafana est réussi ;
-- l'UID réellement provisionné après redémarrage n'a pas encore été relu via l'API Grafana ;
+- l'UID réellement provisionné après redémarrage a été relu via l'API Grafana et vaut `prometheus` (contrôle réussi) ;
 - le dashboard `PME - Vue générale` doit encore être rechargé dans le navigateur et ses panneaux vérifiés.
 
 La correction de configuration est appliquée, mais le rétablissement des panneaux ne doit pas être déclaré validé tant que l'API Grafana et l'affichage du dashboard n'ont pas été contrôlés.
