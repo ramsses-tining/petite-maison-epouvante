@@ -272,15 +272,15 @@ Le script réalise automatiquement les opérations suivantes :
 4. vérifie les six nœuds attendus, applique les labels de rôles et les trois zones de laboratoire, puis valide l'état Ready et le contrôle etcd ;
 5. utilise le contexte `k3d-pme-demo` sans sélectionner un cluster distant ;
 6. prépare les Secrets et ConfigMaps locaux nécessaires ;
-6. applique les manifests Kustomize dans le namespace `pme-demo` ;
-7. attend PostgreSQL, Keycloak et Kafka ;
-8. attend les Jobs de migration, de configuration OIDC, de création des comptes, d'initialisation Kafka et du compte exporter ;
-9. attend les Deployments API, frontend, relais Outbox, consommateur d'audit, exporter PostgreSQL, Prometheus et Grafana ;
-10. charge les données de démonstration de façon idempotente ;
-11. ouvre les port-forward Codespaces ;
-12. vérifie les endpoints HTTP, l'issuer OIDC, le catalogue, les magasins et le stock initial ;
-13. vérifie les quatre cibles Prometheus, `pg_up=1` et les règles d'alerte ;
-14. affiche les URLs et les commandes locales permettant de retrouver les mots de passe.
+7. applique les manifests Kustomize dans le namespace `pme-demo` ;
+8. attend PostgreSQL, Keycloak et Kafka ;
+9. attend les Jobs de migration, de configuration OIDC, de création des comptes, d'initialisation Kafka et du compte exporter ;
+10. attend les Deployments API, frontend, relais Outbox, consommateur d'audit, exporter PostgreSQL, Prometheus et Grafana ;
+11. charge les données de démonstration de façon idempotente ;
+12. ouvre les port-forward Codespaces ;
+13. vérifie les endpoints HTTP, l'issuer OIDC, le catalogue, les magasins et le stock initial ;
+14. vérifie les quatre cibles Prometheus, `pg_up=1` et les règles d'alerte ;
+15. affiche les URLs et les commandes locales permettant de retrouver les mots de passe.
 
 **Pendant cette étape :**
 
