@@ -274,8 +274,13 @@ def test_outbox_smoke_verifies_kafka_message_and_removes_sentinel(
             self.closed = True
 
     consumer = FakeConsumer()
+
+    def build_fake_consumer(**kwargs: Any) -> FakeConsumer:
+        consumer.options.update(kwargs)
+        return consumer
+
     monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
-    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", lambda **kwargs: consumer)
+    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", build_fake_consumer)
     monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
     monkeypatch.setenv("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
 

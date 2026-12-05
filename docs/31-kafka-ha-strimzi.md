@@ -106,7 +106,7 @@ La NetworkPolicy autorise l'intercommunication Strimzi/Kafka dans pme-messaging,
 
 ### Intégration des clients Python
 
-La PR suivante ajoute le support commun SASL_SSL + SCRAM-SHA-512 dans les fabriques de kafka-python 3.0.13. Le relais Outbox, le consommateur d'audit et le smoke test utilisent cette configuration. Le mot de passe est lu depuis un fichier Secret monté en lecture seule ; la CA est chargée depuis un fichier PEM et la vérification du nom du broker reste activée. Le profil Compose et le laboratoire pme-demo restent PLAINTEXT par défaut.
+Les fabriques partagées des workers prennent désormais en charge SASL_SSL + SCRAM-SHA-512 avec kafka-python 3.0.13. Le relais Outbox, le consommateur d'audit et le smoke test utilisent cette configuration. Le mot de passe est lu depuis un fichier Secret monté en lecture seule ; la CA est chargée depuis un fichier PEM et la vérification du nom du broker reste activée. Le profil Compose et le laboratoire pme-demo restent PLAINTEXT par défaut.
 
 Le manifeste deploy/k3s/kafka-clients prépare le namespace pme-app et une ConfigMap sans identifiants. Le script scripts/sync_k3s_kafka_client_secrets.sh copie la CA et les deux clés password Strimzi depuis pme-messaging vers trois Secrets séparés dans pme-app. La procédure et les snippets de montage en lecture seule sont dans [docs/32-kafka-clients-tls-scram.md](32-kafka-clients-tls-scram.md).
 
