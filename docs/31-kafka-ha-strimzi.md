@@ -97,8 +97,8 @@ Kafka ne devient pas la source de vérité des commandes ou du stock. PostgreSQL
 Le seul listener client défini est internal sur le port TCP 9093, type internal, TLS activé et authentification SCRAM-SHA-512. Aucun NodePort, LoadBalancer, Route, Ingress ou listener externe n'est créé. Les Services bootstrap et broker restent internes au cluster.
 
 L'autorisation simple utilise les ACL Strimzi :
-- pme-outbox-relay : Write et Describe seulement sur orders.created.v1 ;
-- pme-order-audit-consumer : Read/Describe sur le topic principal, Read/Write/Describe sur le topic retry, Write/Describe sur la DLQ, et Read/Describe sur le consumer group pme-order-audit-v1.
+- pme-outbox-relay : Write/Describe sur orders.created.v1 et IdempotentWrite au niveau cluster pour le producteur idempotent ;
+- pme-order-audit-consumer : Read/Describe sur le topic principal, Read/Write/Describe sur le topic retry, Write/Describe sur la DLQ, Read/Describe sur le consumer group pme-order-audit-v1 et IdempotentWrite au niveau cluster pour ses publications retry/DLQ.
 
 Les KafkaUser provoquent la création des Secrets de mot de passe SCRAM par le User Operator. Aucun Secret ni mot de passe n'est stocké dans Git. Ils sont créés dans pme-messaging. Pour des Pods clients dans un namespace distinct, les identifiants doivent être distribués par un mécanisme de secrets approuvé (par exemple External Secrets) ; les Secrets Kubernetes ne sont pas partageables directement entre namespaces.
 

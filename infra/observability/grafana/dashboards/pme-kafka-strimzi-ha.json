@@ -328,7 +328,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(irate(kafka_server_brokertopicmetrics_messagesinpersec_total{namespace=\"pme-messaging\",strimzi_io_cluster=\"pme-kafka\"}[5m]))",
+          "expr": "sum(irate(kafka_server_brokertopicmetrics_messagesinpersec_total{namespace=\"pme-messaging\",strimzi_io_cluster=\"pme-kafka\",topic!=\"\"}[5m]))",
           "legendFormat": "Messages entrants / s"
         }
       ],
@@ -408,8 +408,8 @@
       "title": "Partitions sous ISR minimal",
       "description": "Partitions sous le minimum de réplicas synchronisés ; doit rester à zéro.",
       "gridPos": {
-        "x": 18,
-        "y": 24,
+        "x": 0,
+        "y": 20,
         "w": 6,
         "h": 4
       },
@@ -466,8 +466,8 @@
       "title": "Partitions hors ligne",
       "description": "Partitions sans leader ; une valeur non nulle signale une indisponibilité.",
       "gridPos": {
-        "x": 0,
-        "y": 28,
+        "x": 6,
+        "y": 20,
         "w": 6,
         "h": 4
       },
@@ -520,8 +520,8 @@
       "title": "Flux réseau Kafka (bytes/s)",
       "description": "Débit réseau entrant et sortant des topics Kafka.",
       "gridPos": {
-        "x": 12,
-        "y": 60,
+        "x": 0,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -571,8 +571,8 @@
       "title": "Rétrécissement et extension de l'ISR",
       "description": "Les shrink répétés peuvent indiquer des brokers ou réseaux instables.",
       "gridPos": {
-        "x": 0,
-        "y": 68,
+        "x": 12,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -622,8 +622,8 @@
       "title": "Élections de leader non propres",
       "description": "Une élection non propre est un signal critique à investiguer.",
       "gridPos": {
-        "x": 12,
-        "y": 68,
+        "x": 0,
+        "y": 32,
         "w": 12,
         "h": 8
       },

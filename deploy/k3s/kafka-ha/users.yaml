@@ -18,6 +18,10 @@ spec:
         operations:
           - Write
           - Describe
+      - resource:
+          type: cluster
+        operations:
+          - IdempotentWrite
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaUser
@@ -61,3 +65,7 @@ spec:
         operations:
           - Read
           - Describe
+      - resource:
+          type: cluster
+        operations:
+          - IdempotentWrite

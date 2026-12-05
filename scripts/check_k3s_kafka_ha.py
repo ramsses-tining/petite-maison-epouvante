@@ -137,6 +137,10 @@ def main() -> int:
                     and {"Write", "Describe"}.issubset(set(acl.get("operations", [])))
                     for acl in relay_acls),
                 "Le relais doit publier sur le seul topic principal.")
+        require(any(acl.get("resource", {}).get("type") == "cluster"
+                    and "IdempotentWrite" in acl.get("operations", [])
+                    for acl in relay_acls),
+                "Le relais idempotent doit disposer de l'ACL IdempotentWrite.")
         consumer_acls = users_by_name["pme-order-audit-consumer"]["spec"]["authorization"]["acls"]
         require(any(acl.get("resource", {}).get("type") == "group"
                     and acl.get("resource", {}).get("name") == EXPECTED_GROUP
@@ -147,6 +151,10 @@ def main() -> int:
             require(any(acl.get("resource", {}).get("type") == "topic"
                         and acl.get("resource", {}).get("name") == topic for acl in consumer_acls),
                     f"ACL consommateur manquante pour {topic}.")
+        require(any(acl.get("resource", {}).get("type") == "cluster"
+                    and "IdempotentWrite" in acl.get("operations", [])
+                    for acl in consumer_acls),
+                "Le producteur retry/DLQ idempotent doit disposer de l'ACL IdempotentWrite.")
 
         policy = documents(BASE / "network-policy.yaml")[0]
         require(policy["kind"] == "NetworkPolicy", "NetworkPolicy Kafka obligatoire.")
