@@ -43,9 +43,9 @@ Références amont :
 
 Ne déployer cette couche que sur le vrai cluster K3s HA, après vérification de ces conditions :
 
-1. Kubernetes/K3s 1.36.x, API accessible.
-2. Au moins trois workers Ready et planifiables, portant trois valeurs distinctes de `topology.kubernetes.io/zone`.
-3. StorageClass `pme-ha-block` créée par le CSI choisi avec `volumeBindingMode: WaitForFirstConsumer`, expansion activée et réplication/durabilité documentées par le fournisseur.
+1. Kubernetes/K3s 1.36.x, API accessible et contrôle etcd `/readyz?verbose` à `ok`.
+2. Trois serveurs `pme.io/role=control-plane` Ready dans trois zones distinctes, plus au moins trois workers `pme.io/role=worker` Ready et planifiables couvrant ces mêmes zones.
+3. StorageClass `pme-ha-block` créée par le CSI choisi avec `volumeBindingMode: WaitForFirstConsumer`, `reclaimPolicy: Retain`, expansion activée et réplication/durabilité documentées par le fournisseur.
 4. Stockage objet externe au cluster, avec chiffrement en transit et au repos, versioning, lifecycle et idéalement Object Lock.
 5. Les identifiants S3 d'écriture et lecture sont créés depuis le coffre de secrets. Ils ne doivent jamais être commités.
 6. RPO, RTO, région, budget et politique de rétention confirmés.
@@ -74,6 +74,7 @@ bash scripts/install_k3s_data_operators.sh
 ```
 
 Le script :
+- exécute d'abord `scripts/preflight_k3s_ha.sh`, qui contrôle le quorum etcd, les trois serveurs, les trois workers, leurs zones et la StorageClass ;
 - vérifie que l'API du cluster répond et que la version est Kubernetes 1.36.x ;
 - télécharge et vérifie le manifeste cert-manager ;
 - installe CloudNativePG depuis le commit v1.30.2 épinglé ;
@@ -115,10 +116,11 @@ Modifier `deploy/k3s/postgres-ha/object-stores.yaml` et remplacer `REPLACE-BUCKE
 Lancer le préflight sans mutation :
 
 ```bash
-bash scripts/preflight_k3s_postgres_ha.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_ha.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_postgres_ha.sh
 ```
 
-Il contrôle la version de l'API, trois workers répartis sur trois zones et la StorageClass CSI attendue. Il refuse `rancher.io/local-path`.
+Le script commun `scripts/preflight_k3s_ha.sh` contrôle la version API, l'état etcd, les trois serveurs control-plane, trois workers sur les mêmes trois zones et la StorageClass `pme-ha-block` (`WaitForFirstConsumer`, `Retain`, expansion). Il refuse `rancher.io/local-path`. Le wrapper PostgreSQL relance ce contrôle avant ses opérations spécifiques.
 
 Après création du bucket, configuration des secrets et validation des paramètres fournisseur :
 

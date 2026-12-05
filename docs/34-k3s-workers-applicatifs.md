@@ -93,7 +93,7 @@ Les Deployments ont les caractéristiques suivantes :
 
 Les Pods sont non-root, utilisent RuntimeDefault, désactivent l'escalade de privilèges, suppriment toutes les Linux capabilities et ont un système de fichiers racine en lecture seule. Seul /tmp est fourni via un emptyDir borné.
 
-Une contrainte de répartition stricte exige au moins deux zones de disponibilité. Le script d'application vérifie deux workers Ready sur deux zones avant de toucher aux Deployments. Cette tranche ne doit pas être appliquée au laboratoire K3d mono-nœud.
+Une contrainte de répartition stricte exige au moins deux zones de disponibilité pour les deux replicas applicatifs. Avant toute application, le script vérifie aussi le socle HA complet : trois serveurs control-plane/etcd et trois workers répartis sur trois zones, via `scripts/preflight_k3s_ha.sh`. Cette tranche ne doit pas être appliquée au laboratoire K3d mono-nœud.
 
 ### Endpoints de santé et probes Kubernetes
 
@@ -123,7 +123,7 @@ Le `startupProbe` laisse jusqu'à 120 secondes au worker pour démarrer. Tant qu
 
 Avant toute application sur un cluster HA réel :
 
-1. K3s/Kubernetes HA opérationnel, avec au moins deux workers Ready dans deux zones ;
+1. K3s/Kubernetes HA opérationnel : trois serveurs control-plane/etcd Ready et trois workers Ready/planifiables dans les trois mêmes zones ;
 2. Strimzi et Kafka pme-kafka Ready dans pme-messaging ;
 3. KafkaUsers pme-outbox-relay et pme-order-audit-consumer Ready ;
 4. CloudNativePG pme-postgres-ha opérationnel et trois Pods Ready dans pme-data ;
@@ -146,19 +146,19 @@ export PME_KUBE_CONTEXT="<nom-exact-du-contexte-k3s-ha-approuve>"
 ~~~bash
 python3 scripts/check_k3s_app_runtime.py
 
-PME_KUBE_CONTEXT=<contexte-ha-approuve> \
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
   bash scripts/sync_k3s_kafka_client_secrets.sh
 
-PME_KUBE_CONTEXT=<contexte-ha-approuve> \
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
   bash scripts/sync_k3s_postgres_client_secret.sh
 
-PME_KUBE_CONTEXT=<contexte-ha-approuve> \
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
   bash scripts/apply_k3s_app_runtime.sh
 ~~~
 
-Le script d'application vérifie :
+Le script d'application exécute d'abord le préflight HA commun, puis vérifie :
 
-- l'existence de deux workers schedulables dans deux zones ;
+- le quorum etcd, les trois serveurs et les trois workers répartis sur trois zones ;
 - l'état Ready du cluster Kafka et des deux KafkaUsers Strimzi ;
 - la disponibilité des Pods PostgreSQL CNPG ;
 - la présence de la ConfigMap et des quatre Secrets attendus dans pme-app ;
