@@ -3,3 +3,6 @@ kind: Kustomization
 namespace: pme-demo
 resources:
   - ../../base
+  - availability.yaml
+patches:
+  - path: multinode-placement.yaml

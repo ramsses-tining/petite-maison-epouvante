@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Déploie et ouvre le laboratoire Kubernetes PME en une commande.
-# Le cluster est local (k3d/Docker), mono-nœud et non destiné à la production.
+# Le cluster est multi-nœuds K3d dans un seul hôte Docker/Codespaces.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
@@ -10,8 +10,15 @@ CLUSTER_NAME="pme-demo"
 DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
 NAMESPACE="pme-demo"
 K3D_VERSION="v5.9.0"
-K3S_IMAGE="rancher/k3s:v1.32.13-k3s1"
-KUBECTL_VERSION="v1.32.13"
+K3D_SERVERS=3
+K3D_AGENTS="${PME_K3D_AGENTS:-3}"
+K3S_IMAGE="rancher/k3s:v1.36.7-k3s1"
+KUBECTL_VERSION="v1.36.7"
+
+if [[ ! "$K3D_AGENTS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PME_K3D_AGENTS doit être un entier positif (valeur reçue : $K3D_AGENTS)." >&2
+  exit 2
+fi
 
 LOCAL_ROOT="$ROOT_DIR/.local/k8s-demo"
 TOOL_BIN="$ROOT_DIR/.local/bin"
@@ -32,18 +39,20 @@ fi
 
 usage() {
   cat <<'HELP'
-Laboratoire Kubernetes local PME
+Laboratoire Kubernetes PME — un seul cluster K3d multi-nœuds
 
-  bash scripts/k8s-demo.sh          Crée/réutilise le cluster, déploie et ouvre les interfaces
-  bash scripts/k8s-demo.sh status   Affiche l'état du cluster et des Pods
-  bash scripts/k8s-demo.sh stop     Arrête les port-forward et le cluster k3d sans supprimer les données
+  bash scripts/k8s-demo.sh          Crée/réutilise pme-demo, déploie et ouvre les interfaces
+  bash scripts/k8s-demo.sh status   Affiche le control plane, les workers et les Pods
+  bash scripts/k8s-demo.sh stop     Arrête les port-forward et le cluster sans supprimer les données
   bash scripts/k8s-demo.sh help     Affiche cette aide
 
-Pour réutiliser explicitement un cluster local déjà existant :
-  PME_KUBE_CONTEXT=kind-mon-cluster bash scripts/k8s-demo.sh
+Topologie Codespaces par défaut : 3 serveurs K3s/etcd et 3 agents.
+Pour la CI à ressources limitées, PME_K3D_AGENTS peut réduire le nombre d’agents.
 
+Un autre contexte local peut être choisi avec PME_KUBE_CONTEXT, à condition
+que ses nœuds de travail portent le label pme.io/role=worker.
 Sans PME_KUBE_CONTEXT, le script utilise uniquement le cluster k3d nommé pme-demo.
-Aucun cluster distant, serveur cloud ou service payant n'est utilisé.
+Aucun cluster distant, serveur cloud ou service payant n’est utilisé.
 HELP
 }
 
@@ -155,6 +164,62 @@ kube() {
   "$KUBECTL_BIN" --context "$TARGET_CONTEXT" "$@"
 }
 
+verify_local_cluster_shape() {
+  local node_names actual_count expected_count missing index node
+  node_names="$(kube get nodes -o name --request-timeout=30s)"
+  actual_count="$(printf '%s\n' "$node_names" | sed '/^$/d' | wc -l | tr -d '[:space:]')"
+  expected_count="$((K3D_SERVERS + K3D_AGENTS))"
+
+  for ((index = 0; index < K3D_SERVERS; index++)); do
+    node="node/k3d-${CLUSTER_NAME}-server-${index}"
+    if ! printf '%s\n' "$node_names" | grep -Fxq "$node"; then
+      missing="${missing:-}${node#node/} "
+    fi
+  done
+  for ((index = 0; index < K3D_AGENTS; index++)); do
+    node="node/k3d-${CLUSTER_NAME}-agent-${index}"
+    if ! printf '%s\n' "$node_names" | grep -Fxq "$node"; then
+      missing="${missing:-}${node#node/} "
+    fi
+  done
+
+  if [[ -n "${missing:-}" || "$actual_count" -ne "$expected_count" ]]; then
+    die "Le cluster pme-demo existant n'a pas la topologie attendue (3 serveurs + $K3D_AGENTS agents ; $actual_count nœuds présents). Nœuds manquants : ${missing:-aucun}. Un cluster initialisé avec un serveur SQLite ne peut pas être converti en etcd HA. Aucune ressource n'a été supprimée. Après sauvegarde des éventuelles données de démonstration, arrête-le puis recrée explicitement le même cluster : bash scripts/k8s-demo.sh stop ; .local/bin/k3d cluster delete pme-demo ; bash scripts/k8s-demo.sh"
+  fi
+}
+
+label_local_cluster_nodes() {
+  local index zone node
+  for ((index = 0; index < K3D_SERVERS; index++)); do
+    node="k3d-${CLUSTER_NAME}-server-${index}"
+    zone="lab-zone-$((index + 1))"
+    kube label node "$node" \
+      pme.io/role=control-plane \
+      topology.kubernetes.io/zone="$zone" --overwrite
+  done
+
+  for ((index = 0; index < K3D_AGENTS; index++)); do
+    node="k3d-${CLUSTER_NAME}-agent-${index}"
+    zone="lab-zone-$((index % 3 + 1))"
+    kube label node "$node" \
+      pme.io/role=worker \
+      topology.kubernetes.io/zone="$zone" --overwrite
+  done
+}
+
+validate_lab_topology() {
+  PATH="$TOOL_BIN:$PATH" python3 "$ROOT_DIR/scripts/check_k3d_lab_topology.py" \
+    --context "$TARGET_CONTEXT" \
+    --expected-servers "$K3D_SERVERS" \
+    --expected-agents "$K3D_AGENTS" "$@"
+}
+
+verify_custom_worker_nodes() {
+  local workers
+  workers="$(kube get nodes -l pme.io/role=worker -o name)"
+  [[ -n "$workers" ]] || die "Le contexte local personnalisé doit avoir au moins un nœud portant pme.io/role=worker avant d'utiliser l'overlay de démonstration."
+}
+
 cluster_exists() {
   "$K3D_BIN" cluster list 2>/dev/null | awk -v cluster="$CLUSTER_NAME" '$1 == cluster { found=1 } END { exit !found }'
 }
@@ -165,15 +230,25 @@ ensure_cluster() {
   docker info >/dev/null 2>&1 || die "Le moteur Docker n'est pas disponible. Vérifie que le Codespace a bien son moteur Docker."
 
   if cluster_exists; then
-    log "Réutilisation du cluster k3d $CLUSTER_NAME"
+    log "Réutilisation du cluster K3d unique $CLUSTER_NAME"
     "$K3D_BIN" cluster start "$CLUSTER_NAME"
   else
-    log "Création du cluster k3d local $CLUSTER_NAME avec $K3S_IMAGE"
-    "$K3D_BIN" cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --servers 1 --agents 0 --wait --timeout 240s --kubeconfig-update-default --kubeconfig-switch-context=false
+    log "Création du cluster K3d $CLUSTER_NAME : $K3D_SERVERS serveurs etcd + $K3D_AGENTS agents"
+    "$K3D_BIN" cluster create "$CLUSTER_NAME" \
+      --image "$K3S_IMAGE" \
+      --servers "$K3D_SERVERS" \
+      --agents "$K3D_AGENTS" \
+      --subnet auto \
+      --wait --timeout 600s \
+      --kubeconfig-update-default --kubeconfig-switch-context=false
   fi
 
   "$K3D_BIN" kubeconfig merge "$CLUSTER_NAME" --kubeconfig-merge-default --kubeconfig-switch-context=false >/dev/null
   kube config get-contexts -o name | grep -Fxq "$TARGET_CONTEXT" || die "Le contexte $TARGET_CONTEXT n'a pas été créé dans kubeconfig."
+
+  verify_local_cluster_shape
+  label_local_cluster_nodes
+  validate_lab_topology
 }
 
 check_selected_context() {
@@ -329,7 +404,7 @@ run_status() {
   ensure_kubectl
   check_selected_context
   log "Contexte Kubernetes : $TARGET_CONTEXT"
-  kube get nodes -o wide
+  kube get nodes -o wide -L pme.io/role -L topology.kubernetes.io/zone
   kube -n "$NAMESPACE" get pods -o wide
   kube -n "$NAMESPACE" get jobs
 }
@@ -356,6 +431,7 @@ run_up() {
     ensure_cluster
   else
     check_selected_context
+    verify_custom_worker_nodes
     log "Réutilisation du cluster local existant : $TARGET_CONTEXT"
   fi
 
@@ -469,6 +545,10 @@ if missing:
   esac
 
   verify_catalogue_and_stock
+  if [[ "$CUSTOM_CONTEXT" == "false" ]]; then
+    log "Vérification finale de la topologie, du quorum etcd et du placement des workloads"
+    validate_lab_topology --namespace "$NAMESPACE"
+  fi
   kube -n "$NAMESPACE" get pods -o wide
   print_urls
 }

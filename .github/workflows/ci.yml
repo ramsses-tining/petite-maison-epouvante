@@ -34,7 +34,10 @@ jobs:
       - name: Construire et valider le rendu Kustomize
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash scripts/validate_kustomize.sh
+        run: |
+          bash scripts/validate_kustomize.sh
+          bash -n scripts/k8s-demo.sh
+          python -m unittest discover -s scripts -p 'test_check_k3d_lab_topology.py' -v
 
   k3s-ansible-validation:
     name: Validation Ansible du bootstrap K3s HA
@@ -232,10 +235,10 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Vérifier le code avec Ruff
-        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py
+        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py ../scripts/check_k3d_lab_topology.py ../scripts/test_check_k3d_lab_topology.py
 
       - name: Vérifier le formatage
-        run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py
+        run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py ../scripts/check_k3d_lab_topology.py ../scripts/test_check_k3d_lab_topology.py
 
       - name: Tester l'authentification des ports Codespaces privés
         run: uv run --locked --extra dev python -m unittest discover -s ../scripts -p "test_diagnose_keycloak_origin.py" -v

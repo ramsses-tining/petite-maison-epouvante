@@ -7,7 +7,7 @@ Implémentation future : [#93 — Déployer K3s HA](https://github.com/ramsses-t
 
 ## 1. Décision de périmètre
 
-Docker Compose reste l'environnement de développement et d'intégration. Il ne faut pas transformer le Codespace en cluster permanent ni installer Strimzi, CloudNativePG ou un stockage distribué simplement pour ajouter des technologies.
+Docker Compose reste l'environnement de développement et d'intégration. Le Codespace dispose aussi d'un **seul laboratoire K3d multi-nœuds**, piloté par `scripts/k8s-demo.sh` : trois serveurs K3s/etcd et trois agents, tous conteneurisés sur le même hôte. Il ne s'agit pas d'un deuxième cluster ni d'une infrastructure permanente : `pme-demo` est le cluster unique utilisé pour la démonstration Kubernetes. Les trois zones sont des labels de laboratoire, pas trois domaines de panne physiques. Le profil de démonstration conserve PostgreSQL, Keycloak et Kafka en instances uniques ; les manifests CNPG/Strimzi ci-dessous décrivent la cible de réplication à valider séparément dans ce même cluster lorsque le stockage adapté est disponible.
 
 La cible hébergée est un cluster K3s hautement disponible, avec :
 - trois serveurs K3s utilisant l'etcd embarqué ;
@@ -261,7 +261,7 @@ La CD GHCR actuelle ne déploie rien sur un cluster. Aucun workflow de déploiem
 
 ### Étape C — laboratoire isolé
 
-Exécuter les manifests dans un environnement temporaire disposant de ressources suffisantes. Un cluster local mono-hôte peut valider les CRD, les opérateurs et les déploiements, mais ne prouve pas la tolérance à la perte d'un hôte physique.
+Exécuter les manifests dans le cluster unique `pme-demo` du Codespace lorsqu'il dispose des ressources et du stockage requis. Le laboratoire contient déjà trois serveurs K3s/etcd et trois agents ; il peut valider les CRD, les opérateurs et les déploiements. Les zones de topologie restent simulées et les six nœuds partagent le même hôte : cela ne prouve pas la tolérance à la perte d'un hôte physique. Le profil applicatif courant conserve ses StatefulSets PostgreSQL et Kafka de démonstration ; ne pas le confondre avec les clusters CNPG/Strimzi à trois instances décrits dans les sections suivantes.
 
 ### Étape D — validation HA réelle
 
