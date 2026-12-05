@@ -50,6 +50,24 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # Keycloak start-dev réécrit le cache Quarkus au démarrage.
+      # On ne rend inscriptible que ce répertoire, en gardant le rootfs en lecture seule.
+      initContainers:
+        - name: prepare-quarkus-cache
+          image: ghcr.io/ramsses-tining/petite-maison-epouvante-keycloak:v0.1.0@sha256:6b8faa2616c7fb5858e10602573c07684b3e6631b48015434be18d8954894fc2
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -ec
+            - cp -a /opt/keycloak/lib/quarkus/. /writable-quarkus/
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: keycloak-quarkus-cache
+              mountPath: /writable-quarkus
       containers:
         - name: keycloak
           image: ghcr.io/ramsses-tining/petite-maison-epouvante-keycloak:v0.1.0@sha256:6b8faa2616c7fb5858e10602573c07684b3e6631b48015434be18d8954894fc2
@@ -130,12 +148,17 @@ spec:
           volumeMounts:
             - name: keycloak-data
               mountPath: /opt/keycloak/data/h2
+            - name: keycloak-quarkus-cache
+              mountPath: /opt/keycloak/lib/quarkus
             - name: realm-import
               mountPath: /opt/keycloak/data/import
               readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
+        - name: keycloak-quarkus-cache
+          emptyDir:
+            sizeLimit: 512Mi
         - name: realm-import
           configMap:
             name: pme-keycloak-realm

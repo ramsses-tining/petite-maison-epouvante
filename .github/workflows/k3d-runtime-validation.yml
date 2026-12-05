@@ -66,8 +66,22 @@ jobs:
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -o wide || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get jobs || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe pod keycloak-0 || true
-            .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs keycloak-0 -c keycloak --tail=200 || true
-            .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs keycloak-0 -c keycloak --previous --tail=200 || true
+            for selector in \
+              'app.kubernetes.io/name=keycloak' \
+              'app.kubernetes.io/name=kafka' \
+              'app.kubernetes.io/name=frontend' \
+              'app.kubernetes.io/name=pme-kafka-init' \
+              'app.kubernetes.io/name=pme-keycloak-client-config' \
+              'app.kubernetes.io/name=pme-keycloak-demo-users'; do
+              pod_names="$(.local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -l "$selector" -o name 2>/dev/null || true)"
+              while IFS= read -r pod; do
+                [[ -n "$pod" ]] || continue
+                echo "===== Logs courants : $pod ====="
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs "$pod" --all-containers=true --tail=120 || true
+                echo "===== Logs précédents : $pod ====="
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs "$pod" --all-containers=true --previous --tail=120 || true
+              done <<< "$pod_names"
+            done
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get events --sort-by=.lastTimestamp | tail -n 50 || true
           fi
 

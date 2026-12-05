@@ -159,6 +159,10 @@ spec:
         - name: frontend
           image: ghcr.io/ramsses-tining/petite-maison-epouvante-frontend:v0.1.0@sha256:58cb82758c072c2ccc06bd82a2e51e34b3cb7ac81f8c8bcab9353f99ea56bb37
           imagePullPolicy: IfNotPresent
+          # Le chargeur natif évite le répertoire temporaire node_modules/.vite-temp.
+          # Le cache de pré-bundling reste sur le volume /tmp.
+          command: ["node", "node_modules/vite/bin/vite.js"]
+          args: ["--host", "0.0.0.0", "--configLoader", "native", "--cacheDir", "/tmp/vite"]
           ports:
             - name: http
               containerPort: 5173

@@ -261,3 +261,28 @@ def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
     secret_file = root / ".local/k8s-demo-secrets.env"
     assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
     assert secret_file.read_text(encoding="utf-8") == existing
+
+
+
+def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() -> None:
+    keycloak = (REPOSITORY_ROOT / "deploy/k8s/base/keycloak.yaml").read_text(
+        encoding="utf-8"
+    )
+    kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
+    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(
+        encoding="utf-8"
+    )
+
+    assert "name: prepare-quarkus-cache" in keycloak
+    assert "cp -a /opt/keycloak/lib/quarkus/." in keycloak
+    assert "mountPath: /opt/keycloak/lib/quarkus" in keycloak
+    assert "readOnlyRootFilesystem: true" in keycloak
+
+    assert "name: prepare-kafka-config" in kafka
+    assert "cp -a /opt/kafka/config/." in kafka
+    assert "mountPath: /opt/kafka/config" in kafka
+    assert "mountPath: /mnt/shared/config" in kafka
+    assert "readOnlyRootFilesystem: true" in kafka
+
+    assert '--configLoader", "native' in application
+    assert '--cacheDir", "/tmp/vite' in application
