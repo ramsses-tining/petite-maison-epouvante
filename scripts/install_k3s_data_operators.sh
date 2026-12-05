@@ -30,6 +30,10 @@ for command in kubectl curl sha256sum sed grep python3; do
   }
 done
 
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_ha.sh
+
 kube cluster-info >/dev/null
 server_version="$(kube version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
 if [[ ! "$server_version" =~ ^v1\.36\. ]]; then

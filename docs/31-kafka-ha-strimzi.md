@@ -77,7 +77,7 @@ Les six volumes utilisent la StorageClass pme-ha-block déjà définie comme con
 
 Les claims sont protégés par deleteClaim: false afin qu'un retrait accidentel du KafkaNodePool ne supprime pas automatiquement les données. Cela n'est pas une sauvegarde et ne protège pas contre la suppression manuelle d'un PVC/PV. Une reprise complète après corruption/suppression logique et la stratégie d'export des événements restent à définir séparément.
 
-Le script preflight_k3s_kafka_ha.sh est sans mutation : il vérifie Kubernetes 1.36.x, trois workers Ready et planifiables dans trois zones distinctes, ainsi que la StorageClass pme-ha-block. Il ne crée ni StorageClass ni nœud.
+Le script `preflight_k3s_ha.sh`, appelé par `preflight_k3s_kafka_ha.sh`, est sans mutation : il vérifie Kubernetes 1.36.x, le contrôle etcd de l'API, trois serveurs control-plane Ready dans trois zones, au moins trois workers Ready/planifiables couvrant ces zones, et la StorageClass `pme-ha-block` (`WaitForFirstConsumer`, `Retain`, expansion activée). Il ne crée ni StorageClass ni nœud.
 
 ## 5. Topics, livraison et contrats
 
@@ -141,7 +141,7 @@ Sur une machine disposant de kubectl, curl, sha256sum, sed, grep et Python 3, av
 PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_kafka_ha.sh
 ~~~
 
-Le résultat attendu doit annoncer Kubernetes 1.36.x, au moins trois workers Ready sur trois zones et la StorageClass CSI pme-ha-block. Le script n'applique aucune ressource.
+Le résultat attendu doit annoncer Kubernetes 1.36.x, le contrôle etcd OK, trois serveurs control-plane et trois workers répartis sur trois zones, ainsi que la StorageClass CSI `pme-ha-block` en `WaitForFirstConsumer`/`Retain`. Le script n'applique aucune ressource.
 
 ### Étape 2 — installer l'opérateur Strimzi
 
@@ -151,7 +151,7 @@ kubectl --context "$PME_KUBE_CONTEXT" get pods -n pme-messaging
 kubectl --context "$PME_KUBE_CONTEXT" get crd kafkas.kafka.strimzi.io kafkanodepools.kafka.strimzi.io kafkatopics.kafka.strimzi.io kafkausers.kafka.strimzi.io
 ~~~
 
-Le script vérifie les empreintes des CRD et du manifeste officiel de l'opérateur, puis verrouille les références d'images. Il installe uniquement les CRD et le Cluster Operator.
+Le script relance d'abord le préflight HA commun, vérifie les empreintes des CRD et du manifeste officiel de l'opérateur, puis verrouille les références d'images. Il installe uniquement les CRD et le Cluster Operator.
 
 ### Étape 3 — appliquer le cluster métier
 
@@ -216,7 +216,7 @@ Les PVC restent deleteClaim=false, mais un snapshot CSI ou une sauvegarde Kafka 
 | check_k3s_kafka_ha.py | versions déclarées, pools, PVC, RF/min ISR, TLS/SCRAM, ACL, NetworkPolicy, absence de Secrets | validation statique des YAML |
 | validate_kustomize.sh | rendu Kustomize, kubeconform avec CRD tierces ignorées, image pins, scripts | ne valide pas la réconciliation Strimzi sur cluster |
 | workflow CI | shell syntax + contrôles PyYAML/Kustomize | pas de test live K3s dans cette tranche |
-| préflight | version API, zones, workers, StorageClass | lecture seule, dépend du kubeconfig |
+| préflight HA commun | version API, état etcd, 3 control-plane, 3 workers/3 zones, StorageClass WaitForFirstConsumer/Retain | lecture seule, dépend du contexte et des labels déclarés |
 | script apply | préflight, état opérateur, apply Kustomize et attente Ready | crée réellement les ressources lorsqu'exécuté |
 | check_k3s_kafka_clients.py | ConfigMap, bootstrap TLS/SCRAM, chemins de fichiers, absence de Secret versionné | validation statique du contrat client |
 | sync_k3s_kafka_client_secrets.sh | copie CA et mots de passe Strimzi via fichiers temporaires privés | n'installe pas les Deployments applicatifs et doit être exécuté avec une RBAC ciblée |

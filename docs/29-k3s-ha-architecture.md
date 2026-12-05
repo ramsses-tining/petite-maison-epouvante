@@ -75,6 +75,19 @@ Le navigateur n'accède jamais directement à PostgreSQL ou à Kafka. Kafka rest
 
 K3s demande au minimum trois serveurs pour un control plane HA avec etcd embarqué. Le quorum est une majorité : avec trois membres, le cluster tolère la perte d'un serveur, pas de deux. Une adresse d'enregistrement fixe est recommandée pour joindre les nœuds.
 
+### Préflight du socle HA avant installation des opérateurs
+
+Le dépôt fournit `scripts/preflight_k3s_ha.sh`, appelé automatiquement par les installateurs Strimzi/CNPG, les préflights Kafka/PostgreSQL et l'application des workers. Il est strictement en lecture seule et exige le contexte `PME_KUBE_CONTEXT`.
+
+Il vérifie :
+- API Kubernetes en version 1.36.x et endpoint `/readyz?verbose` avec le contrôle etcd à `ok` ;
+- trois serveurs `pme.io/role=control-plane` Ready, portant trois valeurs distinctes de `topology.kubernetes.io/zone` ;
+- trois agents `pme.io/role=worker` Ready et planifiables, couvrant les mêmes zones ;
+- StorageClass `pme-ha-block` avec un provisionneur autre que `rancher.io/local-path`, `WaitForFirstConsumer`, `reclaimPolicy: Retain` et extension activée.
+
+Le contrôle des labels confirme la topologie déclarée par Ansible, pas l'indépendance physique des zones. Cette dernière doit être confirmée auprès de l'hébergeur. La validation du préflight ne crée ni opérateur, ni PVC, ni ressource payante.
+
+
 ### 4.2 Nœuds de travail
 
 Prévoir au moins trois nœuds de travail, répartis sur les mêmes domaines de panne indépendants :
