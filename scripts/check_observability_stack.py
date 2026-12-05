@@ -7,7 +7,7 @@ import base64
 import json
 import os
 import time
-from urllib import error
+from urllib import error as url_error
 from urllib import request as url_request
 
 GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
@@ -46,11 +46,11 @@ def request_json(
             if not raw:
                 return {}
             return json.loads(raw.decode("utf-8"))
-    except error.HTTPError as error:
-        body = error.read().decode("utf-8", errors="replace")[:1000]
-        raise RuntimeError(f"HTTP {error.code} pour {url}: {body}") from error
-    except (TimeoutError, error.URLError) as error:
-        raise RuntimeError(f"Service injoignable pour {url}: {error}") from error
+    except url_error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:1000]
+        raise RuntimeError(f"HTTP {exc.code} pour {url}: {body}") from exc
+    except (TimeoutError, url_error.URLError) as exc:
+        raise RuntimeError(f"Service injoignable pour {url}: {exc}") from exc
 
 
 def numeric_result(result: dict) -> float:
