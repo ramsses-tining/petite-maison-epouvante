@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | Requêtes instantanées et temporelles API validées ; 20 panneaux `No data`, rendu/provisionnement à diagnostiquer |
+| Interface Grafana | Requêtes API instantanées/temporelles valides ; contrôle du ConfigMap dashboard et du Query Inspector en cours |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -643,4 +643,19 @@ Résultats :
 **Conclusion :** Grafana sait également exécuter des requêtes Prometheus temporelles et retourner des séries complètes. Les deux expressions correspondent à celles utilisées dans les panneaux de santé du dashboard. L'hypothèse d'une incompatibilité générale du mode range est écartée. La persistance des 20 panneaux `No data` est donc à investiguer côté rendu du panel, provisioning/version du dashboard ou requêtes exactes émises par le navigateur. Aucune modification du dashboard ou des services n'a été effectuée pendant ce contrôle.
 
 **Diagnostic suivant :** comparer le dashboard servi par Grafana et la définition versionnée/provisionnée dans le dépôt (métadonnées `meta`, version du dashboard, dossier, source fichier, configuration du provider et ConfigMap des dashboards). Si les définitions concordent, utiliser l'Inspecteur de requête d'un panneau dans le navigateur pour relever la requête exacte, sa réponse et toute erreur Grafana/JavaScript associée. Ne pas modifier le dashboard ni appliquer de ConfigMap supplémentaire avant cette comparaison.
+
+#### 11.9 Vérification du provisionnement du dashboard
+
+Après le succès des requêtes instantanées et temporelles via l'API Grafana, le dashboard servi a été comparé aux expressions du dépôt. Les panneaux 1, 6, 7 et 20 utilisent les bons UID et expressions, mais il reste à vérifier que le fichier JSON réellement monté dans le Pod est la même révision que celle du dépôt.
+
+Le code de déploiement montre que :
+- le Deployment Grafana monte le ConfigMap `pme-grafana-dashboards` sous `/etc/grafana/dashboards` ;
+- le chemin par défaut `/etc/grafana/dashboards/pme-overview.json` est également déclaré dans l'environnement du conteneur ;
+- ce ConfigMap est créé séparément par `scripts/bootstrap-k8s-demo.sh` à partir de `infra/observability/grafana/dashboards`, et n'est pas le ConfigMap `pme-grafana-provisioning` corrigé par la PR #125.
+
+Il faut donc contrôler son contenu/version/digest et les métadonnées `meta` du dashboard via l'API Grafana avant toute action. Le ConfigMap dashboard n'a pas été modifié dans cette étape.
+
+**Contrôle complémentaire navigateur à prévoir :** ouvrir l'Inspecteur de requête (Query inspector) du panneau `Cibles UP` ou `État PostgreSQL` et relever la requête réellement envoyée, la réponse, les erreurs et les données de frame. Les requêtes directes via `/api/ds/query` retournant 241 échantillons, ce contrôle permettra de distinguer un problème de requête émise par le frontend d'un problème de rendu des panels. Une anomalie JavaScript Grafana/Metrics Drilldown avait déjà été relevée précédemment ; elle reste une piste séparée, non encore corrélée avec les panneaux.
+
+**Précaution :** ne pas relancer `scripts/k8s-demo.sh` ni réappliquer Kustomize à ce stade. Le bootstrap réappliquerait un ensemble plus large de ressources et relancerait les tâches de démonstration ; la vérification doit rester strictement en lecture seule.
 
