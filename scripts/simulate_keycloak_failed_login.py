@@ -16,8 +16,9 @@ import os
 import secrets
 import time
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import httpx
 
@@ -152,7 +153,25 @@ def authorize_with_invalid_password(
             ) from error
 
 
+def trigger_anonymous_api_denial(api_url: str) -> None:
+    """Créer une vraie réponse HTTP 401 sur une route protégée de l'API."""
+    request = Request(f"{api_url}/auth/me")
+    try:
+        with urlopen(request, timeout=10) as response:
+            status_code = response.status
+    except HTTPError as error:
+        status_code = error.code
+
+    if status_code != 401:
+        raise RuntimeError(
+            f"GET /auth/me sans jeton devait répondre HTTP 401, reçu {status_code}."
+        )
+
+    print("FastAPI a refusé la requête anonyme avec HTTP 401.")
+
+
 def main() -> int:
+    api_url = os.environ.get("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
     keycloak_url = os.environ.get(
         "KEYCLOAK_PUBLIC_URL", "http://127.0.0.1:8081"
     ).rstrip("/")
@@ -178,9 +197,12 @@ def main() -> int:
     if not isinstance(authorization_endpoint, str):
         raise RuntimeError("Endpoint authorization_endpoint absent de la découverte OIDC.")
 
-    metric = (
+    failed_login_metric = (
         'sum(keycloak_user_events_total{job="keycloak",realm="pme",'
         'event="login",error!=""}) or vector(0)'
+    )
+    api_401_metric = (
+        'sum(http_requests_total{job="fastapi",status="401"}) or vector(0)'
     )
 
     admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
@@ -190,8 +212,10 @@ def main() -> int:
 
     try:
         user_id = create_test_user(keycloak_url, admin_token, username, valid_password)
-        before = prometheus_query(prometheus_url, metric)
+        failed_login_before = prometheus_query(prometheus_url, failed_login_metric)
+        api_401_before = prometheus_query(prometheus_url, api_401_metric)
 
+        trigger_anonymous_api_denial(api_url)
         authorize_with_invalid_password(
             authorization_endpoint,
             username,
@@ -200,22 +224,32 @@ def main() -> int:
         print("Keycloak a refusé la tentative de connexion au compte éphémère (aucun code OAuth).")
 
         deadline = time.monotonic() + wait_seconds
-        after = before
+        failed_login_after = failed_login_before
+        api_401_after = api_401_before
         while time.monotonic() < deadline:
             time.sleep(3)
-            after = prometheus_query(prometheus_url, metric)
-            if after > before:
+            failed_login_after = prometheus_query(prometheus_url, failed_login_metric)
+            api_401_after = prometheus_query(prometheus_url, api_401_metric)
+            if (
+                failed_login_after > failed_login_before
+                and api_401_after > api_401_before
+            ):
                 print(
                     "Métrique Keycloak LOGIN_ERROR confirmée par Prometheus : "
-                    f"{before:g} -> {after:g}."
+                    f"{failed_login_before:g} -> {failed_login_after:g}."
+                )
+                print(
+                    "Métrique FastAPI HTTP 401 confirmée par Prometheus : "
+                    f"{api_401_before:g} -> {api_401_after:g}."
                 )
                 return 0
 
         raise RuntimeError(
-            "Keycloak a refusé la connexion, mais le compteur Prometheus "
-            f"LOGIN_ERROR n'a pas augmenté pendant {wait_seconds}s (valeur {after:g}, "
-            f"référence {before:g}). Vérifier KC_FEATURE_USER_EVENT_METRICS, "
-            "KC_EVENT_METRICS_USER_EVENTS et le job de scrape Keycloak."
+            "Les métriques de refus n'ont pas toutes augmenté dans le délai imparti. "
+            f"Keycloak LOGIN_ERROR={failed_login_before:g}->{failed_login_after:g}; "
+            f"API HTTP 401={api_401_before:g}->{api_401_after:g}. "
+            "Vérifier le label status exact, la configuration KC_EVENT_METRICS_USER_* "
+            "et les cibles de scrape Prometheus."
         )
     finally:
         if user_id:
