@@ -42,7 +42,7 @@ La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie
 - [Déploiement de développement, script de démarrage et diagnostic Keycloak](docs/20-deploiement-et-diagnostic.md)
 - [CI/CD et publication des images dans GHCR](docs/23-cicd-et-publication-ghcr.md)
 - [Dépendances reproductibles et mise à jour des lockfiles](docs/25-dependances-reproductibles.md)
-- [Manifests Kubernetes avec Kustomize — laboratoire mono-nœud](docs/30-kustomize-lab.md)
+- [Manifests Kustomize — base et laboratoire multi-nœuds](docs/30-kustomize-lab.md)
 - [Recette progressive Codespaces et Kubernetes](docs/31-recette-complete-codespaces-k3s.md)
 - [Laboratoire K3d multi-nœuds — cluster unique du projet](docs/36-laboratoire-k3d-multi-noeuds.md)
 - [Architecture cible K3s HA, PostgreSQL, Kafka et PRA](docs/29-k3s-ha-architecture.md)
