@@ -128,10 +128,10 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Vérifier le code avec Ruff
-        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py
+        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py
 
       - name: Vérifier le formatage
-        run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py
+        run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py
 
       - name: Tester l'authentification des ports Codespaces privés
         run: uv run --locked --extra dev python -m unittest discover -s ../scripts -p "test_diagnose_keycloak_origin.py" -v
@@ -738,6 +738,7 @@ jobs:
           expected = {
               "PmeScrapeTargetDown",
               "PmeApiServerErrors",
+              "PmeApiAuthDenialsHigh",
               "PmeApiLatencyP95High",
               "PmePostgresUnavailable",
               "PmeKeycloakLoginFailuresHigh",
@@ -767,17 +768,15 @@ jobs:
           panels = dashboard.get("panels", [])
           panel_titles = {panel.get("title") for panel in panels}
           expected = {
-              "Latence API p50 / p95 / p99",
-              "Requêtes API par classe HTTP",
-              "Routes API les plus sollicitées",
+              "Cibles UP",
+              "Trafic API par code HTTP",
+              "Latence API · p50 / p95 / p99",
               "Transactions PostgreSQL",
               "Alertes actives",
-              "État du consommateur Kafka",
-              "Commandes auditées / seconde",
-              "Reprises Kafka / seconde",
-              "Messages envoyés en DLQ",
-              "Retard du consommateur Kafka par topic",
-              "Doublons ignorés / seconde",
+              "Refus de connexion · 1 h",
+              "Consumer Kafka",
+              "Kafka · événements traités / retries",
+              "Kafka · retard par topic",
           }
           missing = expected - panel_titles
           if missing:
@@ -786,6 +785,17 @@ jobs:
               raise SystemExit("Le dashboard PME devrait être modifiable dans Grafana.")
           print(f"Dashboard PME accessible avec {len(panels)} panneaux vérifiés.")
           PY
+
+      - name: Simuler un refus de connexion réel et valider les dashboards
+        env:
+          KEYCLOAK_PUBLIC_URL: http://localhost:8081
+          API_BASE_URL: http://127.0.0.1:8000
+          PROMETHEUS_URL: http://127.0.0.1:9090
+          GRAFANA_URL: http://127.0.0.1:3000
+        run: |
+          uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
+          python scripts/check_observability_stack.py
+
       - name: Arrêter les conteneurs
         if: always()
         run: |
