@@ -263,7 +263,6 @@ def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
     assert secret_file.read_text(encoding="utf-8") == existing
 
 
-
 def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() -> None:
     keycloak = (REPOSITORY_ROOT / "deploy/k8s/base/keycloak.yaml").read_text(encoding="utf-8")
     kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
