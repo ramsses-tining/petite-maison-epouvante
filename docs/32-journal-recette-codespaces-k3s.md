@@ -559,5 +559,12 @@ La correction de configuration est appliquée, mais le rétablissement des panne
 
 **Action suivante :** rétablir uniquement le port-forward vers le Service `grafana` (port local 3000 vers port service 3000), avec le binding Codespaces `0.0.0.0` si la variable `CODESPACE_NAME` est définie. Puis vérifier `http://127.0.0.1:3000/api/health` avant de relancer la lecture de l'API datasource. Ne pas redémarrer de Pod et ne pas relancer `scripts/k8s-demo.sh`.
 
+**Incident lors de la tentative de relance en arrière-plan :**
+- l'utilisateur indique que le processus s'arrête et que le terminal se ferme lors de l'exécution du bloc proposé ;
+- le bloc contenait des sorties explicites `exit 1` dans les chemins d'erreur. Si le test de santé échoue ou si le port-forward s'arrête, ces sorties terminent le shell interactif dans lequel le bloc est collé ;
+- cette structure de commande est inadaptée à une exécution interactive. La cause exacte de l'échec du port-forward n'est pas encore confirmée ;
+- méthode de reprise retenue : lancer `kubectl port-forward` au premier plan dans un terminal dédié (le terminal doit rester occupé tant que le tunnel fonctionne), puis effectuer les tests depuis un second terminal. Aucun redémarrage de service n'est nécessaire.
+
+
 
 
