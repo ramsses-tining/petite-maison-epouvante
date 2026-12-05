@@ -129,3 +129,21 @@ Le runner GitHub hébergé exécute le même script et conserve les trois serveu
 
 La documentation K3d recommande au moins deux cœurs CPU et 4 Gio de mémoire pour un cluster multi-serveurs seul. Cette recommandation ne couvre pas tous les services du projet. Avant la recette complète, vérifier les ressources du moteur Docker et fermer les conteneurs inutiles. Si le Codespace n'a pas assez de mémoire, augmenter ses ressources ou réduire temporairement les services démarrés ; ne pas supprimer arbitrairement les limites mémoire des conteneurs.
 
+
+
+## Exercice de panne réversible du control plane
+
+Après un déploiement réussi, lancer :
+
+```bash
+bash scripts/test_k3d_control_plane_failover.sh
+```
+
+Le script :
+1. vérifie que le contexte est exactement `k3d-pme-demo` et que le quorum etcd est sain ;
+2. arrête uniquement le serveur secondaire `k3d-pme-demo-server-2` (jamais le premier serveur d'initialisation) ;
+3. vérifie que l'API Kubernetes reste joignable et que le contrôle etcd reste `ok` ;
+4. redémarre systématiquement le conteneur, même en cas d'interruption ;
+5. attend son retour à `Ready` puis vérifie de nouveau le quorum.
+
+Ne jamais arrêter deux serveurs simultanément : avec trois membres etcd, deux membres sont nécessaires pour conserver le quorum. Ce test prouve la tolérance à la perte d'un conteneur serveur dans le même hôte, pas à la perte de l'hôte Codespaces ni d'une machine physique indépendante. Le script refuse tout contexte autre que le cluster local attendu.
