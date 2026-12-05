@@ -35,6 +35,23 @@ def outbox_session_factory() -> Generator[sessionmaker[Session], None, None]:
         engine.dispose()
 
 
+class NullHealthServer:
+    def shutdown(self) -> None:
+        pass
+
+    def server_close(self) -> None:
+        pass
+
+
+@pytest.fixture(autouse=True)
+def disable_http_worker_health_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        outbox_relay,
+        "start_worker_health_server",
+        lambda *_args, **_kwargs: NullHealthServer(),
+    )
+
+
 class FakeFuture:
     """Future de livraison minimal pour les tests."""
 
@@ -376,6 +393,9 @@ def test_worker_main_publishes_and_closes_producer(
     class ClosableProducer:
         closed = False
 
+        def partitions_for(self, _topic: str) -> set[int]:
+            return {0}
+
         def close(self, *, timeout: float) -> None:
             assert timeout == 30.0
             self.closed = True
@@ -418,6 +438,9 @@ def test_worker_main_recreates_producer_after_publish_exception(
 
     class ClosableProducer:
         close_calls = 0
+
+        def partitions_for(self, _topic: str) -> set[int]:
+            return {0}
 
         def close(self, *, timeout: float) -> None:
             assert timeout == 5.0
@@ -524,6 +547,9 @@ def test_worker_main_waits_when_outbox_is_empty(
 
     class ClosableProducer:
         closed = False
+
+        def partitions_for(self, _topic: str) -> set[int]:
+            return {0}
 
         def close(self, *, timeout: float) -> None:
             assert timeout == 30.0

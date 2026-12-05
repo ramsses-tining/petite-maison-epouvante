@@ -300,3 +300,10 @@ La couche K3s applicative a maintenant ses premiers manifests dans deploy/k3s/ap
 La recette d'installation est décrite dans docs/34-k3s-workers-applicatifs.md. La CI valide les manifests et les scripts, mais **aucun Pod de cette couche n'a été déployé sur un cluster K3s hébergé**. Les connexions Kafka/PG, refus ACL, tests de reprise et bascules restent à exécuter sur la cible réelle.
 
 L'API, le frontend, Keycloak production, l'Ingress et les probes de santé spécifiques aux workers restent des lots distincts. Le port de métriques du consommateur n'est pas assimilé à une sonde de disponibilité Kafka.
+
+
+## Endpoint de santé des workers — évolution du 5 décembre 2026
+
+Le code applicatif des workers expose désormais /health/live et /health/ready sur le port 9108, séparément des métriques Prometheus. La readiness du relais vérifie Kafka et PostgreSQL ; celle du consommateur vérifie l'affectation du consumer group, PostgreSQL et les topics retry/DLQ.
+
+La mise à jour des probes dans les Deployments est volontairement différée jusqu'à la publication par la CD d'une image API contenant ce code. La PR suivante devra épingler le digest OCI de cette nouvelle image avant d'activer les probes, afin de ne pas configurer un port absent de l'image actuellement référencée.
