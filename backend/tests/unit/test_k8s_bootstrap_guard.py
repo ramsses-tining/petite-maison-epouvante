@@ -264,6 +264,8 @@ def test_k8s_grafana_datasource_uid_matches_dashboard_panels() -> None:
         if panel.get("datasource", {}).get("uid")
     }
 
+    assert "deleteDatasources:" in datasource_config
+    assert "- name: Prometheus" in datasource_config
     assert "uid: prometheus" in datasource_config
     assert panel_uids == {"prometheus"}
 
