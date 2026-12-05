@@ -265,13 +265,9 @@ def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
 
 
 def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() -> None:
-    keycloak = (REPOSITORY_ROOT / "deploy/k8s/base/keycloak.yaml").read_text(
-        encoding="utf-8"
-    )
+    keycloak = (REPOSITORY_ROOT / "deploy/k8s/base/keycloak.yaml").read_text(encoding="utf-8")
     kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
-    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(
-        encoding="utf-8"
-    )
+    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
 
     assert "name: prepare-quarkus-cache" in keycloak
     assert "cp -a /opt/keycloak/lib/quarkus/." in keycloak
