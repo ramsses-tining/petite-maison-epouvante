@@ -541,3 +541,12 @@ Le redémarrage du seul Deployment Grafana est donc confirmé. Aucune commande d
 
 La correction de configuration est appliquée, mais le rétablissement des panneaux ne doit pas être déclaré validé tant que l'API Grafana et l'affichage du dashboard n'ont pas été contrôlés.
 
+**Tentative de lecture de l'API Grafana après redémarrage :**
+- un script Python local a tenté d'interroger `http://127.0.0.1:3000/api/datasources`, en lisant les identifiants depuis `.local/k8s-demo-secrets.env` sans afficher le mot de passe ;
+- la requête a échoué avec `[Errno 111] Connection refused` ;
+- ce résultat indique que l'adresse locale `127.0.0.1:3000` n'acceptait pas de connexion à cet instant. Il ne prouve pas, à lui seul, que le Pod Grafana est en échec : l'état du port-forward local et du service doit d'abord être vérifié ;
+- aucun secret n'a été communiqué, et aucune nouvelle modification du cluster n'a été effectuée pendant cette tentative.
+
+**Diagnostic encore à faire :** contrôler le Deployment/Pod et le Service Grafana, le listener local sur le port 3000, le processus du port-forward référencé dans `.local/k8s-demo/pids/grafana.pid` ainsi que son journal `.local/k8s-demo/logs/grafana.log`. Ne pas relancer le bootstrap complet ; rétablir uniquement le port-forward si le Pod et le Service sont sains.
+
+
