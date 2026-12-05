@@ -491,3 +491,14 @@ La PR corrective **#125** a été fusionnée dans `develop` le 5 décembre 2026.
 - Le test de non-régression correspondant a été ajouté dans `backend/tests/unit/test_k8s_bootstrap_guard.py`.
 
 **Application dans le laboratoire K3s encore en cours :** pas encore exécutée au moment de cette entrée. Le Codespace doit rester sur `develop`, être synchronisé après vérification de son état Git, puis seule la ConfigMap `pme-grafana-provisioning` doit être actualisée. Le Deployment Grafana devra ensuite être redémarré seul, car la datasource YAML est montée avec `subPath`. Ne pas relancer `scripts/k8s-demo.sh`, ne pas redémarrer les autres Deployments et ne pas supprimer de stockage.
+
+Contrôles GitHub Actions consultés après la fusion sur le commit `6510f800319d39bfffaa4b380b2aa92f2fba3f82` :
+- succès : Build et test du Dev Container ;
+- succès : Qualité et tests de l'API ;
+- succès : Validation Kustomize ;
+- succès : Sécurité des workflows ;
+- succès : CodeQL Python ;
+- succès : Gitleaks ;
+- encore en cours au dernier relevé : Build/migrations/intégration, Trivy, attente CI/Security sur le même SHA et runtime K3d.
+
+L'application de la ConfigMap au cluster de recette est donc une étape manuelle distincte, qui reste à faire après synchronisation sûre du Codespace sur le commit fusionné.
