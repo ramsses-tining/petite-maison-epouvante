@@ -22,6 +22,23 @@ from app.events.contracts import parse_order_created_event
 from app.models.order_event_audit import OrderEventAudit
 
 
+class NullHealthServer:
+    def shutdown(self) -> None:
+        pass
+
+    def server_close(self) -> None:
+        pass
+
+
+@pytest.fixture(autouse=True)
+def disable_http_worker_health_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        worker,
+        "start_worker_health_server",
+        lambda *_args, **_kwargs: NullHealthServer(),
+    )
+
+
 class CompletedFuture:
     def get(self, timeout: int | None = None) -> str:
         return "ack"
@@ -42,6 +59,9 @@ class RecordingProducer:
 
     def close(self, timeout: float | None = None) -> None:
         self.closed = True
+
+    def partitions_for(self, _topic: str) -> set[int]:
+        return {0}
 
 
 class FakeStopEvent:
@@ -338,6 +358,7 @@ def test_request_shutdown_sets_stop_event(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_main_consumes_record_commits_offset_and_closes_clients(
     monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
 ) -> None:
     stop_event = FakeStopEvent()
     producer = RecordingProducer()
@@ -354,7 +375,13 @@ def test_main_consumes_record_commits_offset_and_closes_clients(
             committed.append(offsets)
 
         def assignment(self) -> set[TopicPartition]:
-            return set()
+            return {TopicPartition("orders.created.v1", 0)}
+
+        def end_offsets(self, partitions: set[TopicPartition]) -> dict[TopicPartition, int]:
+            return {partition: 1 for partition in partitions}
+
+        def position(self, _partition: TopicPartition) -> int:
+            return 1
 
         def close(self) -> None:
             self.closed = True
@@ -376,6 +403,7 @@ def test_main_consumes_record_commits_offset_and_closes_clients(
         lambda **_kwargs: producer,
     )
     monkeypatch.setattr(worker, "handle_record", process_record)
+    monkeypatch.setattr(worker, "SessionLocal", session_factory)
 
     worker.main()
 

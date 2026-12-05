@@ -92,11 +92,19 @@ Les Pods sont non-root, utilisent RuntimeDefault, désactivent l'escalade de pri
 
 Une contrainte de répartition stricte exige au moins deux zones de disponibilité. Le script d'application vérifie deux workers Ready sur deux zones avant de toucher aux Deployments. Cette tranche ne doit pas être appliquée au laboratoire K3d mono-nœud.
 
-### Limite actuelle des probes
+### Endpoint de santé ajouté au code worker
 
-Les workers ne disposent pas encore d'une sonde HTTP de disponibilité qui représente fidèlement la santé du traitement Kafka. Le port 9109 du consommateur expose des métriques Prometheus ; répondre sur /metrics ne prouve ni l'authentification SCRAM, ni l'accès aux topics, ni la capacité à traiter les messages. Il n'est donc pas utilisé comme readiness/liveness artificiel.
+Cette évolution ajoute un endpoint HTTP dédié sur le port 9108, indépendant du serveur de métriques Prometheus du consommateur (9109) :
 
-Kubernetes redémarre automatiquement un conteneur dont le processus principal se termine. Une prochaine évolution ajoutera un état de santé worker explicite (processus actif, connexion broker, accès PostgreSQL et arrêt gracieux) avant de définir des probes. Les métriques existantes restent disponibles pour le diagnostic du consommateur.
+- GET /health/live : heartbeat récent de la boucle métier et absence d'arrêt demandé ;
+- GET /health/ready : readiness activée uniquement après vérification des dépendances ;
+- le serveur ne renvoie aucun détail de secret ou d'erreur interne ; il répond 200 ou 503.
+
+Pour le relais Outbox, le code ne déclare le worker prêt qu'après récupération des métadonnées/partitions du topic Kafka et une itération Outbox PostgreSQL réussie. Pour le consommateur, il faut une affectation non vide du consumer group, une requête PostgreSQL SELECT 1 réussie et la disponibilité des topics retry et DLQ pour le producteur.
+
+Le heartbeat devient obsolète après 120 secondes sans progression. Le contrôle des dépendances du consommateur est renouvelé toutes les 15 secondes. Lors d'un SIGTERM, le worker retire sa readiness avant de fermer ses clients. La CI teste les réponses HTTP 200/503/404, l'expiration du heartbeat et l'arrêt gracieux.
+
+**Important : les manifests deploy/k3s/app-runtime ne configurent pas encore ces probes et référencent encore l'image publiée avant cette évolution.** Après fusion, la CD doit publier une nouvelle image immuable contenant ce code ; une PR distincte mettra ensuite à jour le digest et les probes Kubernetes. Ne pas appliquer une probe 9108 avec l'ancien digest.
 
 ## 6. Pré-requis bloquants
 

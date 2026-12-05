@@ -10,6 +10,7 @@ from typing import Any
 from kafka import KafkaConsumer, KafkaProducer, OffsetAndMetadata, TopicPartition
 from kafka.errors import KafkaError
 from prometheus_client import start_http_server
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
@@ -25,6 +26,7 @@ from app.events.metrics import (
     ORDER_EVENTS_RETRIED,
 )
 from app.events.retry_policy import consumer_retry_delay_seconds
+from app.health import WorkerHealth, start_worker_health_server
 from app.models.order_event_audit import OrderEventAudit
 
 LOGGER = logging.getLogger("pme.order_audit_consumer")
@@ -32,6 +34,8 @@ STOP_EVENT = threading.Event()
 MAX_RETRIES = 5
 PRODUCER_ACK_TIMEOUT_SECONDS = 30
 MAX_RETRY_WAIT_SECONDS = 60
+HEALTH_CHECK_INTERVAL_SECONDS = 15
+WORKER_HEALTH: WorkerHealth | None = None
 
 
 def persist_order_event(
@@ -236,25 +240,52 @@ def update_consumer_lag(consumer: KafkaConsumer) -> None:
 def request_shutdown(_signum: int, _frame: object) -> None:
     """Demander un arrêt propre au worker."""
     STOP_EVENT.set()
+    if WORKER_HEALTH is not None:
+        WORKER_HEALTH.set_ready(False)
 
 
 def main() -> None:
-    """Démarrer le consumer group et traiter les offsets après effet durable."""
+    """Démarrer le consumer group, publier sa santé et traiter les offsets durablement."""
+    global WORKER_HEALTH
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     STOP_EVENT.clear()
+    health = WorkerHealth()
+    WORKER_HEALTH = health
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
-    start_http_server(9109, addr="0.0.0.0")
-    consumer = create_order_consumer()
-    producer = create_producer(client_id="pme-order-audit-consumer-producer")
+    health_server = start_worker_health_server(health)
 
+    consumer: KafkaConsumer | None = None
+    producer: KafkaProducer | None = None
+    last_dependency_check = 0.0
+    database_ready = False
     try:
+        start_http_server(9109, addr="0.0.0.0")
+        consumer = create_order_consumer()
+        producer = create_producer(client_id="pme-order-audit-consumer-producer")
+
         while not STOP_EVENT.is_set():
+            health.mark_heartbeat()
             try:
                 records = consumer.poll(timeout_ms=1_000, max_records=1)
+                assignment = consumer.assignment()
+                if not assignment:
+                    health.set_ready(False)
+                else:
+                    now = time.monotonic()
+                    if now - last_dependency_check >= HEALTH_CHECK_INTERVAL_SECONDS:
+                        with SessionLocal() as session:
+                            session.execute(text("SELECT 1"))
+                        retry_partitions = producer.partitions_for(get_retry_topic())
+                        dead_letter_partitions = producer.partitions_for(get_dead_letter_topic())
+                        database_ready = bool(retry_partitions) and bool(dead_letter_partitions)
+                        last_dependency_check = now
+                    health.set_ready(database_ready)
+
                 for messages in records.values():
                     for record in messages:
                         try:
@@ -266,6 +297,10 @@ def main() -> None:
                             if STOP_EVENT.is_set():
                                 break
                             outcome = handle_record(record, SessionLocal, producer)
+                        if outcome == "retried":
+                            database_ready = False
+                            last_dependency_check = 0.0
+                            health.set_ready(False)
                         commit_record(consumer, record)
                         LOGGER.debug(
                             "Offset traité topic=%s partition=%s offset=%s outcome=%s",
@@ -276,12 +311,21 @@ def main() -> None:
                         )
                 update_consumer_lag(consumer)
             except (KafkaError, SQLAlchemyError):
+                health.set_ready(False)
+                database_ready = False
+                last_dependency_check = 0.0
                 LOGGER.exception("Erreur technique du worker de consommation.")
                 STOP_EVENT.wait(1)
     finally:
-        consumer.close()
-        producer.flush(timeout=10)
-        producer.close(timeout=10)
+        health.mark_stopping()
+        health_server.shutdown()
+        health_server.server_close()
+        if consumer is not None:
+            consumer.close()
+        if producer is not None:
+            producer.flush(timeout=10)
+            producer.close(timeout=10)
+        WORKER_HEALTH = None
 
 
 if __name__ == "__main__":
