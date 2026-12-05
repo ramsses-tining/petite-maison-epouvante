@@ -1,0 +1,4 @@
+# Real inventory and Ansible Vault must never be committed in plaintext.
+inventory.ini
+group_vars/all/vault.yml
+*.retry
