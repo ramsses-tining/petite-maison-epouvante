@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Déploie et ouvre le laboratoire Kubernetes PME en une commande.
-# Le cluster est local (k3d/Docker), mono-nœud et non destiné à la production.
+# Le cluster est multi-nœuds K3d dans un seul hôte Docker/Codespaces.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
