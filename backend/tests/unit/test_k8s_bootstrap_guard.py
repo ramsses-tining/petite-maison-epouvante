@@ -244,6 +244,31 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     assert "alerts.yml" in prometheus_config
 
 
+def test_k8s_grafana_datasource_uid_matches_dashboard_panels() -> None:
+    prometheus_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
+        encoding="utf-8"
+    )
+    datasource_start = prometheus_config.index("  datasource.yaml: |")
+    dashboards_start = prometheus_config.index("  dashboards.yaml: |", datasource_start)
+    datasource_config = prometheus_config[datasource_start:dashboards_start]
+
+    dashboard = json.loads(
+        (REPOSITORY_ROOT / "infra/observability/grafana/dashboards/pme-overview.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    panel_uids = {
+        panel.get("datasource", {}).get("uid")
+        for panel in dashboard["panels"]
+        if panel.get("datasource", {}).get("uid")
+    }
+
+    assert "deleteDatasources:" in datasource_config
+    assert "- name: Prometheus" in datasource_config
+    assert "uid: prometheus" in datasource_config
+    assert panel_uids == {"prometheus"}
+
+
 def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
     tmp_path: Path,
 ) -> None:

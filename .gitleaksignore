@@ -1,0 +1,4 @@
+# Faux positifs confirmés par Gitleaks sur les noms de variables de compteurs.
+# Les lignes concernées ont été renommées (http_denials_metric / denied_requests_after).
+c22d5889d57299be446f0e5dac6163b508b3597f:scripts/simulate_keycloak_failed_login.py:generic-api-key:228
+c22d5889d57299be446f0e5dac6163b508b3597f:scripts/simulate_keycloak_failed_login.py:generic-api-key:235

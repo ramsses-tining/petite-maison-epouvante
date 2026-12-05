@@ -36,16 +36,32 @@ Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`.
 
 ## 2. Métriques collectées
 
-- **FastAPI** : volume des requêtes HTTP, méthode, statut, route normalisée et durée.
-- **PostgreSQL** : disponibilité, connexions, statistiques des bases et indicateurs du serveur.
-- **Keycloak** : métriques techniques du serveur et compteurs agrégés des événements de connexion.
-- **Prometheus** : état de collecte des cibles et exécution des règles.
+- **FastAPI** : volume des requêtes HTTP, méthode, code de statut exact (401/403/429/5xx), route normalisée, durée et requêtes en cours.
+- **PostgreSQL** : disponibilité, connexions, commits/rollbacks, blocs lus depuis le cache et depuis le stockage.
+- **Keycloak** : métriques techniques et événements agrégés de connexion acceptée/refusée.
+- **Kafka / Outbox** : événements traités, retries, doublons ignorés, messages DLQ et lag du consommateur.
+- **Prometheus** : état de collecte des cibles, exécution des règles et nombre d'alertes actives.
 
 Les métriques d'événements Keycloak sont activées explicitement avec la fonctionnalité `user-event-metrics`. La configuration collecte seulement `login`, `logout`, `refresh_token` et `code_to_token`. Les dimensions sont limitées au realm ; aucun nom d'utilisateur, adresse e-mail, identifiant de session ou jeton n'est publié comme label. Le label `error` permet de distinguer les connexions refusées (par exemple des identifiants invalides) des connexions réussies.
 
 Le compteur `keycloak_user_events_total` est agrégé par instance et remis à zéro au redémarrage de Keycloak. Il sert à observer des tendances et des volumes, pas à reconstituer le parcours d'un utilisateur individuel. Ces compteurs dépendent des événements effectivement émis par Keycloak et ne remplacent pas les journaux d'audit.
 
-Les labels HTTP utilisent les routes normalisées. Aucun identifiant client, jeton, adresse e-mail ou SKU n'est ajouté aux métriques.
+Les labels HTTP utilisent les routes normalisées. La configuration de l'Instrumentator conserve le code de statut exact (`should_group_status_codes=False`) afin de distinguer 401, 403, 404 et 5xx. Aucun identifiant client, nom d'utilisateur, jeton, adresse e-mail, identifiant de session ou SKU n'est ajouté aux métriques.
+
+## 3. Dashboards Grafana
+
+Quatre dashboards sont provisionnés depuis `infra/observability/grafana/dashboards/` et utilisent tous la datasource Prometheus d'UID stable `prometheus` :
+
+| Dashboard | UID | Contenu |
+|---|---|---|
+| PME - Vue générale | `pme-overview` | Santé des cibles, trafic API, erreurs 5xx, latence, authentification, PostgreSQL, Kafka et alertes |
+| PME - Sécurité & authentification | `pme-security-auth` | Login Keycloak accepté/refusé, types d'erreur, HTTP 401/403 API et routes normalisées |
+| PME - Kafka & Outbox | `pme-kafka-outbox` | Traitement, retries, doublons, DLQ et retard par topic |
+| PME - Infrastructure & base de données | `pme-infrastructure` | Scrapes, PostgreSQL, connexions, transactions et activité de lecture |
+
+Les compteurs de refus sont de vrais événements observés, pas des valeurs synthétiques générées par Grafana. Le scénario de validation `scripts/simulate_keycloak_failed_login.py` crée un utilisateur Keycloak éphémère, effectue un flux Authorization Code + PKCE avec un mot de passe faux, confirme le refus, attend l'augmentation du compteur `keycloak_user_events_total{event="login",error!=""}`, et supprime le compte. Il vérifie également qu'un appel anonyme à `/auth/me` produit et incrémente un HTTP 401 API. Le script ne touche pas aux comptes de démonstration `client-demo` et `admin-demo`.
+
+Les panneaux de taux utilisent des fenêtres glissantes de cinq minutes. Les panneaux de volume utilisent `increase(...[1h])` ou `increase(...[24h])` afin de rester lisibles après une courte sonde. Les métriques Keycloak sont agrégées par realm et par type d'événement/erreur, jamais par utilisateur.
 
 ## 3. Accès et sécurité
 
@@ -67,9 +83,13 @@ Prometheus conserve sept jours de métriques, dans une limite de stockage de 512
 |---|---|---:|---|
 | `PmeScrapeTargetDown` | Une cible surveillée est indisponible | 1 min | warning |
 | `PmeApiServerErrors` | Plus de 5 % de réponses 5xx avec un trafic supérieur à 0,05 requête/s (environ 3/min) | 2 min | warning |
+| `PmeApiAuthDenialsHigh` | Plus de 0,1 réponse HTTP 401/403 par seconde (environ 6/min) | 5 min | warning |
 | `PmeApiLatencyP95High` | Latence p95 supérieure à 1,5 s avec un trafic significatif | 5 min | warning |
 | `PmePostgresUnavailable` | L'exporter répond, mais `pg_up` vaut 0 | 1 min | critical |
 | `PmeKeycloakLoginFailuresHigh` | Plus de 0,05 échec de login/s (environ 3/min) sur un realm | 5 min | warning |
+| `PmeKafkaOrderConsumerDeadLettered` | Au moins un événement envoyé dans la DLQ pendant 5 min | 1 min | warning |
+| `PmeKafkaOrderConsumerLagHigh` | Plus de 100 messages de lag pendant 5 min | 5 min | warning |
+| `PmeKafkaOrderConsumerRetriesHigh` | Plus de 0,05 retry/s (environ 3/min) pendant 5 min | 5 min | warning |
 | `PmePrometheusConfigReloadFailed` | Le dernier rechargement de configuration Prometheus a échoué | 1 min | warning |
 
 Le taux d'erreurs utilise le ratio réel erreurs/requêtes et une garde de trafic minimale. Cela évite de masquer un taux supérieur à 5 % lorsque le trafic est inférieur à une requête par seconde, tout en évitant les divisions par zéro et les alertes sur une API inactive.
@@ -85,6 +105,6 @@ Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par un
 - Les tableaux de bord sont destinés à la démonstration et au développement, pas à l'exploitation d'une production.
 - Une fois le profil démarré, Prometheus et Grafana consomment des ressources jusqu'à leur arrêt.
 
-Pour rendre une modification du dashboard durable, exporter son JSON depuis Grafana puis mettre à jour `infra/observability/grafana/dashboards/pme-overview.json` dans une PR. Le fournisseur surveille le fichier toutes les 30 secondes ; la configuration reste versionnée et Grafana peut écraser les changements faits uniquement dans l'interface.
+Pour rendre une modification d'un dashboard durable, mettre à jour le JSON correspondant sous `infra/observability/grafana/dashboards/` dans une PR. Les quatre dashboards sont versionnés et le fournisseur recharge les fichiers toutes les 30 secondes ; Grafana peut écraser les changements faits uniquement dans l'interface. Pour la liste des panneaux, les requêtes et la sonde de refus d'authentification, consulter `docs/33-tableaux-de-bord-observabilite.md`.
 
 Pour les commandes de démarrage, d'accès et d'arrêt, consulter [le guide Codespaces](15-demarrage-codespaces-et-authentification.md).
