@@ -7,8 +7,7 @@ import base64
 import json
 import os
 import time
-from urllib import error, request
-
+from urllib import error, request as url_request
 
 GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
@@ -39,9 +38,9 @@ def request_json(
     if authorization:
         headers["Authorization"] = authorization
 
-    request = request.Request(url, data=data, headers=headers, method=method)
+    request = url_request.Request(url, data=data, headers=headers, method=method)
     try:
-        with request.urlopen(request, timeout=20) as response:
+        with url_request.urlopen(request, timeout=20) as response:
             raw = response.read()
             if not raw:
                 return {}
