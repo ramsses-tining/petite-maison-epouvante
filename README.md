@@ -49,6 +49,7 @@ La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie
 - [Kafka HA avec Strimzi et KRaft](docs/31-kafka-ha-strimzi.md)
 - [Clients Kafka Python sécurisés TLS/SCRAM](docs/32-kafka-clients-tls-scram.md)
 - [Workers applicatifs K3s — Outbox et audit Kafka](docs/34-k3s-workers-applicatifs.md)
+- [Stockage CSI HA — contrat, contrôles et recette](docs/35-stockage-csi-ha-et-recette.md)
 
 ## Principes de travail
 

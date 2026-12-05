@@ -87,6 +87,8 @@ Il vérifie :
 
 Le contrôle des labels confirme la topologie déclarée par Ansible, pas l'indépendance physique des zones. Cette dernière doit être confirmée auprès de l'hébergeur. La validation du préflight ne crée ni opérateur, ni PVC, ni ressource payante.
 
+Le préflight `scripts/preflight_k3s_storage.sh` ajoute le contrôle du CSIDriver et de son enregistrement sur chacun des trois workers, avec une clé de topologie cohérente. Après la création des clusters CNPG et Strimzi, `scripts/verify_k3s_storage_runtime.sh` vérifie les neuf PVC/PV attendus. La procédure complète, y compris les limites de ces preuves, est dans [docs/35-stockage-csi-ha-et-recette.md](35-stockage-csi-ha-et-recette.md).
+
 
 ### 4.2 Nœuds de travail
 

@@ -18,8 +18,8 @@ kube() {
 ROOT_DIR="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "1/5 — Préflight commun de la topologie K3s HA"
-PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_ha.sh
+echo "1/5 — Préflight K3s HA et enregistrement CSI sur les workers"
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_storage.sh
 
 echo "2/5 — Contrôle statique local des manifests"
 python3 scripts/check_k3s_app_runtime.py

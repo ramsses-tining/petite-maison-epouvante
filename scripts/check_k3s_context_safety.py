@@ -16,12 +16,15 @@ SHELL_SCRIPTS = (
     "scripts/apply_k3s_kafka_ha.sh",
     "scripts/apply_k3s_postgres_ha.sh",
     "scripts/apply_k3s_app_runtime.sh",
+    "scripts/preflight_k3s_storage.sh",
+    "scripts/verify_k3s_storage_runtime.sh",
 )
 CONTEXT_GUARD = ': "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT'
 KUBE_WRAPPER = 'command kubectl --context "$PME_KUBE_CONTEXT" "$@"'
 PYTHON_KUBECTL = '["kubectl", "--context", context, *command]'
 PYTHON_CONTEXT_ARGUMENT = 'parser.add_argument("--context", required=True'
 COMMON_PREFLIGHT = "bash scripts/preflight_k3s_ha.sh"
+STORAGE_PREFLIGHT = "bash scripts/preflight_k3s_storage.sh"
 
 
 def main() -> int:
@@ -43,8 +46,13 @@ def main() -> int:
             "scripts/preflight_k3s_kafka_ha.sh",
             "scripts/preflight_k3s_postgres_ha.sh",
             "scripts/apply_k3s_app_runtime.sh",
-        } and COMMON_PREFLIGHT not in source:
-            errors.append(f"{relative}: préflight HA commun absent")
+        } and STORAGE_PREFLIGHT not in source:
+            errors.append(f"{relative}: préflight stockage CSI commun absent")
+
+        if relative == "scripts/preflight_k3s_storage.sh" and COMMON_PREFLIGHT not in source:
+            errors.append(f"{relative}: préflight HA de base absent")
+        if relative == "scripts/preflight_k3s_storage.sh" and "scripts/check_k3s_csi_runtime.py" not in source:
+            errors.append(f"{relative}: vérificateur CSI absent")
 
         for number, line in enumerate(lines, start=1):
             stripped = line.strip()
@@ -69,6 +77,16 @@ def main() -> int:
             errors.append("check_k3s_ha_prerequisites.py: kubectl doit être appelé avec --context")
         if PYTHON_CONTEXT_ARGUMENT not in source:
             errors.append("check_k3s_ha_prerequisites.py: argument --context obligatoire absent")
+
+    csi_helper = ROOT / "scripts/check_k3s_csi_runtime.py"
+    if not csi_helper.is_file():
+        errors.append("scripts/check_k3s_csi_runtime.py: fichier absent")
+    else:
+        source = csi_helper.read_text(encoding="utf-8")
+        if PYTHON_KUBECTL not in source:
+            errors.append("check_k3s_csi_runtime.py: kubectl doit être appelé avec --context")
+        if PYTHON_CONTEXT_ARGUMENT not in source:
+            errors.append("check_k3s_csi_runtime.py: argument --context obligatoire absent")
 
     if errors:
         print("Échec du contrôle de contexte/topologie K3s :", file=sys.stderr)
