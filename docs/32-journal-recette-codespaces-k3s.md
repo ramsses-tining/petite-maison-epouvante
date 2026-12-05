@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | 400 navigateur non corrélé aux logs ; 501 quota distincts ; capture Network à récupérer |
+| Interface Grafana | HTTP 400 Network confirmé via tunnel Codespaces ; sécurisation des cookies et corrélation serveur à faire |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -822,4 +822,30 @@ Les champs `instant` et `range` ne sont pas présents dans cet objet Query Inspe
 **Interprétation :** les 501 sur l'API quota sont réels mais concernent une route différente de `/api/ds/query`; leur relation avec le HTTP 400 du panneau n'est pas établie. L'absence de trace de `queryData` dans cet extrait ne permet pas de conclure que la requête n'a pas atteint Grafana, car le refresh n'est pas encore corrélé à un identifiant/horodatage précis dans les logs.
 
 **Diagnostic suivant :** utiliser les outils développeur Chrome → onglet Network, filtre `ds/query`, vider la liste, déclencher un seul `Refresh` dans Query Inspector, puis sélectionner la requête `api/ds/query`. Consigner son statut HTTP, l'onglet Response, et le payload Request (expression et champs de plage). Ne jamais partager les en-têtes `Cookie`, `Authorization`, jetons ou données d'identification. Cette capture réseau permettra d'établir si le 400 provient du backend Grafana, de son plugin ou d'une couche intermédiaire de Codespaces.
+
+#### 11.14 Capture réseau Chrome de la requête navigateur — HTTP 400
+
+Le 5 décembre 2026, l'utilisateur a relevé la requête dans Chrome DevTools → Network :
+
+- URL : `POST https://<codespace>-3000.app.github.dev/api/ds/query?ds_type=prometheus&requestId=SQR100` ;
+- statut : `400 Bad Request` ;
+- `content-length: 0` dans la réponse ;
+- `x-served-by: tunnels-prod-rel-uks1-v3-cluster` ;
+- date de la réponse : `Sat, 05 Dec 2026 09:42:11 GMT` ;
+- `referer` : dashboard `/d/pme-overview/pme-vue-generale` ;
+- en-têtes fonctionnels visibles : `x-dashboard-uid=pme-overview`, `x-datasource-uid=prometheus`, `x-panel-id=1`, `x-panel-plugin-id=stat`, `x-panel-title=Cibles UP`, `x-plugin-id=prometheus` ;
+- payload résumé : plage d'une heure et requête `sum(up)` sur le datasource UID `prometheus` ;
+- le corps de réponse réseau est vide.
+
+Le header `x-served-by` indique que la requête a transité par l'infrastructure de transfert de port GitHub Codespaces. Il ne prouve pas à lui seul que le 400 a été généré par le relais : le backend Grafana peut également répondre à travers ce relais. La corrélation par logs Grafana au même instant reste nécessaire.
+
+**Alerte de sécurité :** la capture initialement partagée contenait des cookies de session Grafana et de transfert de port Codespaces. Les valeurs brutes ne sont volontairement pas recopiées dans ce journal. L'utilisateur a été averti de considérer ces cookies comme compromis, de se déconnecter de Grafana, d'effacer les données du site dans son navigateur, de vérifier que le port Codespaces 3000 est privé et de changer le mot de passe administrateur Grafana. Aucun secret ni cookie n'est stocké dans ce document.
+
+**Suite du diagnostic après sécurisation :**
+1. vérifier que le port 3000 est Private dans Codespaces ;
+2. vérifier que l'accès Grafana fonctionne après reconnexion avec les nouvelles informations d'authentification ;
+3. capturer uniquement l'onglet `Payload` (Request Payload) et le corps `Response` dans Network pour un nouvel appel `api/ds/query` ; ne plus partager l'onglet Headers ;
+4. corréler l'heure UTC exacte de ce nouvel appel avec les logs Grafana (`query_data` / `plugin.prometheus`) pour déterminer si le 400 est émis par Grafana ou par le relais en amont.
+
+Aucun changement applicatif ou Kubernetes supplémentaire n'a été exécuté à la suite de cette capture.
 
