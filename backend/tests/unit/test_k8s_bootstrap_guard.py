@@ -244,7 +244,6 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     assert "alerts.yml" in prometheus_config
 
 
-
 def test_k8s_grafana_datasource_uid_matches_dashboard_panels() -> None:
     prometheus_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
         encoding="utf-8"
@@ -268,6 +267,7 @@ def test_k8s_grafana_datasource_uid_matches_dashboard_panels() -> None:
     assert "- name: Prometheus" in datasource_config
     assert "uid: prometheus" in datasource_config
     assert panel_uids == {"prometheus"}
+
 
 def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
     tmp_path: Path,
