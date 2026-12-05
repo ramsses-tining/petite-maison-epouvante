@@ -74,7 +74,7 @@ bash scripts/install_k3s_data_operators.sh
 ```
 
 Le script :
-- exécute d'abord `scripts/preflight_k3s_ha.sh`, qui contrôle le quorum etcd, les trois serveurs, les trois workers, leurs zones et la StorageClass ;
+- exécute d'abord `scripts/preflight_k3s_storage.sh`, qui vérifie le socle K3s HA puis l'enregistrement du CSIDriver sur les trois workers et la cohérence de la topologie CSI ;
 - vérifie que l'API du cluster répond et que la version est Kubernetes 1.36.x ;
 - télécharge et vérifie le manifeste cert-manager ;
 - installe CloudNativePG depuis le commit v1.30.2 épinglé ;
@@ -116,11 +116,11 @@ Modifier `deploy/k3s/postgres-ha/object-stores.yaml` et remplacer `REPLACE-BUCKE
 Lancer le préflight sans mutation :
 
 ```bash
-PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_ha.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_storage.sh
 PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_postgres_ha.sh
 ```
 
-Le script commun `scripts/preflight_k3s_ha.sh` contrôle la version API, l'état etcd, les trois serveurs control-plane, trois workers sur les mêmes trois zones et la StorageClass `pme-ha-block` (`WaitForFirstConsumer`, `Retain`, expansion). Il refuse `rancher.io/local-path`. Le wrapper PostgreSQL relance ce contrôle avant ses opérations spécifiques.
+Le script commun `scripts/preflight_k3s_storage.sh` contrôle la version API, l'état etcd, les trois serveurs control-plane, trois workers sur les mêmes trois zones et la StorageClass `pme-ha-block` (`WaitForFirstConsumer`, `Retain`, expansion). Il refuse `rancher.io/local-path`. Le wrapper PostgreSQL relance ce contrôle avant ses opérations spécifiques.
 
 Après création du bucket, configuration des secrets et validation des paramètres fournisseur :
 
@@ -204,3 +204,10 @@ Cette PR fournit les manifests, les contrôles et les procédures ; elle ne pré
 - La taille de 20Gi et les requests/limits sont des valeurs de démarrage à ajuster après mesure de charge.
 
 Aucune issue de livraison globale #93 ne doit être fermée avant les bascules réelles et une restauration/PITR vérifiée.
+
+
+## 12. Contrôle CSI après provisionnement
+
+Avant l'installation des opérateurs et avant l'application du cluster PostgreSQL, exécuter **scripts/preflight_k3s_storage.sh** : il vérifie l'enregistrement du pilote CSI sur les trois workers ainsi que la correspondance des domaines topologiques. Après l'application de PostgreSQL et Kafka, exécuter **scripts/verify_k3s_storage_runtime.sh** pour contrôler les trois PVC PostgreSQL et les six PVC Kafka, leurs PV CSI et la politique **Retain**.
+
+Le postflight ne crée aucun volume de test. Il constate les PVC déjà créés par CNPG et Strimzi. Les étapes, les prérequis et les limites sont décrits dans [docs/35-stockage-csi-ha-et-recette.md](35-stockage-csi-ha-et-recette.md).

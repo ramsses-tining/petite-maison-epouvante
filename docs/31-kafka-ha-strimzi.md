@@ -78,7 +78,7 @@ Les six volumes utilisent la StorageClass pme-ha-block déjà définie comme con
 
 Les claims sont protégés par deleteClaim: false afin qu'un retrait accidentel du KafkaNodePool ne supprime pas automatiquement les données. Cela n'est pas une sauvegarde et ne protège pas contre la suppression manuelle d'un PVC/PV. Une reprise complète après corruption/suppression logique et la stratégie d'export des événements restent à définir séparément.
 
-Le script `preflight_k3s_ha.sh`, appelé par `preflight_k3s_kafka_ha.sh`, est sans mutation : il vérifie Kubernetes 1.36.x, le contrôle etcd de l'API, trois serveurs control-plane Ready dans trois zones, au moins trois workers Ready/planifiables couvrant ces zones, et la StorageClass `pme-ha-block` (`WaitForFirstConsumer`, `Retain`, expansion activée). Il ne crée ni StorageClass ni nœud.
+Le script `preflight_k3s_storage.sh`, appelé par `preflight_k3s_kafka_ha.sh`, est sans mutation : il vérifie Kubernetes 1.36.x, le contrôle etcd de l'API, trois serveurs control-plane Ready dans trois zones, au moins trois workers Ready/planifiables couvrant ces zones, et la StorageClass `pme-ha-block` (`WaitForFirstConsumer`, `Retain`, expansion activée). Il ne crée ni StorageClass ni nœud.
 
 ## 5. Topics, livraison et contrats
 
@@ -152,7 +152,7 @@ kubectl --context "$PME_KUBE_CONTEXT" get pods -n pme-messaging
 kubectl --context "$PME_KUBE_CONTEXT" get crd kafkas.kafka.strimzi.io kafkanodepools.kafka.strimzi.io kafkatopics.kafka.strimzi.io kafkausers.kafka.strimzi.io
 ~~~
 
-Le script relance d'abord le préflight HA commun, vérifie les empreintes des CRD et du manifeste officiel de l'opérateur, puis verrouille les références d'images. Il installe uniquement les CRD et le Cluster Operator.
+Le script relance d'abord le préflight K3s HA et CSI, vérifie les empreintes des CRD et du manifeste officiel de l'opérateur, puis verrouille les références d'images. Il installe uniquement les CRD et le Cluster Operator.
 
 ### Étape 3 — appliquer le cluster métier
 
@@ -232,3 +232,10 @@ La CI doit rester indépendante d'un cluster ou d'identifiants cloud. Aucun Secr
 - [Exemple officiel des métriques Strimzi 1.3.1](https://github.com/strimzi/strimzi-kafka-operator/blob/1.3.1/examples/metrics/kafka-metrics.yaml)
 - [Kubernetes — NetworkPolicies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [Kubernetes — StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+
+
+## 13. Vérification du CSI et des six volumes Kafka
+
+L'installation de Strimzi et l'application du cluster Kafka sont désormais bloquées si le CSI n'est pas enregistré sur les trois workers HA. Le préflight est en lecture seule. Après déploiement conjoint de PostgreSQL et Kafka, lancer **scripts/verify_k3s_storage_runtime.sh** : il contrôle les six PVC Kafka et les trois PVC PostgreSQL déjà provisionnés, leur état Bound, leur PV CSI, la référence du claim et **persistentVolumeReclaimPolicy: Retain**.
+
+Le contrôle ne prouve pas à lui seul la réplication physique du stockage ni la tolérance à la perte d'une zone. La topologie, les capacités et les tests du fournisseur sont détaillés dans [docs/35-stockage-csi-ha-et-recette.md](35-stockage-csi-ha-et-recette.md).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Préflight HA commun validé pour Kafka/Strimzi ; aucun objet n'a été modifié.
+# Préflight K3s HA et CSI validé pour Kafka/Strimzi ; aucun objet n'a été modifié.
 set -Eeuo pipefail
 
 : "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT avec le nom exact du contexte K3s HA approuvé.}"
@@ -13,5 +13,5 @@ kube cluster-info >/dev/null
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
-PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_ha.sh
-echo "Préflight HA commun validé pour Kafka/Strimzi ; aucun objet n'a été modifié."
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_storage.sh
+echo "Préflight K3s HA et CSI validé pour Kafka/Strimzi ; aucun objet n'a été modifié."
