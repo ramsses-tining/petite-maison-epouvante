@@ -271,7 +271,7 @@ Le script réalise automatiquement les opérations suivantes :
 3. crée ou redémarre le cluster unique `pme-demo` avec trois serveurs etcd et trois agents par défaut (la CI peut réduire le pool d'agents) ;
 4. vérifie les six nœuds attendus, applique les labels de rôles et les trois zones de laboratoire, puis valide l'état Ready et le contrôle etcd ;
 5. utilise le contexte `k3d-pme-demo` sans sélectionner un cluster distant ;
-5. prépare les Secrets et ConfigMaps locaux nécessaires ;
+6. prépare les Secrets et ConfigMaps locaux nécessaires ;
 6. applique les manifests Kustomize dans le namespace `pme-demo` ;
 7. attend PostgreSQL, Keycloak et Kafka ;
 8. attend les Jobs de migration, de configuration OIDC, de création des comptes, d'initialisation Kafka et du compte exporter ;
