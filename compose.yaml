@@ -431,7 +431,7 @@ services:
       - ALL
 
   grafana:
-    image: petite-maison-epouvante-grafana:13.3.2-pme.2
+    image: petite-maison-epouvante-grafana:13.3.2-pme.3
     build:
       context: ./infra/observability/grafana
       dockerfile: Dockerfile

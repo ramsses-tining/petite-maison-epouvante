@@ -177,7 +177,7 @@ jobs:
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-grafana.cdx.json \
-            petite-maison-epouvante-grafana:13.3.2-pme.2
+            petite-maison-epouvante-grafana:13.3.2-pme.3
 
           trivy image --format cyclonedx \
             --output security-reports/sbom-postgres-exporter.cdx.json \
@@ -237,7 +237,7 @@ jobs:
           scan_image keycloak-init busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e || failed=1
           scan_image frontend petite-maison-epouvante-frontend:0.1.0 || failed=1
           scan_image prometheus prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a || failed=1
-          scan_image grafana petite-maison-epouvante-grafana:13.3.2-pme.2 || failed=1
+          scan_image grafana petite-maison-epouvante-grafana:13.3.2-pme.3 || failed=1
           scan_image postgres-exporter prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7 || failed=1
           scan_image kafka petite-maison-epouvante-kafka:4.4.0-pme.1 || failed=1
 

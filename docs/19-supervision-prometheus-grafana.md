@@ -27,12 +27,12 @@ flowchart LR
 | Composant | Version | Rôle |
 |---|---|---|
 | Prometheus | `v3.17.0-rc.0-distroless` (préversion temporaire) | Collecte, stockage local et règles d'alerte |
-| Grafana PME | `13.3.2-pme.2` (base distroless) | Tableau de bord provisionné |
+| Grafana PME | `13.3.2-pme.3` (base distroless) | Tableau de bord provisionné |
 | postgres_exporter | `v0.21.1` | Métriques PostgreSQL |
 | Instrumentator FastAPI | `8.1.0` | Métriques HTTP de l'API |
 | Client Prometheus Python | `0.26.0` | Exposition des métriques |
 
-Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` pour bénéficier du correctif `golang.org/x/net` ; repasser sur une version stable corrigée dès la sortie de la 3.17.0 finale. Grafana utilise une image PME `13.3.2-pme.2`, construite depuis l'image officielle distroless 13.3.2. Le répertoire `data/plugins-bundled` est conservé : depuis Grafana 13.2, la datasource Prometheus est fournie comme plugin autonome dans cette distribution. Sa suppression laisse les dashboards visibles, mais casse l'exécution des requêtes (`plugin.notRegistered`). Le paramètre `GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false` empêche une mise à jour non épinglée du plugin au démarrage ; la version provient ainsi de l'image Grafana épinglée. L'image finale n'embarque pas de shell. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
+Les images de conteneur sont épinglées par digest SHA-256 dans `compose.yaml`. Prometheus utilise temporairement la préversion `v3.17.0-rc.0-distroless` pour bénéficier du correctif `golang.org/x/net` ; repasser sur une version stable corrigée dès la sortie de la 3.17.0 finale. Grafana utilise une image PME `13.3.2-pme.3`, construite depuis l'image officielle distroless 13.3.2. Depuis Grafana 13.2, la datasource Prometheus est un plugin autonome situé sous `data/plugins-bundled` ; il est conservé dans l'image finale, tandis que les plugins intégrés non utilisés par le projet (Tempo, Loki, Jaeger, MySQL, PostgreSQL, MSSQL, Pyroscope et autres) sont supprimés au build. Les quatre dashboards et toutes leurs expressions PromQL utilisent exclusivement Prometheus ; le contrôle `scripts/check_observability_stack.py` vérifie le plugin via `/api/plugins` puis exécute les requêtes à travers `/api/ds/query`. Le paramètre `GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false` empêche une mise à jour non épinglée du plugin au démarrage. Un stage BusyBox temporaire et épinglé filtre les fichiers ; il n'est pas copié dans l'image finale, qui reste distroless sans shell. Le compte PostgreSQL `pme_exporter` est distinct du compte applicatif et ne reçoit que le rôle `pg_monitor`.
 
 ## 2. Métriques collectées
 
