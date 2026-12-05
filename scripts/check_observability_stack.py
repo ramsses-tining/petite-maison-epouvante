@@ -117,9 +117,15 @@ def validate_dashboard_queries(
             expression = target.get("expr")
             if not isinstance(expression, str) or not expression.strip():
                 continue
+            ref_index = len(queries)
+            if ref_index >= 26:
+                raise RuntimeError(
+                    f"Le dashboard {dashboard_uid} dépasse 26 requêtes PromQL ; "
+                    "fractionner sa validation en lots."
+                )
             queries.append(
                 {
-                    "refId": f"P{panel_index:02d}T{target_index:02d}",
+                    "refId": chr(ord("A") + ref_index),
                     "datasource": {"type": "prometheus", "uid": "prometheus"},
                     "expr": expression,
                     "instant": True,
