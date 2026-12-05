@@ -73,6 +73,15 @@ data:
             annotations:
               summary: "Le taux d'erreurs HTTP 5xx de l'API dépasse 5 %"
               description: "Plus de 5 % des réponses sont des erreurs serveur avec un trafic significatif."
+          - alert: PmeApiAuthDenialsHigh
+            expr: |
+              sum(rate(http_requests_total{job="fastapi",status=~"401|403"}[5m])) > 0.1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Hausse des refus d'accès à l'API"
+              description: "Plus de six réponses HTTP 401/403 par minute sont observées depuis cinq minutes. Distinguer les requêtes anonymes des comptes authentifiés sans autorisation."
           - alert: PmeApiLatencyP95High
             expr: |
               histogram_quantile(
