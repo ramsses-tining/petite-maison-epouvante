@@ -159,7 +159,7 @@ def test_failed_login_probe_uses_an_ephemeral_account_not_business_users() -> No
     assert "pme-metrics-probe-" in script
     assert "authorize_with_invalid_password" in script
     assert "LOGIN_ERROR" in script
-    assert "'/auth/me'" in script
+    assert "/auth/me" in script
     assert "client-demo" not in script
     assert "admin-demo" not in script
     assert "KEYCLOAK_ADMIN_PASSWORD" in script
