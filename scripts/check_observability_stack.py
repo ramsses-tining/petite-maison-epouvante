@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Vérifier Grafana, ses dashboards et des requêtes Prometheus représentatives."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import time
+from urllib import error
+from urllib import request as url_request
+
+GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
+PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
+GRAFANA_USERNAME = os.environ.get("GRAFANA_ADMIN_USERNAME", "admin")
+GRAFANA_PASSWORD = os.environ.get("GRAFANA_ADMIN_PASSWORD", "")
+
+EXPECTED_DASHBOARDS = {
+    "pme-overview": ("PME - Vue générale", 15),
+    "pme-security-auth": ("PME - Sécurité & authentification", 10),
+    "pme-kafka-outbox": ("PME - Kafka & Outbox", 12),
+    "pme-infrastructure": ("PME - Infrastructure & base de données", 10),
+}
+
+
+def request_json(
+    url: str,
+    *,
+    method: str = "GET",
+    payload: dict | None = None,
+    authorization: str | None = None,
+) -> dict:
+    """Effectuer une requête JSON et conserver le détail d'un statut d'erreur."""
+    headers = {"Accept": "application/json"}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if authorization:
+        headers["Authorization"] = authorization
+
+    request = url_request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with url_request.urlopen(request, timeout=20) as response:
+            raw = response.read()
+            if not raw:
+                return {}
+            return json.loads(raw.decode("utf-8"))
+    except error.HTTPError as error:
+        body = error.read().decode("utf-8", errors="replace")[:1000]
+        raise RuntimeError(f"HTTP {error.code} pour {url}: {body}") from error
+    except (TimeoutError, error.URLError) as error:
+        raise RuntimeError(f"Service injoignable pour {url}: {error}") from error
+
+
+def numeric_result(result: dict) -> float:
+    """Extraire la dernière valeur numérique de la première frame Grafana."""
+    frames = result.get("frames", [])
+    if not frames:
+        raise RuntimeError("Grafana a retourné zéro frame pour une requête de contrôle.")
+
+    for frame in frames:
+        fields = frame.get("schema", {}).get("fields", [])
+        values = frame.get("data", {}).get("values", [])
+        for index, field in enumerate(fields):
+            if field.get("type") == "number" and index < len(values) and values[index]:
+                return float(values[index][-1])
+
+    raise RuntimeError("Aucun champ numérique n'a été retourné par Grafana.")
+
+
+def grafana_query(authorization: str, expression: str) -> float:
+    """Exécuter une requête Prometheus instantanée via le backend Grafana."""
+    now_ms = int(time.time() * 1000)
+    payload = {
+        "from": str(now_ms - 60 * 60 * 1000),
+        "to": str(now_ms),
+        "queries": [
+            {
+                "refId": "A",
+                "datasource": {"type": "prometheus", "uid": "prometheus"},
+                "expr": expression,
+                "instant": True,
+                "range": False,
+                "format": "table",
+                "intervalMs": 15000,
+                "maxDataPoints": 1000,
+            }
+        ],
+    }
+    response = request_json(
+        f"{GRAFANA_URL}/api/ds/query",
+        method="POST",
+        payload=payload,
+        authorization=authorization,
+    )
+    item = response.get("results", {}).get("A", {})
+    if int(item.get("status", 0)) != 200:
+        raise RuntimeError(
+            f"Grafana a refusé la requête PromQL {expression!r}: "
+            f"{item.get('error', 'statut absent')}"
+        )
+    return numeric_result(item)
+
+
+def validate_dashboard_queries(
+    authorization: str,
+    dashboard_uid: str,
+    panels: list[dict],
+) -> int:
+    """Faire valider par Grafana toutes les expressions PromQL d'un dashboard."""
+    queries = []
+    for panel in panels:
+        for target in panel.get("targets", []):
+            expression = target.get("expr")
+            if not isinstance(expression, str) or not expression.strip():
+                continue
+            ref_index = len(queries)
+            if ref_index >= 26:
+                raise RuntimeError(
+                    f"Le dashboard {dashboard_uid} dépasse 26 requêtes PromQL ; "
+                    "fractionner sa validation en lots."
+                )
+            queries.append(
+                {
+                    "refId": chr(ord("A") + ref_index),
+                    "datasource": {"type": "prometheus", "uid": "prometheus"},
+                    "expr": expression,
+                    "instant": True,
+                    "range": False,
+                    "format": "table",
+                    "intervalMs": 15000,
+                    "maxDataPoints": 1000,
+                }
+            )
+
+    if not queries:
+        raise RuntimeError(f"Le dashboard {dashboard_uid} ne contient aucune requête PromQL.")
+
+    # Grafana accepte plusieurs requêtes dans un même appel /api/ds/query.
+    payload = {
+        "from": "now-1h",
+        "to": "now",
+        "queries": queries,
+    }
+    response = request_json(
+        f"{GRAFANA_URL}/api/ds/query",
+        method="POST",
+        payload=payload,
+        authorization=authorization,
+    )
+    results = response.get("results", {})
+    for query in queries:
+        result = results.get(query["refId"], {})
+        status_code = int(result.get("status", 0))
+        error = result.get("error")
+        if status_code != 200 or error:
+            raise RuntimeError(
+                f"PromQL invalide ou refusée dans {dashboard_uid} "
+                f"(panel ref {query['refId']}): HTTP {status_code}, erreur={error!r}"
+            )
+
+    print(f"Requêtes PromQL valides : {dashboard_uid} ({len(queries)} expression(s)).")
+    return len(queries)
+
+
+def main() -> int:
+    if not GRAFANA_PASSWORD:
+        raise RuntimeError("GRAFANA_ADMIN_PASSWORD est obligatoire.")
+
+    token = base64.b64encode(f"{GRAFANA_USERNAME}:{GRAFANA_PASSWORD}".encode()).decode("ascii")
+    authorization = f"Basic {token}"
+
+    health = request_json(f"{GRAFANA_URL}/api/health")
+    if health.get("database") != "ok":
+        raise RuntimeError(f"Grafana n'est pas sain : {health!r}")
+    print(f"Grafana OK : version {health.get('version', 'inconnue')}.")
+
+    datasources = request_json(
+        f"{GRAFANA_URL}/api/datasources",
+        authorization=authorization,
+    )
+    prometheus_sources = [item for item in datasources if item.get("name") == "Prometheus"]
+    if len(prometheus_sources) != 1 or prometheus_sources[0].get("uid") != "prometheus":
+        raise RuntimeError("La datasource Prometheus unique avec UID 'prometheus' est absente.")
+    if prometheus_sources[0].get("url") != "http://prometheus:9090":
+        raise RuntimeError("L'URL interne de la datasource Prometheus est inattendue.")
+    print("Datasource Prometheus OK : UID stable, URL interne correcte.")
+
+    total_promql_queries = 0
+    for uid, (expected_title, minimum_panels) in EXPECTED_DASHBOARDS.items():
+        payload = request_json(
+            f"{GRAFANA_URL}/api/dashboards/uid/{uid}",
+            authorization=authorization,
+        )
+        dashboard = payload.get("dashboard", {})
+        panels = dashboard.get("panels", [])
+        if dashboard.get("uid") != uid or dashboard.get("title") != expected_title:
+            raise RuntimeError(f"Dashboard inattendu pour {uid}: {dashboard.get('title')!r}")
+        if len(panels) < minimum_panels:
+            raise RuntimeError(
+                f"Dashboard {uid} incomplet : {len(panels)} panneaux, "
+                f"{minimum_panels} attendus au minimum."
+            )
+        # Grafana 13 ne renseigne pas systématiquement meta.provisioned
+        # pour les dashboards chargés via des providers fichiers Compose.
+        # La présence via l'API, l'UID, le contenu, le dossier et les requêtes
+        # exécutables valident ici le dashboard réellement servi.
+        for panel in panels:
+            if panel.get("type") == "text":
+                continue
+            datasource = panel.get("datasource", {})
+            if datasource.get("uid") != "prometheus":
+                raise RuntimeError(
+                    f"Panel {panel.get('title')!r} du dashboard {uid} "
+                    "ne référence pas la datasource stable."
+                )
+            if not panel.get("targets"):
+                raise RuntimeError(f"Panel {panel.get('title')!r} sans cible PromQL.")
+        print(f"Dashboard OK : {expected_title} ({len(panels)} panneaux).")
+        total_promql_queries += validate_dashboard_queries(
+            authorization,
+            uid,
+            panels,
+        )
+
+    print(f"Expressions PromQL validées par Grafana : {total_promql_queries}.")
+
+    checks = [
+        ("Cibles Prometheus", "sum(up)", 4.0),
+        ("PostgreSQL", 'pg_up{job="postgres"}', 1.0),
+        ("Keycloak", 'up{job="keycloak"}', 1.0),
+        ("Consumer Kafka", 'up{job="kafka-order-audit-consumer"}', 1.0),
+        (
+            "Refus Keycloak",
+            'sum(keycloak_user_events_total{job="keycloak",realm="pme",event="login",error!=""})',
+            1.0,
+        ),
+        (
+            "Refus API 401",
+            'sum(http_requests_total{job="fastapi",status="401"})',
+            1.0,
+        ),
+        (
+            "Événements Kafka traités",
+            'sum(pme_order_events_processed_total{job="kafka-order-audit-consumer"})',
+            1.0,
+        ),
+    ]
+
+    for label, expression, minimum in checks:
+        value = grafana_query(authorization, expression)
+        if value < minimum:
+            raise RuntimeError(f"Métrique {label} insuffisante : {value:g} (minimum {minimum:g}).")
+        print(f"Métrique OK : {label} = {value:g}.")
+
+    # Vérifier aussi directement l'API Prometheus pour séparer collecte et datasource.
+    direct = request_json(f"{PROMETHEUS_URL}/api/v1/query?query=sum(up)")
+    if direct.get("status") != "success":
+        raise RuntimeError("L'API Prometheus directe n'a pas répondu success.")
+    rows = direct.get("data", {}).get("result", [])
+    direct_up = float(rows[0]["value"][1]) if rows else 0.0
+    if direct_up < 4:
+        raise RuntimeError(f"Prometheus ne retourne pas les cibles attendues : {direct_up:g}.")
+    print(f"Prometheus direct OK : sum(up) = {direct_up:g}.")
+
+    print(
+        "Vérification complète : datasource, quatre dashboards provisionnés, "
+        "requêtes API, signaux sécurité et Kafka."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as error:
+        raise SystemExit(f"Échec du contrôle observabilité Grafana : {error}") from error

@@ -1,0 +1,224 @@
+# Tableaux de bord de supervision PME
+
+## Objectif
+
+La pile Prometheus/Grafana du projet expose quatre vues complémentaires. Elles utilisent les métriques réellement émises par FastAPI, Keycloak, PostgreSQL Exporter, Prometheus et le consommateur Kafka. Aucun compteur de test n'est injecté artificiellement dans Prometheus : le scénario de refus de connexion déclenche une authentification réellement rejetée par Keycloak.
+
+Les tableaux de bord sont des outils de démonstration et de validation du prototype. Ils ne remplacent ni les journaux d'audit ni une supervision de production.
+
+## Dashboards provisionnés
+
+| Dashboard | UID Grafana | Finalité |
+|---|---|---|
+| PME - Vue générale | \`pme-overview\` | Santé des services, activité API, latence, authentification, PostgreSQL, Kafka et alertes |
+| PME - Sécurité & authentification | \`pme-security-auth\` | Connexions Keycloak acceptées/refusées, codes d'erreur, refus 401/403 de l'API |
+| PME - Kafka & Outbox | \`pme-kafka-outbox\` | Événements traités, retries, doublons, DLQ et retard par topic |
+| PME - Infrastructure & base de données | \`pme-infrastructure\` | Cibles Prometheus, disponibilité PostgreSQL, connexions, transactions et activité de lecture |
+
+Les quatre fichiers JSON sont stockés sous \`infra/observability/grafana/dashboards/\`. Le fournisseur Grafana les charge depuis le répertoire monté ; il ne faut pas faire de modifications qui restent uniquement dans l'interface.
+
+Tous les dashboards utilisent la datasource Prometheus de UID stable \`prometheus\`. Les fichiers sont chargés par le fournisseur \`PME\` dans le dossier \`Petite Maison\`.
+
+## Dictionnaire des métriques
+
+### API FastAPI
+
+| Métrique | Usage |
+|---|---|
+| \`http_requests_total\` | Compteur de requêtes par handler normalisé, méthode et code HTTP |
+| \`http_request_duration_seconds_bucket\` | Histogramme de durée pour calculer p50, p95 et p99 |
+| \`http_requests_inprogress\` | Nombre de requêtes actuellement en cours (instrumentation FastAPI) |
+
+Les statuts HTTP exacts sont conservés avec \`should_group_status_codes=False\`, ce qui rend possible la distinction entre :
+- \`401\` : la requête ne présente pas d'identité valide ou ne présente pas de jeton ;
+- \`403\` : l'identité est reconnue, mais la permission nécessaire est absente ;
+- \`5xx\` : erreur côté serveur.
+
+Les routes sont normalisées par l'Instrumentator. Aucun ID de commande, nom d'utilisateur, adresse e-mail, jeton, cookie ou paramètre libre n'est collecté comme label.
+
+Les routes techniques \`/health\`, \`/ready\` et \`/metrics\` restent exclues des métriques métier.
+
+### Keycloak
+
+| Métrique | Usage |
+|---|---|
+| \`keycloak_user_events_total\` | Compteur d'événements utilisateur Keycloak |
+| \`up{job="keycloak"}\` | Santé de la cible de métriques Keycloak |
+
+Les événements activés sont \`login\`, \`logout\`, \`refresh_token\` et \`code_to_token\`. Les dimensions sont limitées au realm, au type d'événement et à l'erreur rapportée par Keycloak. Le label \`error=""\` distingue une authentification acceptée ; \`error!=""\` distingue un événement de connexion en échec.
+
+Aucun nom d'utilisateur, adresse e-mail, sujet OIDC, session ou jeton ne doit apparaître dans les labels. Le compteur est agrégé par instance et remis à zéro au redémarrage du serveur.
+
+### PostgreSQL
+
+Le job \`postgres\` scrappe \`postgres_exporter\`, qui utilise le compte dédié \`pme_exporter\` et le rôle de lecture \`pg_monitor\`.
+
+| Métrique | Usage |
+|---|---|
+| \`pg_up\` | Connexion de l'exporter à PostgreSQL |
+| \`pg_stat_database_numbackends\` | Nombre de connexions backend |
+| \`pg_stat_database_xact_commit\` | Transactions validées |
+| \`pg_stat_database_xact_rollback\` | Transactions annulées |
+| \`pg_stat_database_blks_hit\` | Blocs lus depuis le cache partagé |
+| \`pg_stat_database_blks_read\` | Blocs lus depuis le stockage |
+
+### Kafka / Outbox
+
+| Métrique | Usage |
+|---|---|
+| \`pme_order_events_processed_total\` | Événements persistés dans le journal d'audit |
+| \`pme_order_events_retried_total\` | Messages envoyés vers le topic de reprise |
+| \`pme_order_events_duplicated_total\` | Doublons détectés et ignorés sur event_id |
+| \`pme_order_events_dead_lettered_total\` | Messages envoyés dans la DLQ |
+| \`pme_order_events_consumer_lag\` | Retard du consommateur par topic et partition |
+| \`up{job="kafka-order-audit-consumer"}\` | Disponibilité du point d'export des métriques |
+
+La chaîne est une livraison **au moins une fois**, avec idempotence du consommateur. Elle n'est pas présentée comme une garantie exactly-once globale.
+
+Les compteurs du consommateur sont remis à zéro à son redémarrage. Pour les volumes récents, utiliser \`increase(...[1h])\) ou \`rate(...[5m])\), et pour les totaux depuis le démarrage utiliser la valeur du compteur.
+
+## Scénario de refus d'authentification
+
+### Ce que fait la sonde
+
+Le script \`scripts/simulate_keycloak_failed_login.py\` est une sonde d'intégration destinée à un environnement de test isolé :
+
+1. Il obtient un jeton d'administration Keycloak depuis les variables d'environnement.
+2. Il crée un utilisateur de sonde temporaire avec un nom aléatoire.
+3. Il relève la valeur de référence du compteur Keycloak des erreurs de connexion et du compteur HTTP 401 FastAPI.
+4. Il déclenche une requête anonyme vers \`GET /auth/me\` et vérifie que l'API répond bien HTTP 401.
+5. Il ouvre un vrai flux Authorization Code + PKCE sur le client public \`pme-web\`.
+6. Il soumet le formulaire de connexion avec le compte de sonde et un mot de passe volontairement incorrect.
+7. Il vérifie qu'aucun code d'autorisation n'est délivré et que Keycloak réaffiche le formulaire après le refus.
+8. Il attend le scrape Prometheus suivant et vérifie que le compteur \`keycloak_user_events_total{event="login",error!=""}\` a progressé.
+9. Il vérifie aussi que le compteur HTTP exact \`http_requests_total{status="401"}\` a progressé.
+10. Il supprime l'utilisateur de sonde dans un bloc \`finally\`, que le test réussisse ou échoue.
+
+La sonde ne se connecte pas avec \`client-demo\` ou \`admin-demo\`, ne change aucun mot de passe métier et ne publie aucune identité personnelle dans les métriques. Elle n'exécute qu'une seule tentative erronée afin de ne pas provoquer de verrouillage de compte.
+
+### Exécution locale dans un environnement de test
+
+Le script nécessite :
+- Keycloak actif avec l'import du realm PME ;
+- le client public \`pme-web\` et le flux Authorization Code + PKCE ;
+- les métriques utilisateur Keycloak activées ;
+- Prometheus démarré et la cible Keycloak à l'état UP ;
+- \`KEYCLOAK_ADMIN_PASSWORD\` défini localement sans être affiché.
+
+Exemple de commande depuis la racine du dépôt :
+
+\`\`\`bash
+KEYCLOAK_PUBLIC_URL=http://localhost:8081 \\
+API_BASE_URL=http://127.0.0.1:8000 \\
+PROMETHEUS_URL=http://127.0.0.1:9090 \\
+uv run --project backend --locked --extra dev \\
+  python scripts/simulate_keycloak_failed_login.py
+\`\`\`
+
+Le mot de passe administrateur est lu depuis l'environnement. Ne jamais le passer en argument, ne pas l'ajouter au dépôt et ne pas le transmettre dans un journal de test.
+
+### Ce qui doit apparaître dans Grafana
+
+Dans **PME - Sécurité & authentification** :
+- le compteur **Logins refusés · 24 h** doit augmenter après la sonde ;
+- le panneau **Échecs login / min** peut afficher un pic sur la fenêtre de cinq minutes ;
+- le panneau **Codes de refus Keycloak** présente le code d'erreur émis par Keycloak, si le serveur le fournit ;
+- le panneau **401 API · 24 h** augmente après le test anonyme de \`/auth/me\`.
+
+Les panneaux de taux utilisent une fenêtre glissante de cinq minutes et peuvent revenir à zéro après la période de test. Les compteurs de volume sur 24 heures sont plus adaptés pour conserver la visibilité de l'événement pendant la campagne, tant que les échantillons sont retenus par Prometheus.
+
+Un refus Keycloak et un HTTP 401 API sont deux signaux différents : le premier correspond au formulaire d'authentification, le second à une requête adressée à l'API sans identité valide. Un HTTP 403 doit être interprété comme un refus d'autorisation, pas comme un échec de mot de passe.
+
+## Alertes
+
+Une règle \`PmeApiAuthDenialsHigh\` est ajoutée dans les configurations Prometheus Compose et K3s. Elle passe à l'état Pending/Firing si le débit des réponses 401/403 de FastAPI dépasse 0,1 réponse/s pendant cinq minutes. Cela représente environ six refus par minute ; une tentative de démonstration unique n'est donc pas censée déclencher une alerte.
+
+La règle existante \`PmeKeycloakLoginFailuresHigh\` observe séparément les échecs de login Keycloak. Les règles sont consultables dans Prometheus. Sans Alertmanager, elles ne déclenchent pas de notification e-mail ou Slack.
+
+## Vérification automatique dans la CI
+
+Le statut de provisioning est vérifié par la disponibilité du dashboard dans l'API Grafana, son UID, son titre, son contenu (panneaux, datasource et cibles PromQL) et l'exécution des requêtes. Le champ `meta.provisioned` renvoyé par `GET /api/dashboards/uid/:uid` est une métadonnée de réponse Grafana qui peut ne pas être renseignée de la même façon selon le mode de stockage/provider ; il ne constitue donc pas à lui seul un critère bloquant.
+
+Après le démarrage de la pile de supervision, le workflow CI :
+- exécute le scénario de refus réel sur le compte de sonde ;
+- attend que Prometheus récupère l'événement Keycloak et le HTTP 401 ;
+- exécute \`scripts/check_observability_stack.py\` ;
+- vérifie l'API Grafana, l'UID de la datasource, les quatre dashboards servis par leur UID/titre/contenu et leurs références datasource ;
+- ne dépend pas du booléen `meta.provisioned`, qui n'est pas renseigné uniformément par les différents providers/versions Grafana ;
+- exécute et valide toutes les expressions PromQL des quatre dashboards via l'API Grafana ;
+- exécute des requêtes de santé représentatives via l'API Grafana et l'API Prometheus ;
+- vérifie que les compteurs Keycloak LOGIN_ERROR et FastAPI HTTP 401 ont progressé après la sonde réelle.
+
+Cette validation s'exécute dans le réseau local de la CI ; elle ne prétend pas valider le rendu visuel à travers le tunnel navigateur GitHub Codespaces. Le problème HTTP 400 du tunnel observé dans le laboratoire doit rester une vérification navigateur distincte.
+
+## Résultats de validation CI — 5 décembre 2026
+
+La PR #126 a été validée par les workflows GitHub Actions sur le commit `28732853df1002598c5217470ba2dbe50211eecd`.
+
+| Contrôle | Résultat observé |
+|---|---|
+| Tests qualité / API | Succès : Ruff, formatage, tests unitaires/API, rapport JUnit et couverture |
+| Validation Kustomize | Succès |
+| Dev Container Codespaces | Succès |
+| Runtime K3d éphémère | Succès : déploiement/test et nettoyage du cluster temporaire |
+| CodeQL Python | Succès |
+| Gitleaks | Succès |
+| Analyse des workflows (zizmor) | Succès |
+| Trivy dépendances, configurations et images | Succès |
+| Build/intégration services | Succès, 36/36 étapes |
+
+Détails de l'intégration supervision :
+- les cinq cibles Prometheus attendues sont toutes `UP` ;
+- les dix règles Prometheus attendues sont chargées ;
+- le dashboard principal est accessible dans Grafana et retourne 19 panneaux ;
+- la datasource Prometheus est confirmée avec UID `prometheus` et URL interne attendue ;
+- les quatre dashboards sont servis par l'API Grafana :
+  - `pme-overview` : 19 panneaux, 23 expressions ;
+  - `pme-security-auth` : 13 panneaux, 13 expressions ;
+  - `pme-kafka-outbox` : 15 panneaux, 17 expressions ;
+  - `pme-infrastructure` : 14 panneaux, 17 expressions ;
+- les **70 expressions PromQL** ont été exécutées et acceptées par l'API Grafana.
+
+Résultats de la sonde d'authentification :
+- l'API FastAPI a refusé la requête anonyme `GET /auth/me` en HTTP 401 ;
+- Keycloak a refusé l'authentification OIDC du compte éphémère (aucun code OAuth retourné) ;
+- le compteur Keycloak `LOGIN_ERROR` a progressé de `0` à `1` dans Prometheus ;
+- le compteur FastAPI HTTP 401 a progressé de `0` à `1` dans Prometheus ;
+- le compte Keycloak temporaire a été supprimé par le bloc de nettoyage du script.
+
+La simulation a donc produit des événements réels sur les services de test et vérifié leur collecte Prometheus ; aucune valeur artificielle n'a été injectée dans les métriques. Les comptes métier `client-demo` et `admin-demo` n'ont pas été utilisés.
+
+Liens des exécutions :
+- [CI backend / intégration — run 47516804543](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804543)
+- [Security — run 47516804560](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804560)
+- [K3d runtime — run 47516804559](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804559)
+
+Ces résultats valident le comportement API de Grafana/Prometheus en réseau interne CI. Ils ne valident pas le rendu visuel via le tunnel navigateur GitHub Codespaces ; le HTTP 400 observé dans l'ancien Codespace reste un sujet distinct à réexaminer lors du prochain accès au cluster utilisateur.
+
+## Mise à jour du cluster K3s existant après fusion
+
+Le bootstrap K3s crée le ConfigMap \`pme-grafana-dashboards\` depuis l'ensemble du dossier \`infra/observability/grafana/dashboards\`. Pour un cluster de démonstration déjà créé avant cette modification, il faudra actualiser uniquement ce ConfigMap après la fusion :
+
+\`\`\`bash
+.local/bin/kubectl --context k3d-pme-demo -n pme-demo \\
+  create configmap pme-grafana-dashboards \\
+  --from-file=infra/observability/grafana/dashboards \\
+  --dry-run=client -o yaml \\
+| .local/bin/kubectl --context k3d-pme-demo -n pme-demo apply -f -
+\`\`\`
+
+Le volume du dashboard est monté comme répertoire, contrairement au fichier datasource monté par \`subPath\`. Le fournisseur est configuré pour relire les fichiers périodiquement ; il ne faut donc pas redémarrer les services applicatifs ni relancer le bootstrap complet pour actualiser les JSON. Après application, attendre le rafraîchissement du volume Kubernetes et du fournisseur Grafana, puis vérifier les quatre UID via l'API Grafana.
+
+### Mise à jour des alertes Prometheus
+
+Le ConfigMap `pme-prometheus-config` contient à la fois `prometheus.yml` et `alerts.yml`. Dans le Deployment, ces fichiers sont montés chacun avec `subPath`. Après avoir extrait et appliqué uniquement le document ConfigMap `pme-prometheus-config` depuis `deploy/k8s/base/configmap.yaml`, il faudra redémarrer uniquement le Deployment Prometheus afin qu'il monte les fichiers actualisés, puis attendre son rollout et vérifier `/api/v1/rules`. Ne pas redémarrer PostgreSQL, Kafka, Keycloak ou les services applicatifs pour cette seule mise à jour des règles.
+
+### Mise à jour de l'image API pour les statuts HTTP exacts
+
+Le Deployment K3s API référence une image GHCR épinglée à la fois par tag et par digest dans `deploy/k8s/base/application.yaml`. Cette PR modifie l'instrumentation FastAPI pour exposer les codes HTTP exacts 401/403 au lieu de les agréger en classe 4xx. Le cluster K3s existant ne recevra pas cette modification simplement en actualisant les ConfigMaps.
+
+Après fusion dans `develop`, le workflow `.github/workflows/develop-images.yml` attend la réussite de CI et Security sur le même SHA, puis publie l'image API de développement avec des tags `develop` et `sha-<commit>`. Pour conserver la politique d'images épinglées, le déploiement K3s devra recevoir le digest SHA-256 de cette nouvelle image (pas uniquement le tag mobile `develop`). La référence épinglée de `deploy/k8s/base/application.yaml` devra alors être mise à jour dans une PR de déploiement distincte ; après fusion, le Deployment `api` sera actualisé et son rollout contrôlé. Les panneaux HTTP 401/403 de Grafana ne seront pleinement alimentés dans K3s qu'après ce déploiement de la nouvelle image API.
+
+Les métriques Keycloak LOGIN_ERROR, elles, dépendent du serveur Keycloak et de sa configuration d'événements déjà activée ; elles ne nécessitent pas cette nouvelle image API.
+
+**État de cette PR :** aucun ConfigMap ni Deployment du Codespace/K3s utilisateur n'a été appliqué ou redémarré. L'actualisation des ressources du cluster est volontairement différée jusqu'à la reprise du Codespace, après fusion et publication de l'image API.
