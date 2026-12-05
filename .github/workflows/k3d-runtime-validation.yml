@@ -8,6 +8,7 @@ on:
       - ".github/workflows/k3d-runtime-validation.yml"
       - "deploy/k8s/**"
       - "scripts/k8s-demo.sh"
+      - "scripts/check_k3d_lab_topology.py"
       - "scripts/bootstrap-k8s-demo.sh"
       - "scripts/validate_kustomize.sh"
       - "infra/keycloak/realm-pme.json"
@@ -40,6 +41,10 @@ jobs:
     name: Déployer et tester le laboratoire K3d réel
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Le runner GitHub hébergé est plus contraint que le Codespace de développement.
+    # Il conserve les trois serveurs etcd, avec un agent pour valider la pile applicative.
+    env:
+      PME_K3D_AGENTS: "1"
 
     steps:
       - name: Récupérer le dépôt
