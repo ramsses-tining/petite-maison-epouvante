@@ -16,6 +16,11 @@ SOURCE_NAMESPACE="${KAFKA_SOURCE_NAMESPACE:-pme-messaging}"
 TARGET_NAMESPACE="${KAFKA_TARGET_NAMESPACE:-pme-app}"
 KAFKA_CLUSTER_NAME="${KAFKA_CLUSTER_NAME:-pme-kafka}"
 KAFKA_READY_TIMEOUT="${KAFKA_READY_TIMEOUT:-900s}"
+: "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT avec le contexte du cluster HA approuvé.}"
+
+kube() {
+  command kubectl --context "$PME_KUBE_CONTEXT" "$@"
+}
 
 if [[ "$SOURCE_NAMESPACE" == "$TARGET_NAMESPACE" ]]; then
   echo "Les secrets Strimzi doivent être copiés vers un namespace client distinct." >&2
@@ -26,12 +31,12 @@ ROOT_DIR="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
 echo "1/4 — Namespace et configuration client non sensible"
-kubectl apply -k deploy/k3s/kafka-clients
+kube apply -k deploy/k3s/kafka-clients
 
 echo "2/4 — Attente du cluster et des KafkaUser Strimzi"
-kubectl wait --namespace "$SOURCE_NAMESPACE" --for=condition=Ready "kafka/$KAFKA_CLUSTER_NAME" --timeout="$KAFKA_READY_TIMEOUT"
-kubectl wait --namespace "$SOURCE_NAMESPACE" --for=condition=Ready kafkauser/pme-outbox-relay --timeout="$KAFKA_READY_TIMEOUT"
-kubectl wait --namespace "$SOURCE_NAMESPACE" --for=condition=Ready kafkauser/pme-order-audit-consumer --timeout="$KAFKA_READY_TIMEOUT"
+kube wait --namespace "$SOURCE_NAMESPACE" --for=condition=Ready "kafka/$KAFKA_CLUSTER_NAME" --timeout="$KAFKA_READY_TIMEOUT"
+kube wait --namespace "$SOURCE_NAMESPACE" --for=condition=Ready kafkauser/pme-outbox-relay --timeout="$KAFKA_READY_TIMEOUT"
+kube wait --namespace "$SOURCE_NAMESPACE" --for=condition=Ready kafkauser/pme-order-audit-consumer --timeout="$KAFKA_READY_TIMEOUT"
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
@@ -40,7 +45,7 @@ decode_secret_key() {
   local secret_name="$1"
   local key_name="$2"
   local destination="$3"
-  kubectl get secret "$secret_name" --namespace "$SOURCE_NAMESPACE" --output json |
+  kube get secret "$secret_name" --namespace "$SOURCE_NAMESPACE" --output json |
     python3 -c '
 import base64
 import json
@@ -93,12 +98,12 @@ print("Les deux mots de passe SCRAM sont lisibles ; aucune valeur n'est affiché
 PY
 
 echo "4/4 — Création/mise à jour des Secrets dans le namespace client"
-kubectl create secret generic pme-kafka-cluster-ca --namespace "$TARGET_NAMESPACE" --from-file=ca.crt="$tmp_dir/ca.crt" --dry-run=client --output yaml |
-  kubectl apply --field-manager=pme-kafka-client-secrets --filename -
-kubectl create secret generic pme-kafka-outbox-relay --namespace "$TARGET_NAMESPACE" --from-file=password="$tmp_dir/outbox-password" --dry-run=client --output yaml |
-  kubectl apply --field-manager=pme-kafka-client-secrets --filename -
-kubectl create secret generic pme-kafka-order-audit-consumer --namespace "$TARGET_NAMESPACE" --from-file=password="$tmp_dir/consumer-password" --dry-run=client --output yaml |
-  kubectl apply --field-manager=pme-kafka-client-secrets --filename -
+kube create secret generic pme-kafka-cluster-ca --namespace "$TARGET_NAMESPACE" --from-file=ca.crt="$tmp_dir/ca.crt" --dry-run=client --output yaml |
+  kube apply --field-manager=pme-kafka-client-secrets --filename -
+kube create secret generic pme-kafka-outbox-relay --namespace "$TARGET_NAMESPACE" --from-file=password="$tmp_dir/outbox-password" --dry-run=client --output yaml |
+  kube apply --field-manager=pme-kafka-client-secrets --filename -
+kube create secret generic pme-kafka-order-audit-consumer --namespace "$TARGET_NAMESPACE" --from-file=password="$tmp_dir/consumer-password" --dry-run=client --output yaml |
+  kube apply --field-manager=pme-kafka-client-secrets --filename -
 
 echo "Secrets de connexion Kafka configurés dans le namespace $TARGET_NAMESPACE."
 echo "Les Deployments workers doivent monter le CA et le Secret utilisateur en lecture seule (voir docs/32-kafka-clients-tls-scram.md)."

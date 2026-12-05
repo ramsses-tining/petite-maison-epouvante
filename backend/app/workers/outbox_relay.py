@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, aliased, sessionmaker
 from app.db.session import SessionLocal
 from app.events.config import get_bootstrap_servers, get_orders_topic
 from app.events.kafka_client import create_producer
+from app.health import WorkerHealth, start_worker_health_server
 from app.models.outbox_event import OutboxEvent
 
 logger = logging.getLogger("pme.outbox_relay")
@@ -194,7 +195,7 @@ def _build_producer(bootstrap_servers: list[str], delivery_timeout_ms: int) -> K
 
 
 def main() -> None:
-    """Démarrer le relais et gérer proprement SIGTERM/SIGINT."""
+    """Démarrer le relais, exposer sa santé et gérer SIGTERM/SIGINT."""
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -211,9 +212,12 @@ def main() -> None:
     delivery_timeout_ms = int(delivery_timeout * 1000)
 
     stop_event = Event()
+    health = WorkerHealth()
+    health_server = start_worker_health_server(health)
 
     def request_stop(signum: int, _frame: object) -> None:
         logger.info("Signal %s reçu ; arrêt du relais demandé.", signum)
+        health.set_ready(False)
         stop_event.set()
 
     signal.signal(signal.SIGTERM, request_stop)
@@ -229,9 +233,13 @@ def main() -> None:
     )
     try:
         while not stop_event.is_set():
+            health.mark_heartbeat()
             try:
                 if producer is None:
                     producer = _build_producer(bootstrap_servers, delivery_timeout_ms)
+                partitions = producer.partitions_for(topic)
+                if not partitions:
+                    raise RuntimeError("Kafka n'a retourné aucune partition pour le topic Outbox.")
                 result = publish_pending_batch(
                     SessionLocal,
                     producer,
@@ -239,8 +247,12 @@ def main() -> None:
                     batch_size=batch_size,
                     delivery_timeout_seconds=delivery_timeout,
                 )
+                health.set_ready(not result.failed)
             except Exception:
-                logger.exception("Erreur du relais Outbox ou connexion Kafka indisponible.")
+                health.set_ready(False)
+                logger.exception(
+                    "Erreur du relais Outbox ou connexion Kafka/PostgreSQL indisponible."
+                )
                 if producer is not None:
                     producer.close(timeout=delivery_timeout)
                     producer = None
@@ -259,6 +271,9 @@ def main() -> None:
             if delay:
                 stop_event.wait(delay)
     finally:
+        health.mark_stopping()
+        health_server.shutdown()
+        health_server.server_close()
         if producer is not None:
             logger.info("Arrêt du producteur Kafka.")
             producer.close(timeout=delivery_timeout)

@@ -14,7 +14,7 @@ Ce périmètre pourra évoluer, mais chaque ajout devra répondre à un besoin i
 
 Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests automatisés et les contrôles de qualité. L'interface React permet de parcourir les produits, de choisir un magasin, de consulter les stocks, de préparer un panier et de créer une commande avec un compte client. L'espace client affiche également l'historique privé renvoyé par l'API. L'espace d'administration permet de gérer le catalogue, les stocks et le journal des mouvements avec le rôle Keycloak adapté. L'accueil et les fiches produit disposent de scènes 3D à chargement différé. Le script `scripts/dev-up.sh` configure OIDC, démarre la pile, attend la disponibilité de l'API, applique les migrations et charge les données de démonstration sans écraser les stocks existants. Dans Codespaces, le HTTPS et le certificat sont gérés par GitHub. Les commandes et les prix sont contrôlés côté serveur ; aucun paiement bancaire réel n'est intégré.
 
-La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie les cinq images de développement dans GHCR après validation de CI et Security sur le même commit ; la PR #99 est fusionnée et la première publication a réussi. Le workflow de release publie séparément les images stables sur tag versionné. Le déploiement hébergé n'est pas encore réalisé : le Compose actuel sert au développement et à la démonstration. La cible d'hébergement évolue vers un cluster K3s HA, avec PostgreSQL répliqué et sauvegardes hors cluster, conformément aux issues #102 et #93.
+La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie les cinq images de développement dans GHCR après validation de CI et Security sur le même commit ; la PR #99 est fusionnée et la première publication a réussi. Le workflow de release publie séparément les images stables sur tag versionné. Le déploiement hébergé n'est pas encore réalisé : le Compose actuel sert au développement et à la démonstration. La cible d'hébergement évolue vers un cluster K3s HA, avec PostgreSQL répliqué, Kafka Strimzi, sauvegardes hors cluster et premiers manifests pour les workers applicatifs. Les manifests sont validés statiquement mais aucun cluster hébergé n'est encore déployé, conformément aux issues #102 et #93.
 
 - [Roadmap et suivi Kanban](docs/26-roadmap-et-suivi-kanban.md)
 - [Tests E2E navigateur avec Playwright](docs/27-tests-e2e-playwright.md)
@@ -44,6 +44,11 @@ La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie
 - [Dépendances reproductibles et mise à jour des lockfiles](docs/25-dependances-reproductibles.md)
 - [Manifests Kubernetes avec Kustomize — laboratoire mono-nœud](docs/30-kustomize-lab.md)
 - [Recette progressive Codespaces et Kubernetes](docs/31-recette-complete-codespaces-k3s.md)
+- [Architecture cible K3s HA, PostgreSQL, Kafka et PRA](docs/29-k3s-ha-architecture.md)
+- [PostgreSQL HA avec CloudNativePG et Barman Cloud](docs/30-postgresql-ha-cloudnativepg.md)
+- [Kafka HA avec Strimzi et KRaft](docs/31-kafka-ha-strimzi.md)
+- [Clients Kafka Python sécurisés TLS/SCRAM](docs/32-kafka-clients-tls-scram.md)
+- [Workers applicatifs K3s — Outbox et audit Kafka](docs/34-k3s-workers-applicatifs.md)
 
 ## Principes de travail
 

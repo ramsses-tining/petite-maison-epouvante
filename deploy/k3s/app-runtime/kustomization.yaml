@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pme-app
+resources:
+  - namespace.yaml
+  - workloads.yaml
+  - disruption-budgets.yaml
+  - network-policy.yaml

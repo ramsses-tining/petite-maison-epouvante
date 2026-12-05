@@ -29,7 +29,7 @@ def request_json(
     method: str = "GET",
     payload: dict | None = None,
     authorization: str | None = None,
-) -> dict:
+) -> dict | list:
     """Effectuer une requête JSON et conserver le détail d'un statut d'erreur."""
     headers = {"Accept": "application/json"}
     data = None
@@ -175,6 +175,23 @@ def main() -> int:
     if health.get("database") != "ok":
         raise RuntimeError(f"Grafana n'est pas sain : {health!r}")
     print(f"Grafana OK : version {health.get('version', 'inconnue')}.")
+
+    plugins = request_json(
+        f"{GRAFANA_URL}/api/plugins",
+        authorization=authorization,
+    )
+    if not isinstance(plugins, list):
+        raise RuntimeError("Grafana n'a pas retourné la liste de ses plugins.")
+    prometheus_plugins = [
+        plugin
+        for plugin in plugins
+        if isinstance(plugin, dict) and plugin.get("id") == "prometheus"
+    ]
+    if len(prometheus_plugins) != 1 or not prometheus_plugins[0].get("enabled", True):
+        raise RuntimeError(
+            "Le plugin datasource Prometheus (id=prometheus) est absent ou désactivé."
+        )
+    print("Plugin datasource Prometheus OK : installé et activé.")
 
     datasources = request_json(
         f"{GRAFANA_URL}/api/datasources",
