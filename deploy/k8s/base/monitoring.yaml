@@ -202,7 +202,7 @@ spec:
       volumes:
         - name: grafana-data
           emptyDir:
-            sizeLimit: 512Mi
+            sizeLimit: 1Gi
         - name: grafana-provisioning
           configMap:
             name: pme-grafana-provisioning

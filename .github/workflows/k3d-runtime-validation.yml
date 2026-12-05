@@ -65,6 +65,9 @@ jobs:
             .local/bin/kubectl --context k3d-pme-demo get nodes -o wide || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -o wide || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get jobs || true
+            .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe pod keycloak-0 || true
+            .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs keycloak-0 -c keycloak --tail=200 || true
+            .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs keycloak-0 -c keycloak --previous --tail=200 || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get events --sort-by=.lastTimestamp | tail -n 50 || true
           fi
 
