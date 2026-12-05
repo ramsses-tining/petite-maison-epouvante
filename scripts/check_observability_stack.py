@@ -163,6 +163,7 @@ def validate_dashboard_queries(
     print(f"Requêtes PromQL valides : {dashboard_uid} ({len(queries)} expression(s)).")
     return len(queries)
 
+
 def main() -> int:
     if not GRAFANA_PASSWORD:
         raise RuntimeError("GRAFANA_ADMIN_PASSWORD est obligatoire.")
