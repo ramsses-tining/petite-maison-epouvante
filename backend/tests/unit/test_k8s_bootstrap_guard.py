@@ -272,6 +272,8 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     assert "name: prepare-quarkus-cache" in keycloak
     assert "cp -R /opt/keycloak/lib/quarkus/." in keycloak
     assert "mountPath: /opt/keycloak/lib/quarkus" in keycloak
+    assert "mountPath: /opt/keycloak/data\n" in keycloak
+    assert "mountPath: /opt/keycloak/data/h2" not in keycloak
     assert "readOnlyRootFilesystem: true" in keycloak
 
     assert "name: prepare-kafka-config" in kafka

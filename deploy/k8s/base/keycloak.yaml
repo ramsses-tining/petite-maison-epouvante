@@ -147,7 +147,7 @@ spec:
               drop: ["ALL"]
           volumeMounts:
             - name: keycloak-data
-              mountPath: /opt/keycloak/data/h2
+              mountPath: /opt/keycloak/data
             - name: keycloak-quarkus-cache
               mountPath: /opt/keycloak/lib/quarkus
             - name: realm-import
