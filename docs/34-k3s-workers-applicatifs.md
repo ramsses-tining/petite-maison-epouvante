@@ -19,12 +19,14 @@ Cette PR ne déploie pas encore l'API, le frontend ni Keycloak en mode productio
 
 ## 2. Versions et image applicative
 
-L'image est celle publiée par le workflow CD - Publication des images de développement sur le commit ed593c3fd96c17848cfe0cbdd2acc28587458e20 :
+L'image API multi-architecture (linux/amd64 et linux/arm64) est celle publiée par le workflow CD - Publication des images de développement après la fusion de la PR #136, depuis le commit `c26f973fe96d584f9ec87682a6a2c77d053ed122` :
 
-- tag de traçabilité : sha-ed593c3fd96c17848cfe0cbdd2acc28587458e20 ;
-- image API : ghcr.io/ramsses-tining/petite-maison-epouvante-api ;
-- digest OCI : sha256:775bb9d0d215c90cb94edab78525750eb6ee1cab36aaa3ec62293849ea9b0617 ;
-- provenance de build publiée par GitHub Actions.
+- tag de traçabilité : `sha-c26f973fe96d584f9ec87682a6a2c77d053ed122` ;
+- image API : `ghcr.io/ramsses-tining/petite-maison-epouvante-api` ;
+- digest OCI : `sha256:dacef1c8cd368cc3d606394c16f9795e135de395c46e18fc0435f538799a1371` ;
+- provenance de build attestée par GitHub Actions.
+
+Les deux Deployments épinglent exactement cette référence `tag@digest`. Le tag SHA facilite la traçabilité ; le digest reste la référence utilisée par Kubernetes.
 
 Les deux workers utilisent la même image immuable avec des commandes différentes. Aucun tag mobile develop ou latest n'est référencé dans les Deployments. Lorsqu'une nouvelle version du code sera fusionnée et publiée, le tag SHA et le digest devront être mis à jour ensemble.
 
@@ -32,9 +34,12 @@ Les deux workers utilisent la même image immuable avec des commandes différent
 
 | Origine | Destination | Port | Usage |
 |---|---|---:|---|
+| Origine | Destination | Port | Usage |
+|---|---|---:|---|
 | pme-app | pme-messaging | TCP 9093 | Kafka interne, TLS/SCRAM |
 | pme-app | pme-data | TCP 5432 | Service PostgreSQL CNPG RW |
 | pme-app | kube-system | UDP/TCP 53 | Résolution DNS Kubernetes |
+| Nœud Kubernetes (kubelet) | Pods workers pme-app | TCP 9108 | Probes HTTP startup/readiness/liveness ; aucun Service n'expose ce port |
 | pme-observability | pme-app | TCP 9109 | Scrape des métriques du consommateur |
 
 Le NetworkPolicy de cette tranche limite l'egress des Pods applicatifs au DNS, à Kafka et au service PostgreSQL. Il ne rend pas les métriques publiquement accessibles et ne crée aucun Ingress ou LoadBalancer. Les règles Strimzi autorisent déjà le namespace pme-app sur le listener TLS 9093.
@@ -92,19 +97,28 @@ Les Pods sont non-root, utilisent RuntimeDefault, désactivent l'escalade de pri
 
 Une contrainte de répartition stricte exige au moins deux zones de disponibilité. Le script d'application vérifie deux workers Ready sur deux zones avant de toucher aux Deployments. Cette tranche ne doit pas être appliquée au laboratoire K3d mono-nœud.
 
-### Endpoint de santé ajouté au code worker
+### Endpoints de santé et probes Kubernetes
 
-Cette évolution ajoute un endpoint HTTP dédié sur le port 9108, indépendant du serveur de métriques Prometheus du consommateur (9109) :
+Le serveur HTTP dédié des workers écoute sur le port 9108, indépendamment du serveur de métriques Prometheus du consommateur (9109) :
 
-- GET /health/live : heartbeat récent de la boucle métier et absence d'arrêt demandé ;
-- GET /health/ready : readiness activée uniquement après vérification des dépendances ;
+- `GET /health/live` : heartbeat récent de la boucle métier et absence d'arrêt demandé ;
+- `GET /health/ready` : readiness activée uniquement après vérification des dépendances ;
 - le serveur ne renvoie aucun détail de secret ou d'erreur interne ; il répond 200 ou 503.
 
-Pour le relais Outbox, le code ne déclare le worker prêt qu'après récupération des métadonnées/partitions du topic Kafka et une itération Outbox PostgreSQL réussie. Pour le consommateur, il faut une affectation non vide du consumer group, une requête PostgreSQL SELECT 1 réussie et la disponibilité des topics retry et DLQ pour le producteur.
+Pour le relais Outbox, le code ne déclare le worker prêt qu'après récupération des métadonnées/partitions du topic Kafka et une itération Outbox PostgreSQL réussie. Pour le consommateur, il faut une affectation non vide du consumer group, une requête PostgreSQL `SELECT 1` réussie et la disponibilité des topics retry et DLQ pour le producteur.
 
-Le heartbeat devient obsolète après 120 secondes sans progression. Le contrôle des dépendances du consommateur est renouvelé toutes les 15 secondes. Lors d'un SIGTERM, le worker retire sa readiness avant de fermer ses clients. La CI teste les réponses HTTP 200/503/404, l'expiration du heartbeat et l'arrêt gracieux.
+Le heartbeat devient obsolète après 120 secondes sans progression. Le contrôle des dépendances du consommateur est renouvelé toutes les 15 secondes. Lors d'un SIGTERM, le worker retire sa readiness avant de fermer ses clients. Les tests de code couvrent les réponses HTTP 200/503/404, l'expiration du heartbeat et l'arrêt gracieux.
 
-**Important : les manifests deploy/k3s/app-runtime ne configurent pas encore ces probes et référencent encore l'image publiée avant cette évolution.** Après fusion, la CD doit publier une nouvelle image immuable contenant ce code ; une PR distincte mettra ensuite à jour le digest et les probes Kubernetes. Ne pas appliquer une probe 9108 avec l'ancien digest.
+Les deux Deployments configurent maintenant trois sondes HTTP sur le port nommé `health` (9108) :
+| Sonde | Endpoint | Période | Timeout | Seuil |
+|---|---|---:|---:|---:|
+| startup | `/health/live` | 2 s | 2 s | 60 échecs |
+| readiness | `/health/ready` | 5 s | 2 s | 2 échecs |
+| liveness | `/health/live` | 20 s | 2 s | 3 échecs |
+
+Le `startupProbe` laisse jusqu'à 120 secondes au worker pour démarrer. Tant que les dépendances ne sont pas prêtes, la readiness reste à 503 sans faire redémarrer le processus. La liveness contrôle la progression du heartbeat. Le consommateur conserve son port métriques 9109 ; son Service continue d'exposer uniquement ce port.
+
+**Image et probes sont désormais cohérentes dans les manifests** : ils épinglent la référence GHCR `sha-c26f973fe96d584f9ec87682a6a2c77d053ed122@sha256:dacef1c8cd368cc3d606394c16f9795e135de395c46e18fc0435f538799a1371`. La CI valide cette référence et les paramètres des sondes, mais aucun worker n'a encore été appliqué sur un cluster K3s hébergé.
 
 ## 6. Pré-requis bloquants
 
@@ -174,7 +188,7 @@ Les tests négatifs doivent utiliser des identités ou Pods de recette dédiés 
 
 - API, frontend, Keycloak production, Ingress et DNS ne sont pas inclus.
 - Le TLS PostgreSQL côté client et la lecture POSTGRES_PASSWORD_FILE restent à traiter.
-- Les workers ne possèdent pas encore de probes applicatives fiables.
+- Les probes applicatives sont déclarées et validées statiquement ; leur comportement en cluster HA hébergé reste à vérifier après mise à disposition de l'infrastructure et des Secrets.
 - Aucun test de connexion, ACL, panne ou redémarrage n'a été exécuté sur un cluster réel.
 - L'issue #93 reste ouverte jusqu'aux tests HA, sauvegarde et restauration réellement effectués.
 

@@ -6,8 +6,12 @@ metadata:
     app.kubernetes.io/part-of: petite-maison-epouvante
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/part-of: petite-maison-epouvante
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - outbox-relay
+          - order-audit-consumer
   policyTypes:
     - Egress
   egress:
