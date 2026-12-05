@@ -2,15 +2,24 @@
 # Préflight sans mutation : vérifie K3s 1.36, trois workers/points de zone et CSI HA.
 set -Eeuo pipefail
 
-command -v kubectl >/dev/null 2>&1 || { echo "kubectl est requis." >&2; exit 1; }
-kubectl cluster-info >/dev/null
+: "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT avec le nom exact du contexte K3s HA approuvé.}"
 
-python3 - <<'PY'
+kube() {
+  command kubectl --context "$PME_KUBE_CONTEXT" "$@"
+}
+
+command -v kubectl >/dev/null 2>&1 || { echo "kubectl est requis." >&2; exit 1; }
+kube cluster-info >/dev/null
+
+python3 - "$PME_KUBE_CONTEXT" <<'PY'
 import json
 import subprocess
+import sys
+
+context = sys.argv[1]
 
 def kubectl_json(*args):
-    raw = subprocess.check_output(["kubectl", *args], text=True)
+    raw = subprocess.check_output(["kubectl", "--context", context, *args], text=True)
     return json.loads(raw)
 
 version = kubectl_json("version", "-o", "json")
@@ -69,6 +78,7 @@ if binding != "WaitForFirstConsumer":
 if expand is not True:
     raise SystemExit("pme-ha-block doit autoriser l'extension des PVC.")
 
+print(f"Contexte Kubernetes : {context}")
 print(f"Cluster API : {server}")
 print(f"Workers Ready : {len(workers)} ({', '.join(workers)})")
 print(f"Zones indépendantes : {', '.join(sorted(zones))}")

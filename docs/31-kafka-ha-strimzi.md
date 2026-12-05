@@ -122,12 +122,23 @@ La configuration Prometheus locale de Compose ne peut pas découvrir des Pods K3
 
 ## 8. Installation et application
 
+### Contexte Kubernetes obligatoire
+
+Liste les contextes présents dans le kubeconfig, puis sélectionne explicitement le contexte HA que tu as vérifié :
+
+```bash
+kubectl config get-contexts
+export PME_KUBE_CONTEXT="<nom-exact-du-contexte-k3s-ha-approuve>"
+```
+
+Les scripts d'installation, de préflight et d'application refusent de démarrer sans ce contexte. Chaque commande distante utilise `kubectl --context "$PME_KUBE_CONTEXT"` ; le contexte actif de ton poste n'est jamais modifié.
+
 ### Étape 1 — vérifier les prérequis
 
 Sur une machine disposant de kubectl, curl, sha256sum, sed, grep et Python 3, avec un kubeconfig vers la cible approuvée :
 
 ~~~
-bash scripts/preflight_k3s_kafka_ha.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/preflight_k3s_kafka_ha.sh
 ~~~
 
 Le résultat attendu doit annoncer Kubernetes 1.36.x, au moins trois workers Ready sur trois zones et la StorageClass CSI pme-ha-block. Le script n'applique aucune ressource.
@@ -135,9 +146,9 @@ Le résultat attendu doit annoncer Kubernetes 1.36.x, au moins trois workers Rea
 ### Étape 2 — installer l'opérateur Strimzi
 
 ~~~
-bash scripts/install_k3s_kafka_operator.sh
-kubectl get pods -n pme-messaging
-kubectl get crd kafkas.kafka.strimzi.io kafkanodepools.kafka.strimzi.io kafkatopics.kafka.strimzi.io kafkausers.kafka.strimzi.io
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/install_k3s_kafka_operator.sh
+kubectl --context "$PME_KUBE_CONTEXT" get pods -n pme-messaging
+kubectl --context "$PME_KUBE_CONTEXT" get crd kafkas.kafka.strimzi.io kafkanodepools.kafka.strimzi.io kafkatopics.kafka.strimzi.io kafkausers.kafka.strimzi.io
 ~~~
 
 Le script vérifie les empreintes des CRD et du manifeste officiel de l'opérateur, puis verrouille les références d'images. Il installe uniquement les CRD et le Cluster Operator.
@@ -147,7 +158,7 @@ Le script vérifie les empreintes des CRD et du manifeste officiel de l'opérate
 Après validation du fournisseur, des ressources et du coût des six volumes :
 
 ~~~
-bash scripts/apply_k3s_kafka_ha.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/apply_k3s_kafka_ha.sh
 ~~~
 
 Ce script relance le préflight, attend l'opérateur et les CRD, applique Kustomize puis attend la condition Ready du Kafka cluster. En cas d'échec, il affiche les Pools, Pods, PVC et la description de la ressource Kafka.
@@ -155,10 +166,10 @@ Ce script relance le préflight, attend l'opérateur et les CRD, applique Kustom
 ### Étape 4 — vérifier les états
 
 ~~~
-kubectl get kafka,kafkanodepool,kafkatopic,kafkauser -n pme-messaging
-kubectl get pods,pvc -n pme-messaging -o wide
-kubectl get networkpolicy -n pme-messaging
-kubectl describe kafka pme-kafka -n pme-messaging
+kubectl --context "$PME_KUBE_CONTEXT" get kafka,kafkanodepool,kafkatopic,kafkauser -n pme-messaging
+kubectl --context "$PME_KUBE_CONTEXT" get pods,pvc -n pme-messaging -o wide
+kubectl --context "$PME_KUBE_CONTEXT" get networkpolicy -n pme-messaging
+kubectl --context "$PME_KUBE_CONTEXT" describe kafka pme-kafka -n pme-messaging
 ~~~
 
 Les résultats attendus sont un cluster Ready, trois contrôleurs, trois brokers, trois topics avec trois replicas chacun, deux comptes SCRAM, six PVC liés et une NetworkPolicy active. Ces résultats ne peuvent être constatés qu'après une application réelle sur la cible.
@@ -169,8 +180,7 @@ Une fois les KafkaUser Ready, consulter docs/32-kafka-clients-tls-scram.md, puis
 
 ~~~
 python3 scripts/check_k3s_kafka_clients.py
-kubectl apply -k deploy/k3s/kafka-clients
-bash scripts/sync_k3s_kafka_client_secrets.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/sync_k3s_kafka_client_secrets.sh
 ~~~
 
 Cette étape crée seulement le namespace applicatif, la ConfigMap non sensible et les trois Secrets nécessaires au montage par les futurs Pods. Elle ne déploie pas les workers ni l'API.

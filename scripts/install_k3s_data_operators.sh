@@ -4,6 +4,12 @@
 # Ce script ne crée PAS de CSI, StorageClass, bucket, secrets, ni cluster PostgreSQL.
 set -Eeuo pipefail
 
+: "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT avec le nom exact du contexte K3s HA approuvé.}"
+
+kube() {
+  command kubectl --context "$PME_KUBE_CONTEXT" "$@"
+}
+
 readonly CNPG_COMMIT="30cca36d32328a78dc96c51db966ce629d5b72db"
 readonly CNPG_VERSION="1.30.2"
 readonly CNPG_IMAGE="ghcr.io/cloudnative-pg/cloudnative-pg:1.30.2@sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913"
@@ -24,8 +30,8 @@ for command in kubectl curl sha256sum sed grep python3; do
   }
 done
 
-kubectl cluster-info >/dev/null
-server_version="$(kubectl version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
+kube cluster-info >/dev/null
+server_version="$(kube version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
 if [[ ! "$server_version" =~ ^v1\.36\. ]]; then
   echo "Ce lot cible Kubernetes 1.36 (K3s 1.36.x), serveur détecté : $server_version" >&2
   exit 1
@@ -38,11 +44,11 @@ echo "1/3 — cert-manager \${CERT_MANAGER_VERSION}"
 curl --fail --location --retry 3 --retry-delay 2 "$CERT_MANAGER_URL" \
   --output "$tmp_dir/cert-manager.yaml"
 printf '%s  %s\n' "$CERT_MANAGER_SHA256" "$tmp_dir/cert-manager.yaml" | sha256sum --check
-kubectl apply --server-side -f "$tmp_dir/cert-manager.yaml"
+kube apply --server-side -f "$tmp_dir/cert-manager.yaml"
 for deployment in cert-manager cert-manager-cainjector cert-manager-webhook; do
-  kubectl rollout status --namespace cert-manager "deployment/$deployment" --timeout=300s
+  kube rollout status --namespace cert-manager "deployment/$deployment" --timeout=300s
 done
-kubectl wait --for=condition=Established --timeout=180s \
+kube wait --for=condition=Established --timeout=180s \
   crd/certificates.cert-manager.io crd/issuers.cert-manager.io
 
 echo "2/3 — CloudNativePG \${CNPG_VERSION}"
@@ -59,12 +65,12 @@ if grep -Eq 'image:.*cloudnative-pg:1\.30\.2([^@]|$)' "$tmp_dir/cloudnative-pg.y
   echo "L'image CloudNativePG n'a pas été correctement verrouillée par digest." >&2
   exit 1
 fi
-kubectl apply --server-side -f "$tmp_dir/cloudnative-pg.yaml"
-kubectl wait --for=condition=Established --timeout=180s \
+kube apply --server-side -f "$tmp_dir/cloudnative-pg.yaml"
+kube wait --for=condition=Established --timeout=180s \
   crd/clusters.postgresql.cnpg.io \
   crd/clusterimagecatalogs.postgresql.cnpg.io \
   crd/scheduledbackups.postgresql.cnpg.io
-kubectl rollout status --namespace cnpg-system deployment/cnpg-controller-manager --timeout=300s
+kube rollout status --namespace cnpg-system deployment/cnpg-controller-manager --timeout=300s
 
 echo "3/3 — Barman Cloud Plugin \${BARMAN_VERSION}"
 curl --fail --location --retry 3 --retry-delay 2 "$BARMAN_URL" \
@@ -83,9 +89,9 @@ if grep -Fq "plugin-barman-cloud-testing:main" "$tmp_dir/barman-cloud.yaml"; the
   exit 1
 fi
 
-kubectl apply --server-side -f "$tmp_dir/barman-cloud.yaml"
-kubectl wait --for=condition=Established --timeout=180s crd/objectstores.barmancloud.cnpg.io
-kubectl rollout status --namespace cnpg-system deployment/barman-cloud --timeout=300s
+kube apply --server-side -f "$tmp_dir/barman-cloud.yaml"
+kube wait --for=condition=Established --timeout=180s crd/objectstores.barmancloud.cnpg.io
+kube rollout status --namespace cnpg-system deployment/barman-cloud --timeout=300s
 
 echo "Opérateurs prêts. Aucun cluster PostgreSQL, bucket, secret ou volume n'a été créé."
 echo "Étapes suivantes : lire docs/30-postgresql-ha-cloudnativepg.md, renseigner les secrets,"

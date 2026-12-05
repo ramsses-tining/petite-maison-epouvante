@@ -209,6 +209,10 @@ Organisation proposée :
 - `deploy/k3s/overlays/ha/` : paramètres de la cible HA ;
 - ressources Strimzi et CloudNativePG versionnées séparément des ressources applicatives.
 
+### Sécurité du contexte d'administration
+
+Tous les scripts d'installation des opérateurs, de préflight et d'application des couches Kafka/CNPG exigent désormais `PME_KUBE_CONTEXT`. Chaque appel à l'API Kubernetes est exécuté avec `kubectl --context "$PME_KUBE_CONTEXT"` ; aucun script ne s'appuie sur le contexte actif par défaut et aucun ne lance `kubectl config use-context`. La CI contrôle cette règle afin d'éviter une application accidentelle sur un cluster différent de la cible HA approuvée.
+
 Règles de livraison :
 1. valider les manifests (YAML, Kustomize, schémas Kubernetes et scans IaC) dans la CI ;
 2. construire les images seulement après CI et Security ;

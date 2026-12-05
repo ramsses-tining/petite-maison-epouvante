@@ -136,7 +136,12 @@ Ne pas créer de VM, bucket, volume ou service payant à partir de cette seule P
 
 ## 7. Contrôles et application explicite
 
-Depuis un poste d'administration avec les outils kubectl, python3, PyYAML et le dépôt à jour :
+Depuis un poste d'administration avec les outils kubectl, python3, PyYAML et le dépôt à jour, sélectionne d'abord le contexte HA exact. Ne te repose pas sur le contexte kubectl actif :
+
+~~~bash
+kubectl config get-contexts
+export PME_KUBE_CONTEXT="<nom-exact-du-contexte-k3s-ha-approuve>"
+~~~
 
 ~~~bash
 python3 scripts/check_k3s_app_runtime.py

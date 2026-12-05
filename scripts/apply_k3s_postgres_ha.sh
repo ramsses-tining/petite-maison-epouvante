@@ -2,6 +2,12 @@
 # Applique les ressources de données uniquement après préflight, secrets et stockage réels.
 set -Eeuo pipefail
 
+: "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT avec le nom exact du contexte K3s HA approuvé.}"
+
+kube() {
+  command kubectl --context "$PME_KUBE_CONTEXT" "$@"
+}
+
 command -v kubectl >/dev/null 2>&1 || { echo "kubectl est requis." >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 est requis." >&2; exit 1; }
 
@@ -19,12 +25,8 @@ fi
 require_secret_keys() {
   local name="$1"
   shift
-  local json
-  json="$(kubectl get secret "$name" --namespace pme-data -o json)" || {
-    echo "Secret requis absent : pme-data/$name" >&2
-    exit 1
-  }
-  python3 -c '
+  kube get secret "$name" --namespace pme-data -o json |
+    python3 -c '
 import json, sys
 name, *keys = sys.argv[1:]
 payload = json.load(sys.stdin)
@@ -34,14 +36,14 @@ if missing:
     missing_text = ", ".join(missing)
     raise SystemExit(f"Secret {name} incomplet ; clés absentes : {missing_text}")
 print(f"Secret vérifié : {name}")
-' "$name" "$@" <<<"$json"
+' "$name" "$@"
 }
 
 require_secret_keys pme-postgres-app username password
 require_secret_keys pme-postgres-s3-write ACCESS_KEY_ID ACCESS_SECRET_KEY
 require_secret_keys pme-postgres-s3-read ACCESS_KEY_ID ACCESS_SECRET_KEY
 
-kubectl apply -k deploy/k3s/postgres-ha
+kube apply -k deploy/k3s/postgres-ha
 
 echo "Ressources PostgreSQL HA soumises."
 echo "Surveille avec : kubectl get cluster,scheduledbackup,objectstore -n pme-data"

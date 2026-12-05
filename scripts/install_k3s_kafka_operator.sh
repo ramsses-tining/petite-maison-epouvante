@@ -3,6 +3,12 @@
 # N'installe PAS le cluster Kafka, ne crée aucun stockage et ne provisionne aucune infrastructure.
 set -Eeuo pipefail
 
+: "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT avec le nom exact du contexte K3s HA approuvé.}"
+
+kube() {
+  command kubectl --context "$PME_KUBE_CONTEXT" "$@"
+}
+
 readonly STRIMZI_VERSION="1.3.1"
 readonly STRIMZI_NAMESPACE="pme-messaging"
 readonly RELEASE_BASE="https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}"
@@ -18,8 +24,8 @@ for command in kubectl curl sha256sum sed grep python3; do
   }
 done
 
-kubectl cluster-info >/dev/null
-server_version="$(kubectl version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
+kube cluster-info >/dev/null
+server_version="$(kube version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
 if [[ ! "$server_version" =~ ^v1\.36\. ]]; then
   echo "Cette matrice Strimzi/CNPG cible Kubernetes 1.36.x, serveur détecté : $server_version" >&2
   exit 1
@@ -29,13 +35,13 @@ tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
 echo "1/4 — Namespace opérateur"
-kubectl create namespace "$STRIMZI_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+kube create namespace "$STRIMZI_NAMESPACE" --dry-run=client -o yaml | kube apply -f -
 
 echo "2/4 — CRD Strimzi ${STRIMZI_VERSION}"
 curl --fail --location --retry 3 --retry-delay 2 "$CRDS_URL" --output "$tmp_dir/strimzi-crds.yaml"
 printf '%s  %s\n' "$CRDS_SHA256" "$tmp_dir/strimzi-crds.yaml" | sha256sum --check
-kubectl apply --server-side -f "$tmp_dir/strimzi-crds.yaml"
-kubectl wait --for=condition=Established --timeout=240s \
+kube apply --server-side -f "$tmp_dir/strimzi-crds.yaml"
+kube wait --for=condition=Established --timeout=240s \
   crd/kafkas.kafka.strimzi.io \
   crd/kafkanodepools.kafka.strimzi.io \
   crd/kafkatopics.kafka.strimzi.io \
@@ -78,7 +84,7 @@ print("Images Strimzi verrouillées par digest OCI : contrôleurs, Kafka et outi
 PY
 
 echo "4/4 — Application du Cluster Operator"
-kubectl apply --server-side -f "$tmp_dir/strimzi-operator.yaml"
-kubectl rollout status --namespace "$STRIMZI_NAMESPACE" deployment/strimzi-cluster-operator --timeout=300s
+kube apply --server-side -f "$tmp_dir/strimzi-operator.yaml"
+kube rollout status --namespace "$STRIMZI_NAMESPACE" deployment/strimzi-cluster-operator --timeout=300s
 echo "Strimzi ${STRIMZI_VERSION} est installé. Aucun cluster Kafka, listener externe, PVC ou utilisateur n'a été créé."
 echo "Étape suivante : vérifier pme-ha-block puis lire docs/31-kafka-ha-strimzi.md."
