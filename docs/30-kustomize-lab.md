@@ -114,7 +114,7 @@ Le cluster k3d tourne dans Docker-in-Docker du Dev Container. Aucune VM ni resso
 
 ## 6. Construire et examiner les manifests
 
-La CI utilise Kustomize `5.8.3` et Kubeconform `0.8.0`, téléchargés depuis leurs releases officielles et vérifiés par SHA-256. Kubeconform valide le rendu avec les schémas Kubernetes `1.32.0` en mode strict.
+La CI utilise Kustomize `5.8.3` et Kubeconform `0.8.0`, téléchargés depuis leurs releases officielles et vérifiés par SHA-256. Kubeconform valide le rendu avec les schémas Kubernetes `1.36.0` en mode strict, alignés sur le laboratoire K3s `1.36.7`.
 
 ```bash
 bash scripts/validate_kustomize.sh
