@@ -51,24 +51,18 @@ class ValidateTopologyTests(unittest.TestCase):
         ]
 
     def test_accepts_three_servers_and_three_workers(self) -> None:
-        result = validate_topology(
-            "v1.36.7+k3s1", self.nodes, "[+]etcd ok", 3, 3
-        )
+        result = validate_topology("v1.36.7+k3s1", self.nodes, "[+]etcd ok", 3, 3)
         self.assertEqual(len(result["control_plane"]), 3)
         self.assertEqual(len(result["workers"]), 3)
         self.assertTrue(result["etcd_ready"])
 
     def test_rejects_single_server_topology(self) -> None:
         with self.assertRaises(LabTopologyError):
-            validate_topology(
-                "v1.36.7+k3s1", self.nodes[:1], "[+]etcd ok", 3, 0
-            )
+            validate_topology("v1.36.7+k3s1", self.nodes[:1], "[+]etcd ok", 3, 0)
 
     def test_rejects_missing_etcd_readiness(self) -> None:
         with self.assertRaises(LabTopologyError):
-            validate_topology(
-                "v1.36.7+k3s1", self.nodes, "[+]api ok", 3, 3
-            )
+            validate_topology("v1.36.7+k3s1", self.nodes, "[+]api ok", 3, 3)
 
     def test_rejects_collapsed_worker_zones(self) -> None:
         nodes = self.nodes[:3] + [
@@ -80,9 +74,7 @@ class ValidateTopologyTests(unittest.TestCase):
             validate_topology("v1.36.7+k3s1", nodes, "[+]etcd ok", 3, 3)
 
     def test_accepts_ci_profile_with_one_agent(self) -> None:
-        result = validate_topology(
-            "v1.36.7+k3s1", self.nodes[:4], "[+]etcd ok", 3, 1
-        )
+        result = validate_topology("v1.36.7+k3s1", self.nodes[:4], "[+]etcd ok", 3, 1)
         self.assertEqual(len(result["workers"]), 1)
 
 
