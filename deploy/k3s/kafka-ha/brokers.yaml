@@ -27,6 +27,10 @@ spec:
       memory: 8Gi
   template:
     pod:
+      metadata:
+        annotations:
+          prometheus.io/scrape: "true"
+          prometheus.io/port: "9404"
       topologySpreadConstraints:
         - maxSkew: 1
           minDomains: 3

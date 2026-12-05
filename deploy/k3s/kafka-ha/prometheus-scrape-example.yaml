@@ -19,3 +19,14 @@
       target_label: strimzi_io_cluster
     - source_labels: [__meta_kubernetes_namespace]
       target_label: namespace
+
+# Kafka Exporter publie aussi son endpoint de lag sur le Service Strimzi dédié.
+- job_name: pme-kafka-exporter
+  static_configs:
+    - targets:
+        - pme-kafka-kafka-exporter.pme-messaging.svc.cluster.local:9404
+  relabel_configs:
+    - target_label: namespace
+      replacement: pme-messaging
+    - target_label: strimzi_io_cluster
+      replacement: pme-kafka
