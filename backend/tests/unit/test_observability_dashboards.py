@@ -94,7 +94,7 @@ def test_kafka_dashboard_uses_only_existing_consumer_metrics() -> None:
         assert metric in expressions
 
     assert "exactly-once" not in dashboard["description"].lower()
-    assert "at-least-once" in dashboard["description"].lower()
+    assert "au moins une fois" in dashboard["description"].lower()
 
 
 def test_overview_dashboard_contains_operational_kpis_and_explanations() -> None:
