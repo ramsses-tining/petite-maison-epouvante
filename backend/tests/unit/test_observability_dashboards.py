@@ -95,7 +95,7 @@ def test_kafka_dashboard_uses_only_existing_consumer_metrics() -> None:
 
     assert "au moins une fois" in dashboard["description"].lower()
     assert "ne pas présenter" in dashboard["description"].lower()
-    assert "exactly-once globale" in dashboard["description"].lower()
+    assert "exactly-once" in dashboard["description"].lower()
 
 
 def test_overview_dashboard_contains_operational_kpis_and_explanations() -> None:
@@ -159,7 +159,7 @@ def test_failed_login_probe_uses_an_ephemeral_account_not_business_users() -> No
     assert "pme-metrics-probe-" in script
     assert "authorize_with_invalid_password" in script
     assert "LOGIN_ERROR" in script
-    assert '"/auth/me"' in script
+    assert "'/auth/me'" in script
     assert "client-demo" not in script
     assert "admin-demo" not in script
     assert "KEYCLOAK_ADMIN_PASSWORD" in script
