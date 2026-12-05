@@ -37,7 +37,9 @@ app.include_router(stores_router)
 # Les métriques utilisent les routes FastAPI normalisées comme labels.
 # Aucun identifiant client, jeton ou paramètre libre n'est collecté.
 Instrumentator(
-    should_group_status_codes=True,
+    # Conserver les codes HTTP exacts (401/403/429/5xx) pour les dashboards sécurité.
+    # La cardinalité reste bornée par les statuts HTTP normalisés, sans donnée utilisateur.
+    should_group_status_codes=False,
     should_ignore_untemplated=True,
     should_instrument_requests_inprogress=True,
     excluded_handlers=["/metrics", "/health", "/ready"],
