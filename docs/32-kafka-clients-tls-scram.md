@@ -12,7 +12,7 @@ Les workers Python utilisent maintenant une fabrique Kafka partagée qui prend e
 
 Le relais Outbox, le consommateur d'audit et le smoke test de publication utilisent cette configuration commune. Le comportement métier ne change pas : publication idempotente avec acks=all, commit manuel après traitement durable, retries/DLQ et livraison au moins une fois.
 
-La couche deploy/k3s/kafka-clients prépare le namespace pme-app et une ConfigMap non sensible. Le script scripts/sync_k3s_kafka_client_secrets.sh récupère les trois informations nécessaires depuis Strimzi et les copie dans le namespace client. **Il ne déploie pas l'API ni les workers** : les Deployments applicatifs K3s et leur raccordement PostgreSQL sont un lot séparé.
+La couche deploy/k3s/kafka-clients prépare le namespace pme-app et une ConfigMap non sensible. Le script scripts/sync_k3s_kafka_client_secrets.sh récupère les trois informations nécessaires depuis Strimzi et les copie dans le namespace client. Les Deployments des deux workers sont maintenant décrits dans deploy/k3s/app-runtime ; leur préparation et leur procédure d'application sont documentées dans docs/34-k3s-workers-applicatifs.md. Aucun worker n'a encore été déployé sur un cluster hébergé. L'API et Keycloak production restent hors du périmètre de cette tranche.
 
 ## 2. Contrat Kafka côté Python
 
@@ -57,15 +57,15 @@ Depuis un poste d'administration muni d'un kubeconfig vers la cible approuvée :
 
 ~~~
 python3 scripts/check_k3s_kafka_clients.py
-kubectl apply -k deploy/k3s/kafka-clients
-bash scripts/sync_k3s_kafka_client_secrets.sh
+PME_KUBE_CONTEXT=<contexte-ha-approuve> bash scripts/sync_k3s_kafka_client_secrets.sh
 ~~~
 
 Le script a les paramètres suivants, avec les valeurs cibles par défaut :
 - KAFKA_SOURCE_NAMESPACE=pme-messaging ;
 - KAFKA_TARGET_NAMESPACE=pme-app ;
 - KAFKA_CLUSTER_NAME=pme-kafka ;
-- KAFKA_READY_TIMEOUT=900s.
+- KAFKA_READY_TIMEOUT=900s ;
+- PME_KUBE_CONTEXT : contexte Kubernetes cible obligatoire.
 
 Il est idempotent : une exécution après rotation met à jour les Secrets cible avec les nouvelles valeurs. Il n'affiche pas les données des Secrets. Il ne crée ni KafkaUser, ni cluster Kafka, ni volume, ni worker.
 
@@ -118,7 +118,7 @@ Pour le consommateur d'audit, conserver les mêmes volumes/chemins et remplacer 
 - KAFKA_SASL_USERNAME par pme-order-audit-consumer ;
 - secretName du volume kafka-auth par pme-kafka-order-audit-consumer.
 
-L'image applicative et les commandes worker ne changent pas : python -m app.workers.outbox_relay et python -m app.events.order_audit_consumer. Le namespace pme-app et les Services/Deployments applicatifs ne sont pas encore assemblés en manifests de production dans cette couche. Le snippet décrit donc le contrat d'intégration pour le futur manifeste d'application ; il ne signifie pas que des Pods ont déjà été déployés.
+Le contrat de montage de cet exemple est maintenant appliqué dans deploy/k3s/app-runtime/workloads.yaml. Les deux Deployments utilisent chacun leur utilisateur SCRAM et leur Secret distinct, tout en conservant les chemins CA/password ci-dessus. Les manifests ont été préparés et validés statiquement par la CI ; ils n'ont pas encore été appliqués à un cluster hébergé. Voir docs/34-k3s-workers-applicatifs.md pour l'ordre d'installation, le Secret PostgreSQL, le préflight et la recette.
 
 ## 6. Rotation et reprise
 
@@ -142,7 +142,7 @@ Les tests unitaires couvrent :
 - l'injection des options communes dans producteurs, consommateurs et smoke test ;
 - le maintien de l'idempotence, acks=all, du commit manuel et de la reprise Outbox.
 
-La CI valide les ressources Kustomize, la structure du ConfigMap, l'absence de Secret versionné et la syntaxe du script de synchronisation. **Elle ne prouve pas une connexion à un vrai cluster Strimzi** : les tests d'authentification sans mot de passe, mauvais mot de passe, utilisateur relay sur le topic interdit et consumer hors de son groupe seront exécutés quand les Pods applicatifs existeront sur la cible K3s.
+La CI valide les ressources Kustomize, les Deployments de deploy/k3s/app-runtime, les montages en lecture seule, l'absence de Secret versionné, les références d'image par digest et la syntaxe des scripts de synchronisation/application. **Elle ne prouve pas une connexion à un vrai cluster Strimzi** : les tests d'authentification sans mot de passe, mauvais mot de passe, refus ACL, reprise, retries et DLQ restent à exécuter sur la cible K3s après déploiement.
 
 La livraison reste au moins une fois. L'idempotence du producteur Kafka ne remplace pas la déduplication persistante par event_id, et ne garantit pas un exactement-une-fois global entre PostgreSQL et Kafka.
 
@@ -153,3 +153,6 @@ La livraison reste au moins une fois. L'idempotence du producteur Kafka ne rempl
 - [Strimzi 1.3.1 — documentation de déploiement et Secrets CA](https://strimzi.io/docs/operators/1.3.1/deploying)
 - [Kubernetes — Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
 - [Kubernetes — Montage des volumes Secret](https://kubernetes.io/docs/concepts/configuration/secret/#using-secrets-as-files-from-a-pod)
+
+
+Complément de déploiement : [Workers applicatifs sur K3s — Outbox et audit Kafka](34-k3s-workers-applicatifs.md).
