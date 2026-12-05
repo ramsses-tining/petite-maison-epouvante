@@ -18,6 +18,7 @@ SCRIPTS = (
 CONTEXT_GUARD = ': "${PME_KUBE_CONTEXT:?Définis PME_KUBE_CONTEXT'
 KUBE_WRAPPER = 'command kubectl --context "$PME_KUBE_CONTEXT" "$@"'
 PYTHON_KUBE = '["kubectl", "--context", context, *args]'
+PYTHON_HEREDOC = 'python3 - "$PME_KUBE_CONTEXT" <<\'PY\''
 
 
 def main() -> int:
@@ -29,27 +30,43 @@ def main() -> int:
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
         source = "\n".join(lines)
+        is_preflight = relative.endswith(
+            ("preflight_k3s_kafka_ha.sh", "preflight_k3s_postgres_ha.sh")
+        )
         if CONTEXT_GUARD not in source:
             errors.append(f"{relative}: PME_KUBE_CONTEXT n'est pas obligatoire")
         if KUBE_WRAPPER not in source:
             errors.append(f"{relative}: wrapper kubectl lié au contexte absent")
-        if relative.endswith("preflight_k3s_kafka_ha.sh") or relative.endswith("preflight_k3s_postgres_ha.sh"):
-            if PYTHON_KUBE not in source:
-                errors.append(f"{relative}: les appels Python kubectl doivent passer --context explicitement")
+        if is_preflight and (PYTHON_KUBE not in source or PYTHON_HEREDOC not in source):
+            errors.append(
+                f"{relative}: les appels Python kubectl doivent passer --context explicitement"
+            )
 
+        in_python_context_block = False
         for number, line in enumerate(lines, start=1):
             stripped = line.strip()
+            if stripped == PYTHON_HEREDOC:
+                in_python_context_block = True
+                continue
+            if in_python_context_block:
+                if stripped == "PY":
+                    in_python_context_block = False
+                continue
             if not stripped or stripped.startswith("#"):
                 continue
             if "kubectl" not in stripped:
                 continue
             if stripped.startswith("for command in") or stripped.startswith("command -v kubectl"):
                 continue
-            if KUBE_WRAPPER in stripped or PYTHON_KUBE in stripped:
+            if KUBE_WRAPPER in stripped:
                 continue
             if stripped.startswith(("echo ", "printf ")):
                 continue
-            errors.append(f"{relative}:{number}: référence kubectl hors wrapper/context explicite")
+            errors.append(
+                f"{relative}:{number}: référence kubectl hors wrapper/context explicite"
+            )
+        if in_python_context_block:
+            errors.append(f"{relative}: heredoc Python de préflight non terminé")
 
     if errors:
         print("Échec du contrôle de contexte Kubernetes :", file=sys.stderr)
