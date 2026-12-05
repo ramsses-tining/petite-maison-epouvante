@@ -43,24 +43,24 @@ printf '%s  %s\n' "$KUBECONFORM_SHA256" "$TEMP_DIR/$KUBECONFORM_ARCHIVE" | sha25
 tar -xzf "$TEMP_DIR/$KUBECONFORM_ARCHIVE" -C "$TEMP_DIR"
 
 test -x "$TEMP_DIR/kubeconform"
-"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
 
 # La cible CNPG est validée séparément du StatefulSet PostgreSQL mono-instance du laboratoire.
 "$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha > "$TEMP_DIR/rendered-postgres-ha.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-postgres-ha.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-postgres-ha.yaml"
 "$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha/recovery > "$TEMP_DIR/rendered-postgres-recovery.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-postgres-recovery.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-postgres-recovery.yaml"
 
 # La cible Kafka/Strimzi utilise des CRD tierces : kubeconform ignore leur schema,
 # tandis que le contrôle PyYAML vérifie les contraintes métiers du cluster.
 "$TEMP_DIR/kustomize" build deploy/k3s/kafka-ha > "$TEMP_DIR/rendered-kafka-ha.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-kafka-ha.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-kafka-ha.yaml"
 python3 scripts/check_k3s_kafka_ha.py
 "$TEMP_DIR/kustomize" build deploy/k3s/kafka-clients > "$TEMP_DIR/rendered-kafka-clients.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-kafka-clients.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-kafka-clients.yaml"
 python3 scripts/check_k3s_kafka_clients.py
 "$TEMP_DIR/kustomize" build deploy/k3s/app-runtime > "$TEMP_DIR/rendered-app-runtime.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-app-runtime.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-app-runtime.yaml"
 python3 scripts/check_k3s_app_runtime.py
 python3 scripts/check_k3s_context_safety.py
 python3 -m unittest discover -s scripts -p "test_check_k3s_ha_prerequisites.py" -v
