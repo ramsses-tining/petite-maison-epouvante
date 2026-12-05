@@ -62,14 +62,20 @@ python3 scripts/check_k3s_kafka_clients.py
 "$TEMP_DIR/kustomize" build deploy/k3s/app-runtime > "$TEMP_DIR/rendered-app-runtime.yaml"
 "$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-app-runtime.yaml"
 python3 scripts/check_k3s_app_runtime.py
+python3 scripts/check_k3s_context_safety.py
+python3 -m unittest discover -s scripts -p "test_check_k3s_ha_prerequisites.py" -v
 
 python3 scripts/check_image_pins.py
 python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
 bash -n scripts/k8s-demo.sh
+bash -n scripts/preflight_k3s_ha.sh
 bash -n scripts/install_k3s_kafka_operator.sh
+bash -n scripts/install_k3s_data_operators.sh
 bash -n scripts/preflight_k3s_kafka_ha.sh
 bash -n scripts/apply_k3s_kafka_ha.sh
+bash -n scripts/preflight_k3s_postgres_ha.sh
+bash -n scripts/apply_k3s_postgres_ha.sh
 bash -n scripts/sync_k3s_kafka_client_secrets.sh
 bash -n scripts/sync_k3s_postgres_client_secret.sh
 bash -n scripts/apply_k3s_app_runtime.sh
