@@ -15,7 +15,6 @@ import json
 import os
 import secrets
 import time
-from html.parser import HTMLParser
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -33,37 +32,8 @@ from test_keycloak_auth_flow import (
 )
 
 
-class LoginFormParser(HTMLParser):
-    """Repérer le formulaire de connexion et ses champs cachés."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.forms: list[dict[str, str]] = []
-        self._action: str | None = None
-        self._fields: dict[str, str] = {}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        values = dict(attrs)
-        if tag == "form":
-            self._action = values.get("action") or ""
-            self._fields = {}
-        elif tag == "input" and self._action is not None:
-            name = values.get("name")
-            field_type = (values.get("type") or "text").lower()
-            if name and (field_type == "hidden" or name in {"username", "password"}):
-                self._fields[name] = values.get("value") or ""
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "form" and self._action is not None:
-            self.forms.append({"action": self._action, **self._fields})
-            self._action = None
-            self._fields = {}
-
-
 def prometheus_query(prometheus_url: str, expression: str) -> float:
     """Lire la somme d'une expression instantanée depuis l'API Prometheus."""
-    from urllib.parse import urlencode
-
     url = f"{prometheus_url}/api/v1/query?{urlencode({'query': expression})}"
     with urlopen(url, timeout=10) as response:
         payload = json.loads(response.read().decode("utf-8"))
