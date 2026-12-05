@@ -137,11 +137,14 @@ La règle existante \`PmeKeycloakLoginFailuresHigh\` observe séparément les é
 
 ## Vérification automatique dans la CI
 
+Le statut de provisioning est vérifié par la disponibilité du dashboard dans l'API Grafana, son UID, son titre, son contenu (panneaux, datasource et cibles PromQL) et l'exécution des requêtes. Le champ `meta.provisioned` renvoyé par `GET /api/dashboards/uid/:uid` est une métadonnée de réponse Grafana qui peut ne pas être renseignée de la même façon selon le mode de stockage/provider ; il ne constitue donc pas à lui seul un critère bloquant.
+
 Après le démarrage de la pile de supervision, le workflow CI :
 - exécute le scénario de refus réel sur le compte de sonde ;
 - attend que Prometheus récupère l'événement Keycloak et le HTTP 401 ;
 - exécute \`scripts/check_observability_stack.py\` ;
-- vérifie l'API Grafana, l'UID de la datasource, les quatre dashboards provisionnés et leurs références datasource ;
+- vérifie l'API Grafana, l'UID de la datasource, les quatre dashboards servis par leur UID/titre/contenu et leurs références datasource ;
+- ne dépend pas du booléen `meta.provisioned`, qui n'est pas renseigné uniformément par les différents providers/versions Grafana ;
 - exécute et valide toutes les expressions PromQL des quatre dashboards via l'API Grafana ;
 - exécute des requêtes de santé représentatives via l'API Grafana et l'API Prometheus ;
 - vérifie que les compteurs Keycloak LOGIN_ERROR et FastAPI HTTP 401 ont progressé après la sonde réelle.
