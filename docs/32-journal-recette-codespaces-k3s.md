@@ -790,3 +790,23 @@ Résultat :
 
 **Contrôle suivant :** dans Query Inspector → onglet `Query`, cliquer sur `Expand all` afin de déplier `request`, `data`, `queries[0]` et `response`. Relever précisément `expr`, `instant`, `range`, `from`, `to`, `intervalMs`, `maxDataPoints`, ainsi que `status`, `error` et le contenu de réponse. Les informations d'authentification/cookies ne doivent pas être partagées. Ensuite, corréler l'heure du refresh avec les logs Grafana afin d'identifier le HTTP 400. Aucune configuration ni ressource n'a été modifiée pendant ce test.
 
+**Relevé détaillé du Query Inspector en navigation privée (5 décembre 2026) :**
+Après `Expand all`, le panneau 1 montre :
+- URL relative : `api/ds/query?ds_type=prometheus&requestId=SQR121` ;
+- méthode : `POST` ;
+- requête unique `refId=A` ;
+- datasource : `type=prometheus`, `uid=prometheus` ;
+- expression : `sum(up)` ;
+- légende : `Cibles disponibles` ;
+- `intervalMs=15000`, `maxDataPoints=266`, `utcOffsetSec=3600`, `datasourceId=1` ;
+- intervalle texte vide ;
+- plage `from=1796459893704` (`2026-12-05 08:38:13.704 UTC`) à `to=1796463493704` (`2026-12-05 09:38:13.704 UTC`), soit une heure ;
+- champs optionnels affichés `longVector=undefined` et `queryCachingTTL=undefined` ;
+- l'objet `response` affiche `message=""`, `error=""`, `response=""`.
+
+Les champs `instant` et `range` ne sont pas présents dans cet objet Query Inspector présenté. Le Query Inspector indique toujours une erreur HTTP 400 lors de l'actualisation. Le corps JSON ne contient pas de détail supplémentaire dans la capture.
+
+**Comparaison :** le test manuel Grafana en mode range utilisait une fenêtre d'une heure, un intervalle 15 secondes et retournait 241 échantillons avec HTTP 200. Le navigateur envoie une seule requête avec les mêmes expression, datasource et ordre de grandeur d'intervalle, mais sa réponse est signalée HTTP 400. La différence de `maxDataPoints` (266 côté navigateur contre 1 000 côté test manuel) n'est pas à elle seule une cause démontrée.
+
+**Diagnostic suivant :** reproduire une seule fois le clic `Refresh` dans Query Inspector, puis lire immédiatement les logs Grafana sur les 2 dernières minutes (sans filtre restrictif dans un premier temps) pour capturer le message qui correspond au nouvel appel. Si le serveur ne journalise pas l'erreur, inspecter dans les outils développeur du navigateur l'onglet Network → requête `api/ds/query` → statut 400 → réponse brute / payload envoyé. Aucun code ni ressource Kubernetes n'a été changé.
+
