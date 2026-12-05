@@ -742,3 +742,14 @@ Ne pas publier de cookies, jetons, en-têtes d'authentification ou identifiants.
 
 Aucun changement de code, de dashboard ou de ressource Kubernetes n'a été appliqué après cette erreur.
 
+**Journaux Grafana corrélés (5 décembre 2026, lecture `--since=15m`) :**
+- plusieurs avertissements `search-manifest-watcher` indiquent `source listed zero manifests`, avec conservation du jeu précédent ;
+- le plugin Prometheus a journalisé des appels `callResource` avec `status=ok` ;
+- un handler `query_data` a été journalisé avec `queryCount=1` ;
+- le plugin Prometheus a journalisé une exécution `endpoint=queryData`, datasource `Prometheus`, UID `prometheus`, plugin version `13.3.2`, `status=ok` ;
+- plusieurs requêtes GET vers `/apis/quotas.grafana.app/v0alpha1/namespaces/default/usage` ont retourné HTTP `501`, depuis l'interface Grafana, avec des referers de pages dashboards.
+
+**Interprétation prudente :** les lignes fournies ne montrent pas un échec du plugin Prometheus pour l'appel `queryData` journalisé ; celui-ci est marqué `status=ok`. Les réponses HTTP 501 concernent une autre route API Grafana (`quotas.grafana.app`) et ne sont pas démontrées comme la cause du HTTP 400 affiché par le Query Inspector. Les avertissements du manifest watcher ne sont pas non plus établis comme liés aux requêtes Prometheus. La corrélation exacte entre le 400 navigateur et les logs serveur n'est donc pas encore trouvée.
+
+**Contrôle décisif restant :** dans Query Inspector → onglet `Requête` puis `JSON`, récupérer le corps JSON exact transmis par le navigateur (et si affiché, statut/response brut). Masquer les cookies, tokens, headers Authorization et toute donnée d'identification. On comparera ce payload au POST manuel qui retourne 200. Éviter pour l'instant de modifier la configuration, le plugin, le dashboard ou de désactiver des extensions sans preuve.
+
