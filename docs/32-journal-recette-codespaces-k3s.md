@@ -479,6 +479,6 @@ Une PR corrective séparée a été ouverte :
 - correction : `deleteDatasources` pour `Prometheus`, puis datasource recréée avec `uid: prometheus` ;
 - test de non-régression : UID du provisioning K3s égal à l'UID référencé par les panneaux du dashboard.
 
-La première exécution de CI sur la PR a détecté un défaut de formatage dans le nouveau test (lignes vides autour de la fonction). Le formatage a été corrigé dans le commit `b461c5903d4e3b472a419a7e0044d3df2a40a510`. La validation Kustomize était réussie sur le commit précédent ; les résultats complets des workflows sur le dernier SHA restent à confirmer.
+La première exécution de CI sur la PR a détecté un défaut de formatage dans le nouveau test (lignes vides autour de la fonction). Le formatage a été corrigé dans le commit `b461c5903d4e3b472a419a7e0044d3df2a40a510`. Sur ce dernier SHA, la validation Kustomize est de nouveau réussie ; les autres jobs CI, Security et K3d runtime sont encore en cours au moment de cette mise à jour.
 
 **Aucun changement n'a été appliqué au cluster K3s de recette.** L'ancienne datasource continue donc d'être utilisée jusqu'à validation et fusion de la PR, puis déploiement ciblé de la ConfigMap et redémarrage du seul Deployment Grafana. Le Codespace de recette reste sur `develop`.
