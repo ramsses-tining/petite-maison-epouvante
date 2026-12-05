@@ -7,7 +7,8 @@ import base64
 import json
 import os
 import time
-from urllib import error, request as url_request
+from urllib import error
+from urllib import request as url_request
 
 GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
