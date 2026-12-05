@@ -431,3 +431,30 @@ Observations de la capture :
 L'UID réel de la datasource n'est pas visible dans le contenu transmis (la barre d'adresse du navigateur n'est pas incluse). Le bouton `Test` est disponible en bas de page mais son résultat n'a pas encore été communiqué. **La piste d'un UID différent de `prometheus` reste donc une hypothèse non confirmée.**
 
 Aucune modification n'a été faite dans Grafana ou dans les ConfigMaps.
+
+#### 11.2 Diagnostic du dashboard sans données — écart de provisioning identifié
+
+Comparaison des fichiers versionnés sur `develop` :
+
+- `infra/observability/grafana/provisioning/datasources/prometheus.yml` (provisioning Compose) déclare explicitement `uid: prometheus`.
+- `deploy/k8s/base/configmap.yaml` (provisioning Grafana du laboratoire K3s) déclare la datasource `Prometheus`, son type et son URL, mais **omet le champ `uid`**.
+- `infra/observability/grafana/dashboards/pme-overview.json` référence explicitement le datasource UID `prometheus` dans les 20 panneaux du dashboard.
+
+La documentation officielle Grafana indique que, si un UID n'est pas renseigné dans le provisioning d'une datasource, Grafana en génère un automatiquement : [Grafana — Provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/).
+
+Le bouton `Test` de la page datasource a répondu :
+`Successfully queried the Prometheus API.`
+Cela confirme la connectivité datasource → Prometheus, mais ne confirme pas que les panneaux qui demandent le UID `prometheus` utilisent cette datasource. Le lien Grafana proposé après le test contenait `/dashboard/new-with-ds/PBFA97CFB590B2093`, valeur qui semble être l'UID de la datasource générée ; elle doit encore être confirmée par lecture de l'API Grafana.
+
+**Diagnostic :** l'omission du UID dans le ConfigMap K3s est une cause très probable et directement cohérente avec les 20 panneaux `No data`. Le conflit UID réel / UID attendu ne sera déclaré confirmé qu'après lecture de `GET /api/datasources` ou vérification équivalente.
+
+Correction envisagée après confirmation :
+- ajouter `uid: prometheus` à la datasource Prometheus dans le bloc `pme-grafana-provisioning` de `deploy/k8s/base/configmap.yaml` ;
+- conserver le JSON du dashboard et la configuration Compose, qui utilisent déjà `prometheus` ;
+- appliquer la correction via une branche et une PR applicative séparées, sans modifier manuellement une ressource provisionnée depuis l'interface et sans quitter `develop` dans le Codespace de recette.
+
+#### 11.3 Erreur JavaScript de Metrics Drilldown
+
+Après le test réussi de la datasource, Grafana a affiché une erreur navigateur `NotFoundError: Failed to execute 'removeChild' on 'Node'`, puis une erreur `insertBefore`. La trace inclut le chemin de l'application `grafana-metricsdrilldown-app/drilldown`.
+
+Cette erreur est enregistrée comme un incident d'interface distinct. Elle ne contredit pas la réussite de la requête Prometheus et ne suffit pas à expliquer le problème UID du dashboard. L'utilisateur n'a pas encore pu confirmer si l'erreur se reproduit après rechargement ou dans une session de navigateur sans extension injectant une UI. Aucun changement de plugin ou de configuration n'a été appliqué.
