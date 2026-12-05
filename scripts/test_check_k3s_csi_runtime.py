@@ -68,7 +68,8 @@ def make_pvc(namespace: str, name: str, pv_name: str, *, phase: str = "Bound") -
 
 
 def make_pv(name: str, namespace: str, claim: str, driver: str = "block.csi.example.net") -> dict:
-    zone = name.rsplit("-", 1)[-1]
+    suffix = name.rsplit("-", 1)[-1]
+    zone = f"zone-{suffix}" if suffix in {"a", "b", "c"} else suffix
     return {
         "metadata": {"name": name},
         "spec": {
@@ -185,14 +186,16 @@ class K3sCSIRuntimeTests(unittest.TestCase):
 
     def test_accepts_three_postgres_and_six_kafka_bound_csi_volumes(self) -> None:
         data_claims = [make_pvc("pme-data", f"pg-{i}", f"pv-pg-zone-{zone}") for i, zone in enumerate("abc")]
-        kafka_claims = [make_pvc("pme-messaging", f"kafka-{i}", f"pv-kafka-zone-{zone}") for i, zone in enumerate("abcabc")]
+        kafka_claims = []
+        kafka_pvs = []
+        for i, zone in enumerate("abcabc"):
+            pv_name = f"pv-kafka-{i}-zone-{zone}"
+            kafka_claims.append(make_pvc("pme-messaging", f"kafka-{i}", pv_name))
+            kafka_pvs.append(make_pv(pv_name, "pme-messaging", f"kafka-{i}"))
         pvs = [
             make_pv(f"pv-pg-zone-{zone}", "pme-data", f"pg-{i}")
             for i, zone in enumerate("abc")
-        ] + [
-            make_pv(f"pv-kafka-zone-{zone}", "pme-messaging", f"kafka-{i}")
-            for i, zone in enumerate("abcabc")
-        ]
+        ] + kafka_pvs
         result = validate_workload_volumes(
             {"items": data_claims},
             {"items": kafka_claims},

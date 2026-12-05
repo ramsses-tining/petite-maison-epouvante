@@ -64,12 +64,15 @@ python3 scripts/check_k3s_kafka_clients.py
 python3 scripts/check_k3s_app_runtime.py
 python3 scripts/check_k3s_context_safety.py
 python3 -m unittest discover -s scripts -p "test_check_k3s_ha_prerequisites.py" -v
+python3 -m unittest discover -s scripts -p "test_check_k3s_csi_runtime.py" -v
 
 python3 scripts/check_image_pins.py
 python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
 bash -n scripts/k8s-demo.sh
 bash -n scripts/preflight_k3s_ha.sh
+bash -n scripts/preflight_k3s_storage.sh
+bash -n scripts/verify_k3s_storage_runtime.sh
 bash -n scripts/install_k3s_kafka_operator.sh
 bash -n scripts/install_k3s_data_operators.sh
 bash -n scripts/preflight_k3s_kafka_ha.sh
