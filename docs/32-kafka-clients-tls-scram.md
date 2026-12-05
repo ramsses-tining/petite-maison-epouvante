@@ -21,14 +21,14 @@ Les variables non secrètes de la cible K3s sont fournies par pme-kafka-client-c
 - KAFKA_SECURITY_PROTOCOL=SASL_SSL ;
 - KAFKA_SASL_MECHANISM=SCRAM-SHA-512 ;
 - KAFKA_SSL_CA_FILE=/var/run/secrets/kafka/tls/ca.crt ;
-- KAFKA_SASL_PASSWORD_FILE=/var/run/secrets/kafka/auth/password ;
+- KAFKA_SASL_CREDENTIALS_FILE=/var/run/secrets/kafka/auth/password ;
 - topics orders.created.v1, orders.created.retry.v1, orders.created.dlq.v1 et consumer group pme-order-audit-v1.
 
 L'identifiant n'est pas partagé entre les workers :
 - le relais utilise KAFKA_SASL_USERNAME=pme-outbox-relay ;
 - le consommateur utilise KAFKA_SASL_USERNAME=pme-order-audit-consumer.
 
-La fabrique refuse les protocoles autres que PLAINTEXT et SASL_SSL, ainsi que les mécanismes autres que SCRAM-SHA-512 en mode sécurisé. Le mot de passe doit être lu depuis KAFKA_SASL_PASSWORD_FILE. La variable KAFKA_SASL_PASSWORD en clair est explicitement rejetée. Le fichier CA est chargé par le contexte TLS et la vérification du nom du broker reste activée (ssl_check_hostname=True).
+La fabrique refuse les protocoles autres que PLAINTEXT et SASL_SSL, ainsi que les mécanismes autres que SCRAM-SHA-512 en mode sécurisé. Le mot de passe doit être lu depuis KAFKA_SASL_CREDENTIALS_FILE. La variable KAFKA_SASL_PASSWORD en clair est explicitement rejetée. Le fichier CA est chargé par le contexte TLS et la vérification du nom du broker reste activée (ssl_check_hostname=True).
 
 Aucun mot de passe, contenu de Secret ou JAAS complet n'est écrit dans Git, une ConfigMap, un argument de processus ou les logs de l'application. Le username n'est pas un secret et reste défini explicitement par le Deployment correspondant.
 

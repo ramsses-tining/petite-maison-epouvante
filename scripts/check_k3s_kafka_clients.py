@@ -59,8 +59,8 @@ def main() -> int:
         forbidden = {"KAFKA_SASL_USERNAME", "KAFKA_SASL_PASSWORD", "password", "sasl_plain_password"}
         require(not forbidden.intersection(data), "Aucun username/password ne doit être écrit dans la ConfigMap.")
         require(
-            not any(key.startswith("KAFKA_SASL_PASSWORD") and key != "KAFKA_SASL_CREDENTIALS_FILE" for key in data),
-            "Le mot de passe ne doit jamais être une valeur ConfigMap.",
+            not any("PASSWORD" in key for key in data),
+            "Aucune clé ConfigMap ne doit ressembler à un champ de mot de passe.",
         )
 
         script = (ROOT / "scripts/sync_k3s_kafka_client_secrets.sh").read_text(encoding="utf-8")
