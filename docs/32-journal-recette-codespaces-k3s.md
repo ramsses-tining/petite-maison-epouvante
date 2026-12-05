@@ -322,3 +322,11 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 6. conserver cette branche comme branche de documentation jusqu'à la PR finale.
 
 Aucune modification applicative n'est incluse dans cette branche à ce stade : son objectif est de conserver la trace de la recette manuelle.
+
+## 6. Organisation Git pendant la campagne
+
+- Le Codespace de test reste sur la branche **`develop`** pendant toute la campagne.
+- L'utilisateur ne doit pas basculer sur la branche documentaire pour exécuter les tests.
+- La branche `docs/recette-journal-codespaces-k3s` est réservée au journal de recette ; ses mises à jour sont effectuées séparément au fil des résultats confirmés.
+- La PR documentaire vers `develop` sera créée à la fin de la campagne, lorsque les tests prévus seront couverts et que le journal aura été relu.
+- Les commandes de test et les éventuelles modifications applicatives restent sur le flux de travail normal de `develop`. Toute modification de code nécessitant une PR applicative sera traitée séparément selon le processus habituel.
