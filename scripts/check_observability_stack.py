@@ -103,7 +103,6 @@ def grafana_query(authorization: str, expression: str) -> float:
     return numeric_result(item)
 
 
-
 def validate_dashboard_queries(
     authorization: str,
     dashboard_uid: str,
@@ -161,19 +160,14 @@ def validate_dashboard_queries(
                 f"(panel ref {query['refId']}): HTTP {status_code}, erreur={error!r}"
             )
 
-    print(
-        f"Requêtes PromQL valides : {dashboard_uid} "
-        f"({len(queries)} expression(s))."
-    )
+    print(f"Requêtes PromQL valides : {dashboard_uid} ({len(queries)} expression(s)).")
     return len(queries)
 
 def main() -> int:
     if not GRAFANA_PASSWORD:
         raise RuntimeError("GRAFANA_ADMIN_PASSWORD est obligatoire.")
 
-    token = base64.b64encode(
-        f"{GRAFANA_USERNAME}:{GRAFANA_PASSWORD}".encode()
-    ).decode("ascii")
+    token = base64.b64encode(f"{GRAFANA_USERNAME}:{GRAFANA_PASSWORD}".encode()).decode("ascii")
     authorization = f"Basic {token}"
 
     health = request_json(f"{GRAFANA_URL}/api/health")
@@ -185,10 +179,7 @@ def main() -> int:
         f"{GRAFANA_URL}/api/datasources",
         authorization=authorization,
     )
-    prometheus_sources = [
-        item for item in datasources
-        if item.get("name") == "Prometheus"
-    ]
+    prometheus_sources = [item for item in datasources if item.get("name") == "Prometheus"]
     if len(prometheus_sources) != 1 or prometheus_sources[0].get("uid") != "prometheus":
         raise RuntimeError("La datasource Prometheus unique avec UID 'prometheus' est absente.")
     if prometheus_sources[0].get("url") != "http://prometheus:9090":
@@ -257,15 +248,11 @@ def main() -> int:
     for label, expression, minimum in checks:
         value = grafana_query(authorization, expression)
         if value < minimum:
-            raise RuntimeError(
-                f"Métrique {label} insuffisante : {value:g} (minimum {minimum:g})."
-            )
+            raise RuntimeError(f"Métrique {label} insuffisante : {value:g} (minimum {minimum:g}).")
         print(f"Métrique OK : {label} = {value:g}.")
 
     # Vérifier aussi directement l'API Prometheus pour séparer collecte et datasource.
-    direct = request_json(
-        f"{PROMETHEUS_URL}/api/v1/query?query=sum(up)"
-    )
+    direct = request_json(f"{PROMETHEUS_URL}/api/v1/query?query=sum(up)")
     if direct.get("status") != "success":
         raise RuntimeError("L'API Prometheus directe n'a pas répondu success.")
     rows = direct.get("data", {}).get("result", [])
