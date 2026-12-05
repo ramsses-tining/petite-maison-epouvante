@@ -1,7 +1,7 @@
 # Recette progressive du laboratoire Codespaces et Kubernetes
 
 Date de création : 5 décembre 2026  
-Branche de référence au démarrage de cette recette : \`develop\` — \`6aeb10f3ca3dcb0bec72aa853a46d65a16708353\`  
+Branche de référence au démarrage de cette recette : `develop` — `6aeb10f3ca3dcb0bec72aa853a46d65a16708353`  
 Statut : guide de recette à dérouler avec l'utilisateur ; aucun résultat manuel n'est présumé acquis.
 
 ## 1. Objectif et méthode
@@ -37,12 +37,12 @@ Nous testons le **laboratoire de démonstration K3s mono-nœud**, lancé dans le
 
 | Élément | Valeur attendue |
 |---|---|
-| Outil de cluster local | K3d \`v5.9.0\` |
-| Image du nœud Kubernetes | \`rancher/k3s:v1.32.13-k3s1\` |
-| Client Kubernetes | \`kubectl v1.32.13\` |
-| Nom du cluster | \`pme-demo\` |
-| Contexte | \`k3d-pme-demo\` |
-| Namespace applicatif | \`pme-demo\` |
+| Outil de cluster local | K3d `v5.9.0` |
+| Image du nœud Kubernetes | `rancher/k3s:v1.32.13-k3s1` |
+| Client Kubernetes | `kubectl v1.32.13` |
+| Nom du cluster | `pme-demo` |
+| Contexte | `k3d-pme-demo` |
+| Namespace applicatif | `pme-demo` |
 | Nombre de nœuds | 1 serveur, 0 agent |
 | Stockage PostgreSQL | PVC local de 2 Gio |
 | Stockage Kafka | PVC local de 1 Gio |
@@ -53,7 +53,7 @@ Les composants déployés sont :
 - frontend React / Vite ;
 - API FastAPI ;
 - PostgreSQL et migrations Alembic ;
-- Keycloak et realm \`pme\` ;
+- Keycloak et realm `pme` ;
 - Kafka KRaft ;
 - relais Transactional Outbox ;
 - consommateur d'audit Kafka ;
@@ -101,10 +101,10 @@ Références des validations post-fusion de la PR #121 :
 
 Les commandes suivantes sont destructrices ou sortent du périmètre et ne doivent pas être utilisées pour résoudre un problème sans analyse préalable :
 
-- \`k3d cluster delete\` ;
-- \`kubectl delete pvc\` ou suppression du namespace \`pme-demo\` ;
-- \`docker compose down -v\` ;
-- suppression manuelle de \`.local/k8s-demo\` ou de \`.local/k8s-demo-secrets.env\` ;
+- `k3d cluster delete` ;
+- `kubectl delete pvc` ou suppression du namespace `pme-demo` ;
+- `docker compose down -v` ;
+- suppression manuelle de `.local/k8s-demo` ou de `.local/k8s-demo-secrets.env` ;
 - suppression des Pods PostgreSQL ou Kafka pour tenter de réparer les données ;
 - modification des permissions des ports Codespaces en Public.
 
@@ -124,7 +124,7 @@ Les mots de passe générés par l'orchestrateur sont stockés localement dans :
 .local/k8s-demo-secrets.env
 ~~~
 
-Le fichier doit rester ignoré par Git et protégé en mode Unix \`0600\`. Pour retrouver localement les mots de passe métier, le terminal peut afficher :
+Le fichier doit rester ignoré par Git et protégé en mode Unix `0600`. Pour retrouver localement les mots de passe métier, le terminal peut afficher :
 
 ~~~bash
 grep -E '^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=' .local/k8s-demo-secrets.env
@@ -142,7 +142,7 @@ Ces commandes doivent être exécutées uniquement dans le Codespace. **Ne pas c
 
 ### Étape 0 — Ouvrir et synchroniser le Codespace
 
-**Objectif :** travailler sur le dernier état de \`develop\` sans écraser un changement local.
+**Objectif :** travailler sur le dernier état de `develop` sans écraser un changement local.
 
 Dans le Codespace, ouvrir un terminal et exécuter :
 
@@ -168,14 +168,14 @@ git pull --ff-only origin develop
 git rev-parse --short HEAD
 ~~~
 
-Résultat attendu : la branche locale \`develop\` est à jour et le pull est effectué en fast-forward. Conserver le SHA affiché pour le journal de recette.
+Résultat attendu : la branche locale `develop` est à jour et le pull est effectué en fast-forward. Conserver le SHA affiché pour le journal de recette.
 
-Si \`git switch develop\` ou le pull échoue, ne pas improviser une commande de correction : transmettre le message exact.
+Si `git switch develop` ou le pull échoue, ne pas improviser une commande de correction : transmettre le message exact.
 
 **À consigner :**
 
 - branche et SHA ;
-- résultat de \`git status --short --branch\` ;
+- résultat de `git status --short --branch` ;
 - éventuelle erreur de synchronisation.
 
 ### Étape 1 — Vérifier l'environnement du Dev Container
@@ -206,11 +206,11 @@ bash scripts/k8s-demo.sh help
 - Python 3, curl et sha256sum disponibles ;
 - Docker Engine accessible depuis le terminal ;
 - Docker Compose v2 disponible ;
-- l'aide décrit les commandes \`up\`, \`status\`, \`stop\` et \`help\`.
+- l'aide décrit les commandes `up`, `status`, `stop` et `help`.
 
-Le script télécharge si nécessaire K3d et kubectl dans \`.local/bin\`, vérifie leurs sommes SHA-256 officielles, puis utilise des versions fixes. Il ne doit pas nécessiter une installation manuelle avec \`sudo\`.
+Le script télécharge si nécessaire K3d et kubectl dans `.local/bin`, vérifie leurs sommes SHA-256 officielles, puis utilise des versions fixes. Il ne doit pas nécessiter une installation manuelle avec `sudo`.
 
-**À consigner :** versions exactes affichées et résultat de \`docker info\`. Ne pas envoyer de configuration Docker contenant des identifiants.
+**À consigner :** versions exactes affichées et résultat de `docker info`. Ne pas envoyer de configuration Docker contenant des identifiants.
 
 ### Étape 2 — Vérifier les conteneurs et les ports avant le déploiement
 
@@ -249,7 +249,7 @@ Les ports sont affectés ainsi :
 
 **Résultat attendu :** les cinq ports sont libres avant le lancement des port-forward.
 
-Si un port est occupé, ne pas tuer le processus au hasard. Transmettre la sortie de \`docker ps\`, de \`docker compose ps\` et du contrôle des ports. Nous identifierons d'abord le service qui l'utilise. Si c'est l'ancienne pile Compose du projet, nous déciderons ensemble de l'arrêter proprement sans supprimer ses volumes.
+Si un port est occupé, ne pas tuer le processus au hasard. Transmettre la sortie de `docker ps`, de `docker compose ps` et du contrôle des ports. Nous identifierons d'abord le service qui l'utilise. Si c'est l'ancienne pile Compose du projet, nous déciderons ensemble de l'arrêter proprement sans supprimer ses volumes.
 
 ### Étape 3 — Démarrer le laboratoire Kubernetes
 
@@ -264,18 +264,18 @@ bash scripts/k8s-demo.sh
 Le script réalise automatiquement les opérations suivantes :
 
 1. vérifie Linux, Docker, les outils et le moteur Docker ;
-2. télécharge ou réutilise K3d et kubectl dans \`.local/bin\` ;
-3. crée ou redémarre le cluster local \`pme-demo\` avec l'image K3s versionnée ;
-4. utilise le contexte \`k3d-pme-demo\` sans sélectionner un cluster distant ;
+2. télécharge ou réutilise K3d et kubectl dans `.local/bin` ;
+3. crée ou redémarre le cluster local `pme-demo` avec l'image K3s versionnée ;
+4. utilise le contexte `k3d-pme-demo` sans sélectionner un cluster distant ;
 5. prépare les Secrets et ConfigMaps locaux nécessaires ;
-6. applique les manifests Kustomize dans le namespace \`pme-demo\` ;
+6. applique les manifests Kustomize dans le namespace `pme-demo` ;
 7. attend PostgreSQL, Keycloak et Kafka ;
 8. attend les Jobs de migration, de configuration OIDC, de création des comptes, d'initialisation Kafka et du compte exporter ;
 9. attend les Deployments API, frontend, relais Outbox, consommateur d'audit, exporter PostgreSQL, Prometheus et Grafana ;
 10. charge les données de démonstration de façon idempotente ;
 11. ouvre les port-forward Codespaces ;
 12. vérifie les endpoints HTTP, l'issuer OIDC, le catalogue, les magasins et le stock initial ;
-13. vérifie les quatre cibles Prometheus, \`pg_up=1\` et les règles d'alerte ;
+13. vérifie les quatre cibles Prometheus, `pg_up=1` et les règles d'alerte ;
 14. affiche les URLs et les commandes locales permettant de retrouver les mots de passe.
 
 **Pendant cette étape :**
@@ -288,7 +288,7 @@ Le script réalise automatiquement les opérations suivantes :
 
 **Résultat attendu :** la commande se termine avec succès et affiche les cinq accès (boutique, Keycloak, API, Grafana et Prometheus).
 
-Si le déploiement échoue, ne pas lancer \`stop\`, supprimer un Pod ou recommencer immédiatement. Envoyer la sortie à partir de la première erreur jusqu'au diagnostic final ; nous examinerons les Pods, Jobs et événements concernés.
+Si le déploiement échoue, ne pas lancer `stop`, supprimer un Pod ou recommencer immédiatement. Envoyer la sortie à partir de la première erreur jusqu'au diagnostic final ; nous examinerons les Pods, Jobs et événements concernés.
 
 ### Étape 4 — Vérifier l'état Kubernetes après le démarrage
 
@@ -311,12 +311,12 @@ Puis :
 
 **Ce qu'il faut vérifier :**
 
-- le nœud est \`Ready\` ;
-- les Pods attendus sont \`Running\` et leurs conteneurs sont prêts ;
+- le nœud est `Ready` ;
+- les Pods attendus sont `Running` et leurs conteneurs sont prêts ;
 - les Deployments et StatefulSets ont le nombre de réplicas prêts attendu (un dans ce laboratoire) ;
 - les Jobs ponctuels sont terminés avec succès ;
-- les PVC PostgreSQL et Kafka sont \`Bound\` ;
-- aucun Pod n'est durablement en \`CrashLoopBackOff\`, \`ImagePullBackOff\`, \`Pending\` ou en redémarrage répété.
+- les PVC PostgreSQL et Kafka sont `Bound` ;
+- aucun Pod n'est durablement en `CrashLoopBackOff`, `ImagePullBackOff`, `Pending` ou en redémarrage répété.
 
 Ne pas comparer le résultat à une architecture HA : le laboratoire possède un seul nœud et un seul replica par composant.
 
@@ -341,9 +341,9 @@ curl -sS -o /dev/null -w 'Frontend HTTP %{http_code}\n' http://127.0.0.1:5173/
 **Résultat attendu :**
 
 - l'API renvoie une réponse de santé et de disponibilité ;
-- la découverte OIDC renvoie un issuer se terminant par \`/realms/pme\` et correspondant au domaine public Codespaces de Keycloak ;
+- la découverte OIDC renvoie un issuer se terminant par `/realms/pme` et correspondant au domaine public Codespaces de Keycloak ;
 - Grafana répond à son endpoint de santé ;
-- Prometheus répond à \`/-/ready\` ;
+- Prometheus répond à `/-/ready` ;
 - le frontend renvoie un code HTTP réussi.
 
 Si une réponse n'est pas conforme, ne pas modifier manuellement les URLs OIDC ou les Web Origins. Nous examinerons le résultat et les logs avant de modifier la configuration.
@@ -357,14 +357,14 @@ Dans l'onglet **Ports** de VS Code / Codespaces, retrouver :
 | Port | Page à ouvrir | Vérification |
 |---:|---|---|
 | 5173 | Boutique | Accueil et catalogue |
-| 8081 | Keycloak | Page Keycloak et realm \`pme\` |
-| 8000 | API | \`/health\` et \`/docs\` |
+| 8081 | Keycloak | Page Keycloak et realm `pme` |
+| 8000 | API | `/health` et `/docs` |
 | 3000 | Grafana | Connexion et tableau de bord |
-| 9090 | Prometheus | \`/targets\` et \`/alerts\` |
+| 9090 | Prometheus | `/targets` et `/alerts` |
 
 Vérifier que les ports sont en visibilité **Private**. Ne pas choisir **Public**.
 
-Les URL exactes sont celles imprimées par \`bash scripts/k8s-demo.sh\`. Dans Codespaces, elles utilisent le domaine de transfert HTTPS de GitHub ; ne pas construire soi-même une URL à partir d'un ancien Codespace.
+Les URL exactes sont celles imprimées par `bash scripts/k8s-demo.sh`. Dans Codespaces, elles utilisent le domaine de transfert HTTPS de GitHub ; ne pas construire soi-même une URL à partir d'un ancien Codespace.
 
 **À consigner :** pour chaque port, indiquer si la page s'ouvre, le code ou le message d'erreur observé et, si nécessaire, joindre une capture sans donnée sensible.
 
@@ -374,9 +374,9 @@ Les URL exactes sont celles imprimées par \`bash scripts/k8s-demo.sh\`. Dans Co
 
 Le compte à utiliser est :
 
-- identifiant : \`client-demo\` ;
-- realm : \`pme\` ;
-- rôle attendu : \`customer\`.
+- identifiant : `client-demo` ;
+- realm : `pme` ;
+- rôle attendu : `customer`.
 
 Retrouver son mot de passe localement avec la commande de la section 4. Ne jamais le transmettre.
 
@@ -389,7 +389,7 @@ Dans le navigateur :
 5. ajouter un produit au panier ;
 6. modifier sa quantité ;
 7. retirer l'article et vérifier le panier vide ;
-8. se connecter avec \`client-demo\` ;
+8. se connecter avec `client-demo` ;
 9. vérifier que le profil ou l'espace client est accessible ;
 10. ajouter un produit au panier ;
 11. valider une commande de démonstration ;
@@ -415,18 +415,18 @@ Le paiement est simulé : aucune carte bancaire ne doit être saisie et aucun pa
 
 Le compte à utiliser est :
 
-- identifiant : \`admin-demo\` ;
-- realm : \`pme\` ;
-- rôles attendus : \`customer\` et \`admin\`.
+- identifiant : `admin-demo` ;
+- realm : `pme` ;
+- rôles attendus : `customer` et `admin`.
 
-Il est différent du compte technique \`admin\` du realm \`master\`, qui administre le serveur Keycloak.
+Il est différent du compte technique `admin` du realm `master`, qui administre le serveur Keycloak.
 
 Dans le navigateur :
 
 1. terminer la session client ;
-2. se connecter avec \`admin-demo\` ;
+2. se connecter avec `admin-demo` ;
 3. vérifier que le lien ou panneau **Administration** apparaît ;
-4. créer un produit de recette avec un SKU unique, par exemple \`RECETTE-20261205-01\` (vérifier qu'il n'existe pas déjà) ;
+4. créer un produit de recette avec un SKU unique, par exemple `RECETTE-20261205-01` (vérifier qu'il n'existe pas déjà) ;
 5. vérifier que le produit est créé sans erreur ;
 6. sélectionner un magasin ;
 7. ajouter quelques unités au stock avec un motif explicite, par exemple « Test de recette Codespaces » ;
@@ -439,12 +439,12 @@ Dans le navigateur :
 
 **Ce qu'il faut vérifier :**
 
-- un compte ayant le rôle \`admin\` peut effectuer ces opérations ;
+- un compte ayant le rôle `admin` peut effectuer ces opérations ;
 - les erreurs de validation sont visibles ;
 - le stock ne devient jamais négatif ;
 - le mouvement est enregistré avec son motif ;
 - la désactivation ne supprime pas l'historique ;
-- un client sans rôle \`admin\` ne voit pas le panneau d'administration.
+- un client sans rôle `admin` ne voit pas le panneau d'administration.
 
 Le test automatisé Playwright couvre déjà les principaux scénarios de création, ajustement, modification et désactivation. Cette étape vérifie leur fonctionnement visuel dans le Codespace de l'utilisateur.
 
@@ -466,14 +466,14 @@ Dans le terminal, exécuter :
 **Ce qu'il faut vérifier :**
 
 - le StatefulSet Kafka est prêt ;
-- les Deployments \`outbox-relay\` et \`order-audit-consumer\` sont prêts ;
+- les Deployments `outbox-relay` et `order-audit-consumer` sont prêts ;
 - les logs ne montrent pas d'erreur de connexion Kafka répétée ou de boucle de redémarrage ;
 - après la commande client de l'étape 7, le relais traite l'événement et le consommateur peut le traiter.
 
 Le flux attendu est le suivant :
 
-1. FastAPI écrit la commande et l'événement \`order.created\` dans la même transaction PostgreSQL ;
-2. le relais lit l'événement Outbox et le publie dans le topic \`orders.created.v1\` ;
+1. FastAPI écrit la commande et l'événement `order.created` dans la même transaction PostgreSQL ;
+2. le relais lit l'événement Outbox et le publie dans le topic `orders.created.v1` ;
 3. le relais ne marque l'événement publié qu'après l'accusé du broker ;
 4. le consommateur d'audit écrit l'événement de façon idempotente ;
 5. les erreurs transitoires peuvent être réessayées et les erreurs durables dirigées vers la DLQ.
@@ -488,25 +488,25 @@ Si les logs ne sont pas explicites, ne pas supposer que le flux est en échec ou
 
 Dans Prometheus, ouvrir :
 
-- \`/targets\` ;
-- \`/alerts\`.
+- `/targets` ;
+- `/alerts`.
 
 Les quatre jobs attendus dans le script sont :
 
 | Job Prometheus | Composant |
 |---|---|
-| \`fastapi\` | API FastAPI |
-| \`postgres\` | PostgreSQL via postgres_exporter |
-| \`keycloak\` | Métriques Keycloak |
-| \`kafka-order-audit-consumer\` | Consommateur d'audit Kafka |
+| `fastapi` | API FastAPI |
+| `postgres` | PostgreSQL via postgres_exporter |
+| `keycloak` | Métriques Keycloak |
+| `kafka-order-audit-consumer` | Consommateur d'audit Kafka |
 
-Les quatre cibles doivent être \`UP\`. La métrique \`pg_up\` doit valoir \`1\`.
+Les quatre cibles doivent être `UP`. La métrique `pg_up` doit valoir `1`.
 
 Les règles suivantes doivent être présentes :
 
-- \`PmeScrapeTargetDown\` ;
-- \`PmePostgresUnavailable\` ;
-- \`PmeKafkaOrderConsumerDeadLettered\`.
+- `PmeScrapeTargetDown` ;
+- `PmePostgresUnavailable` ;
+- `PmeKafkaOrderConsumerDeadLettered`.
 
 Ne pas provoquer artificiellement une panne pendant cette première vérification. Nous ferons les éventuels tests de déclenchement dans une étape distincte, après avoir validé le fonctionnement normal.
 
@@ -514,7 +514,7 @@ Ne pas provoquer artificiellement une panne pendant cette première vérificatio
 
 **Objectif :** confirmer que le tableau de bord PME est accessible et reçoit des données.
 
-Ouvrir Grafana sur le port 3000 et utiliser le compte technique \`admin\`. Récupérer le mot de passe localement, sans le transmettre.
+Ouvrir Grafana sur le port 3000 et utiliser le compte technique `admin`. Récupérer le mot de passe localement, sans le transmettre.
 
 Vérifier :
 
@@ -549,7 +549,7 @@ Sur un navigateur mobile réel ou en émulation :
 3. vérifier que le décor ne masque pas le contenu ;
 4. vérifier que l'expérience reste compréhensible lorsque les animations sont réduites.
 
-Le fallback prévu est l'illustration locale lorsque WebGL 2 n'est pas disponible. La scène doit également respecter \`prefers-reduced-motion\`. Ne pas désactiver globalement WebGL dans le navigateur sans consigne : le test automatisé CI couvre déjà le blocage WebGL et le mode de mouvement réduit.
+Le fallback prévu est l'illustration locale lorsque WebGL 2 n'est pas disponible. La scène doit également respecter `prefers-reduced-motion`. Ne pas désactiver globalement WebGL dans le navigateur sans consigne : le test automatisé CI couvre déjà le blocage WebGL et le mode de mouvement réduit.
 
 ### Étape 13 — Bilan, arrêt et conservation des preuves
 
@@ -560,7 +560,7 @@ bash scripts/k8s-demo.sh status
 bash scripts/k8s-demo.sh stop
 ~~~
 
-La commande \`stop\` arrête les port-forward et met le cluster K3d en pause ; elle ne supprime pas les PVC ni les données. Ne pas lancer \`k3d cluster delete\` ou supprimer les volumes.
+La commande `stop` arrête les port-forward et met le cluster K3d en pause ; elle ne supprime pas les PVC ni les données. Ne pas lancer `k3d cluster delete` ou supprimer les volumes.
 
 Conserver :
 
@@ -579,11 +579,11 @@ Conserver :
 
 ## 6. Point de vigilance sur les redémarrages et les données de démonstration
 
-Le script d'orchestration attend un catalogue de trois produits, deux magasins, et vérifie actuellement que le produit \`PME-DEMO-001\` possède exactement 8 unités disponibles à Paris.
+Le script d'orchestration attend un catalogue de trois produits, deux magasins, et vérifie actuellement que le produit `PME-DEMO-001` possède exactement 8 unités disponibles à Paris.
 
-En parallèle, le seed de démonstration est conçu pour ne pas remettre à zéro les stocks déjà modifiés. Une commande client ou un ajustement administrateur peut donc modifier durablement cette quantité dans le PVC PostgreSQL. Il existe ainsi un risque qu'un nouveau lancement complet de \`bash scripts/k8s-demo.sh\` échoue sur cette vérification fixe après notre recette métier.
+En parallèle, le seed de démonstration est conçu pour ne pas remettre à zéro les stocks déjà modifiés. Une commande client ou un ajustement administrateur peut donc modifier durablement cette quantité dans le PVC PostgreSQL. Il existe ainsi un risque qu'un nouveau lancement complet de `bash scripts/k8s-demo.sh` échoue sur cette vérification fixe après notre recette métier.
 
-**Consigne pour cette première recette :** après la commande de démonstration ou les ajustements de stock, ne pas relancer \`bash scripts/k8s-demo.sh\` sans avoir partagé le résultat avec l'équipe de suivi. Utiliser \`bash scripts/k8s-demo.sh status\` pour observer le cluster. Nous déciderons ensuite s'il faut corriger la vérification de démarrage afin qu'elle contrôle un invariant durable plutôt qu'une quantité initiale figée, sans réinitialiser les données utilisateur.
+**Consigne pour cette première recette :** après la commande de démonstration ou les ajustements de stock, ne pas relancer `bash scripts/k8s-demo.sh` sans avoir partagé le résultat avec l'équipe de suivi. Utiliser `bash scripts/k8s-demo.sh status` pour observer le cluster. Nous déciderons ensuite s'il faut corriger la vérification de démarrage afin qu'elle contrôle un invariant durable plutôt qu'une quantité initiale figée, sans réinitialiser les données utilisateur.
 
 Cette limitation est un point à confirmer pendant la recette ; elle ne doit pas être masquée par une suppression du PVC ou une remise à zéro manuelle.
 
@@ -605,20 +605,20 @@ Pour les commandes multi-lignes, transmettre la sortie complète à partir de la
 
 Ne jamais transmettre :
 
-- le contenu de \`.local/k8s-demo-secrets.env\` ;
+- le contenu de `.local/k8s-demo-secrets.env` ;
 - les valeurs de mot de passe ;
 - un access token, refresh token, cookie ou code OAuth ;
 - un export de stockage navigateur ;
-- un fichier \`.env\` ou un Secret Kubernetes.
+- un fichier `.env` ou un Secret Kubernetes.
 
 ## 8. Journal de recette — à mettre à jour au fil des séances
 
 | Étape | Contrôle | État | Date / preuve / commentaire |
 |---|---|---|---|
-| 0 | Synchronisation de \`develop\` dans Codespaces | À faire | |
+| 0 | Synchronisation de `develop` dans Codespaces | À faire | |
 | 1 | Environnement Linux, Docker et outils | À faire | |
 | 2 | Conteneurs Compose et ports disponibles | À faire | |
-| 3 | Lancement de \`bash scripts/k8s-demo.sh\` | À faire | |
+| 3 | Lancement de `bash scripts/k8s-demo.sh` | À faire | |
 | 4 | Nœud, Pods, Jobs, Deployments, StatefulSets et PVC | À faire | |
 | 5 | Santé HTTP et découverte OIDC | À faire | |
 | 6 | Ports Codespaces privés et interfaces accessibles | À faire | |
@@ -636,7 +636,7 @@ Une étape ne passe à **Réussi** qu'après réception et examen de sa preuve. 
 
 ## 9. Suivi des issues liées à la recette
 
-- [#78 — Administration du catalogue et des stocks](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) : à clôturer seulement après la recette manuelle réelle du compte \`admin-demo\`.
+- [#78 — Administration du catalogue et des stocks](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) : à clôturer seulement après la recette manuelle réelle du compte `admin-demo`.
 - [#80 — Refonte immersive 3D](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) : à clôturer seulement après les vérifications visuelles desktop/mobile et fallback.
 - [#89 — Tests E2E Playwright](https://github.com/ramsses-tining/petite-maison-epouvante/issues/89) : les six scénarios automatisés sont déjà intégrés et passés en CI ; vérifier la cohérence de l'état GitHub après la fusion de la PR #101.
 - [#104 — Flux métier Kafka](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) : mettre à jour les cases livrées et conserver les tests de résilience, duplication et DLQ encore à valider.
