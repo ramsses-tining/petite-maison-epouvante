@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | Requêtes API instantanées/temporelles valides ; contrôle du ConfigMap dashboard et du Query Inspector en cours |
+| Interface Grafana | Datasource, requêtes API et JSON provisionné validés ; Inspecteur de requête navigateur à diagnostiquer |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -667,4 +667,30 @@ L'inspection du dépôt confirme que le JSON du dashboard ne vient pas du Config
 - le provider dashboard provisionné charge les fichiers depuis `/etc/grafana/dashboards`.
 
 Cette ressource est distincte de `pme-grafana-provisioning`, seul ConfigMap mis à jour pour la correction UID. Il faut donc vérifier en lecture seule que le contenu `pme-overview.json` du ConfigMap installé correspond exactement au fichier du dépôt, puis examiner `meta.provisioned` / `provisionedExternalId` retournés par l'API Grafana. Aucune réapplication du ConfigMap dashboard ni relance du bootstrap n'a été effectuée.
+
+#### 11.10 Intégrité du fichier dashboard et métadonnées de provisioning
+
+Le 5 décembre 2026, comparaison en lecture seule du fichier local du dépôt et du ConfigMap `pme-grafana-dashboards` installé dans Kubernetes :
+
+- SHA-256 du fichier du dépôt : `3822249ace4aa4f07dfa1e951cbb3d83b7e2ee46eeacecb7205fbd2b93d984be` ;
+- SHA-256 du fichier installé : `3822249ace4aa4f07dfa1e951cbb3d83b7e2ee46eeacecb7205fbd2b93d984be` ;
+- comparaison : `Contenu identique : True` ;
+- version JSON : `3` des deux côtés ;
+- nombre de panneaux : `20` des deux côtés.
+
+L'API Grafana `GET /api/dashboards/uid/pme-overview` retourne :
+- titre : `PME - Vue générale` ;
+- UID : `pme-overview` ;
+- version exposée par l'API : `1` ;
+- 20 panneaux ;
+- `meta.provisioned=true` ;
+- `meta.provisionedExternalId=pme-overview.json` ;
+- dossier : `Petite Maison` ;
+- URL : `/d/pme-overview/pme-vue-generale`.
+
+La version retournée dans les métadonnées API est distincte du champ `version: 3` contenu dans le JSON du dashboard ; elle est consignée telle qu'observée et n'est pas considérée seule comme une anomalie.
+
+**Conclusion :** le ConfigMap du dashboard contient exactement le fichier versionné dans le dépôt et Grafana confirme qu'il l'a provisionné depuis `pme-overview.json`. La désynchronisation du JSON, une mauvaise identité de dashboard ou un UID différent ne sont pas confirmés comme causes. Avec les requêtes directes et temporelles API Grafana déjà validées, le diagnostic se concentre désormais sur le chemin frontend navigateur / transformation des DataFrames / rendu des panneaux.
+
+**Contrôle restant :** utiliser l'Inspecteur de requête du panneau `Cibles UP` (ID 1) ou `État PostgreSQL` (ID 6), depuis le dashboard affichant `No data`. Relever l'expression, la requête réellement envoyée, le statut HTTP, l'erreur éventuelle et l'onglet Response/Data. Vérifier si l'inspecteur reçoit la valeur 5/1 ou lui aussi une réponse vide/erreur. Ne pas modifier le JSON ni les ConfigMaps avant d'avoir ce résultat.
 
