@@ -55,7 +55,7 @@ def validate_prerequisites(
     control_plane = [
         node
         for node in nodes
-        if node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL) == CONTROL_PLANE
+        if node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL) == CONTROL_PLANE_ROLE
         and _is_ready(node)
     ]
     workers = [
