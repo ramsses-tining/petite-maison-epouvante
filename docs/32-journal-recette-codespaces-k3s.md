@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | API manuelle OK ; Query Inspector 400 et crash frontend `insertBefore`, test navigateur propre à faire |
+| Interface Grafana | 400 et `No data` reproduits en navigation privée ; payload Query Inspector complet à récupérer |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -774,4 +774,19 @@ Cette erreur s'ajoute à la précédente exception DOM `removeChild` / `insertBe
 4. si le dashboard fonctionne dans une session propre, isoler l'extension/injection responsable en réactivant les extensions une à une ; si l'erreur se reproduit, conserver la capture et la console navigateur pour diagnostic Grafana/plugin.
 
 Aucun code, dashboard, ConfigMap ou service Kubernetes n'a été modifié à la suite de cette erreur.
+
+#### 11.13 Reproduction en navigation privée — hypothèse extension non confirmée
+
+Le 5 décembre 2026, l'utilisateur a ouvert le dashboard Grafana dans une fenêtre de navigation privée / session sans l'interface QuestionAI visible.
+
+Résultat :
+- le dashboard `PME - Vue générale` affiche toujours `No data` sur les panneaux ;
+- le Query Inspector reste accessible ;
+- une nouvelle requête affiche `api/ds/query?ds_type=prometheus&requestId=SQR143`, méthode `POST`, avec une période d'une heure ;
+- les objets `request`, `data` et les éléments de `queries` sont encore repliés dans la capture, de sorte que l'expression et le corps JSON exact ne sont pas visibles ;
+- l'objet `response` affiché contient `message`, `error` et `response` vides.
+
+**Conclusion :** le problème persiste dans une session privée. L'hypothèse d'une extension QuestionAI comme cause unique est donc affaiblie et n'est pas retenue comme explication principale. Le Query Inspector ne montre toujours pas le détail exploitable de la requête fautive.
+
+**Contrôle suivant :** dans Query Inspector → onglet `Query`, cliquer sur `Expand all` afin de déplier `request`, `data`, `queries[0]` et `response`. Relever précisément `expr`, `instant`, `range`, `from`, `to`, `intervalMs`, `maxDataPoints`, ainsi que `status`, `error` et le contenu de réponse. Les informations d'authentification/cookies ne doivent pas être partagées. Ensuite, corréler l'heure du refresh avec les logs Grafana afin d'identifier le HTTP 400. Aucune configuration ni ressource n'a été modifiée pendant ce test.
 
