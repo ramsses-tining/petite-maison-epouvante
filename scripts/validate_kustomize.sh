@@ -45,6 +45,12 @@ tar -xzf "$TEMP_DIR/$KUBECONFORM_ARCHIVE" -C "$TEMP_DIR"
 test -x "$TEMP_DIR/kubeconform"
 "$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered.yaml"
 
+# La cible CNPG est validée séparément du StatefulSet PostgreSQL mono-instance du laboratoire.
+"$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha > "$TEMP_DIR/rendered-postgres-ha.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-postgres-ha.yaml"
+"$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha/recovery > "$TEMP_DIR/rendered-postgres-recovery.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-postgres-recovery.yaml"
+
 python3 scripts/check_image_pins.py
 python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh

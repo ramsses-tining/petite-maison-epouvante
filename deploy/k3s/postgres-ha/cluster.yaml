@@ -1,0 +1,59 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pme-postgres-ha
+  namespace: pme-data
+  labels:
+    app.kubernetes.io/part-of: petite-maison-epouvante
+spec:
+  instances: 3
+  imagePullPolicy: IfNotPresent
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: pme-postgresql-minimal-trixie
+    major: 18
+
+  # Une instance par hôte au minimum. Les trois nœuds doivent être planifiables.
+  affinity:
+    podAntiAffinityType: required
+
+  # Ne pas regrouper les instances PostgreSQL dans la même zone.
+  # minDomains=3 rend visible une topologie incomplète au lieu de prétendre à la HA.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      minDomains: 3
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          cnpg.io/cluster: pme-postgres-ha
+
+  bootstrap:
+    initdb:
+      database: petite_maison
+      owner: pme_app
+      secret:
+        name: pme-postgres-app
+
+  # La réplication reste asynchrone tant que le RPO n'a pas été validé.
+  # Ne pas annoncer zéro perte de transaction avant un choix/test synchrone.
+  storage:
+    storageClass: pme-ha-block
+    size: 20Gi
+
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+
+  primaryUpdateStrategy: unsupervised
+
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: pme-postgres-backup
