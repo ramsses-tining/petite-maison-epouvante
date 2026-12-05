@@ -45,4 +45,3 @@ def test_http_metrics_do_not_expose_user_identifiers() -> None:
     assert "email=" not in response.text
     assert "session=" not in response.text
     assert "access_token=" not in response.text
-
