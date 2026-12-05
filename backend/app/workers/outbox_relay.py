@@ -16,6 +16,8 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from app.db.session import SessionLocal
+from app.events.config import get_bootstrap_servers, get_orders_topic
+from app.events.kafka_client import create_producer
 from app.models.outbox_event import OutboxEvent
 
 logger = logging.getLogger("pme.outbox_relay")
@@ -179,14 +181,11 @@ def _positive_int(name: str, default: str) -> int:
 
 
 def _build_producer(bootstrap_servers: list[str], delivery_timeout_ms: int) -> KafkaProducer:
-    """Construire un producteur idempotent qui attend les ACK de tous les ISR."""
+    """Construire le producteur Outbox via la fabrique TLS/SCRAM commune."""
     request_timeout_ms = max(1000, min(10_000, delivery_timeout_ms // 2))
-    return KafkaProducer(
-        bootstrap_servers=bootstrap_servers,
+    return create_producer(
         client_id="petite-maison-epouvante-outbox-relay",
-        enable_idempotence=True,
-        acks="all",
-        max_in_flight_requests_per_connection=5,
+        bootstrap_servers=bootstrap_servers,
         request_timeout_ms=request_timeout_ms,
         delivery_timeout_ms=delivery_timeout_ms,
         max_block_ms=min(10_000, delivery_timeout_ms),
@@ -200,15 +199,12 @@ def main() -> None:
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    bootstrap_servers = [
-        item.strip()
-        for item in os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092").split(",")
-        if item.strip()
-    ]
-    if not bootstrap_servers:
-        raise ValueError("KAFKA_BOOTSTRAP_SERVERS ne peut pas être vide.")
+    try:
+        bootstrap_servers = get_bootstrap_servers(default="kafka:19092")
+    except ValueError as exc:
+        raise ValueError("KAFKA_BOOTSTRAP_SERVERS ne peut pas être vide.") from exc
 
-    topic = os.environ.get("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
+    topic = get_orders_topic()
     batch_size = _positive_int("OUTBOX_BATCH_SIZE", "20")
     poll_interval = _positive_float("OUTBOX_POLL_INTERVAL_SECONDS", "2")
     delivery_timeout = _positive_float("KAFKA_DELIVERY_TIMEOUT_SECONDS", "30")
