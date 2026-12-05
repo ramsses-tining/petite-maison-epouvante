@@ -250,7 +250,9 @@ def main() -> None:
                 health.set_ready(not result.failed)
             except Exception:
                 health.set_ready(False)
-                logger.exception("Erreur du relais Outbox ou connexion Kafka/PostgreSQL indisponible.")
+                logger.exception(
+                    "Erreur du relais Outbox ou connexion Kafka/PostgreSQL indisponible."
+                )
                 if producer is not None:
                     producer.close(timeout=delivery_timeout)
                     producer = None
