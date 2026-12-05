@@ -37,12 +37,12 @@ def get_security_config() -> dict[str, object]:
 
     if "KAFKA_SASL_PASSWORD" in environ:
         raise ValueError(
-            "Ne pas fournir KAFKA_SASL_PASSWORD en clair ; utiliser KAFKA_SASL_PASSWORD_FILE."
+            "Ne pas fournir KAFKA_SASL_PASSWORD en clair ; utiliser KAFKA_SASL_CREDENTIALS_FILE."
         )
 
     password_path = Path(
         environ.get(
-            "KAFKA_SASL_PASSWORD_FILE",
+            "KAFKA_SASL_CREDENTIALS_FILE",
             "/var/run/secrets/kafka/auth/password",
         )
     )

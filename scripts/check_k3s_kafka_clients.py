@@ -48,7 +48,7 @@ def main() -> int:
             "KAFKA_SECURITY_PROTOCOL": "SASL_SSL",
             "KAFKA_SASL_MECHANISM": "SCRAM-SHA-512",
             "KAFKA_SSL_CA_FILE": "/var/run/secrets/kafka/tls/ca.crt",
-            "KAFKA_SASL_PASSWORD_FILE": "/var/run/secrets/kafka/auth/password",
+            "KAFKA_SASL_CREDENTIALS_FILE": "/var/run/secrets/kafka/auth/password",
             "KAFKA_TOPIC_ORDERS_CREATED": "orders.created.v1",
             "KAFKA_TOPIC_ORDERS_RETRY": "orders.created.retry.v1",
             "KAFKA_TOPIC_ORDERS_DLQ": "orders.created.dlq.v1",
@@ -59,7 +59,7 @@ def main() -> int:
         forbidden = {"KAFKA_SASL_USERNAME", "KAFKA_SASL_PASSWORD", "password", "sasl_plain_password"}
         require(not forbidden.intersection(data), "Aucun username/password ne doit être écrit dans la ConfigMap.")
         require(
-            not any(key.startswith("KAFKA_SASL_PASSWORD") and key != "KAFKA_SASL_PASSWORD_FILE" for key in data),
+            not any(key.startswith("KAFKA_SASL_PASSWORD") and key != "KAFKA_SASL_CREDENTIALS_FILE" for key in data),
             "Le mot de passe ne doit jamais être une valeur ConfigMap.",
         )
 

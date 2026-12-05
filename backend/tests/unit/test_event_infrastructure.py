@@ -47,7 +47,7 @@ def test_kafka_configuration_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("KAFKA_SASL_MECHANISM", raising=False)
     monkeypatch.delenv("KAFKA_SASL_USERNAME", raising=False)
     monkeypatch.delenv("KAFKA_SASL_PASSWORD", raising=False)
-    monkeypatch.delenv("KAFKA_SASL_PASSWORD_FILE", raising=False)
+    monkeypatch.delenv("KAFKA_SASL_CREDENTIALS_FILE", raising=False)
     monkeypatch.delenv("KAFKA_SSL_CA_FILE", raising=False)
 
     assert config.get_bootstrap_servers() == ["localhost:9092"]
@@ -158,7 +158,7 @@ def configure_sasl_ssl_environment(
     monkeypatch.setenv("KAFKA_SECURITY_PROTOCOL", "SASL_SSL")
     monkeypatch.setenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
     monkeypatch.setenv("KAFKA_SASL_USERNAME", "pme-outbox-relay")
-    monkeypatch.setenv("KAFKA_SASL_PASSWORD_FILE", str(password_file))
+    monkeypatch.setenv("KAFKA_SASL_CREDENTIALS_FILE", str(password_file))
     monkeypatch.setenv("KAFKA_SSL_CA_FILE", str(ca_file))
     monkeypatch.delenv("KAFKA_SASL_PASSWORD", raising=False)
     return ca_file, password_file
@@ -190,7 +190,7 @@ def test_sasl_ssl_rejects_password_environment_variable(
     configure_sasl_ssl_environment(monkeypatch, tmp_path)
     monkeypatch.setenv("KAFKA_SASL_PASSWORD", "must-not-be-read")
 
-    with pytest.raises(ValueError, match="KAFKA_SASL_PASSWORD_FILE"):
+    with pytest.raises(ValueError, match="KAFKA_SASL_CREDENTIALS_FILE"):
         config.get_security_config()
 
 
@@ -199,13 +199,13 @@ def test_sasl_ssl_requires_password_file_and_non_empty_password(
     tmp_path: Path,
 ) -> None:
     ca_file, password_file = configure_sasl_ssl_environment(monkeypatch, tmp_path)
-    monkeypatch.setenv("KAFKA_SASL_PASSWORD_FILE", str(tmp_path / "missing-password"))
+    monkeypatch.setenv("KAFKA_SASL_CREDENTIALS_FILE", str(tmp_path / "missing-password"))
 
     with pytest.raises(ValueError, match="absent ou illisible"):
         config.get_security_config()
 
     password_file.write_bytes(b"\r\n")
-    monkeypatch.setenv("KAFKA_SASL_PASSWORD_FILE", str(password_file))
+    monkeypatch.setenv("KAFKA_SASL_CREDENTIALS_FILE", str(password_file))
     monkeypatch.setenv("KAFKA_SSL_CA_FILE", str(ca_file))
     with pytest.raises(ValueError, match="est vide"):
         config.get_security_config()
