@@ -458,3 +458,27 @@ Correction envisagée après confirmation :
 Après le test réussi de la datasource, Grafana a affiché une erreur navigateur `NotFoundError: Failed to execute 'removeChild' on 'Node'`, puis une erreur `insertBefore`. La trace inclut le chemin de l'application `grafana-metricsdrilldown-app/drilldown`.
 
 Cette erreur est enregistrée comme un incident d'interface distinct. Elle ne contredit pas la réussite de la requête Prometheus et ne suffit pas à expliquer le problème UID du dashboard. L'utilisateur n'a pas encore pu confirmer si l'erreur se reproduit après rechargement ou dans une session de navigateur sans extension injectant une UI. Aucun changement de plugin ou de configuration n'a été appliqué.
+
+#### 11.4 UID réel confirmé et correction applicative proposée
+
+Le contrôle API Grafana effectué depuis le Codespace a confirmé la datasource :
+- `NAME: Prometheus` ;
+- `UID: PBFA97CFB590B2093` ;
+- `TYPE: prometheus` ;
+- `URL: http://prometheus:9090` ;
+- `DEFAULT: True`.
+
+Le décalage d'UID est donc **confirmé**, et non plus seulement supposé : les panneaux du dashboard référencent `prometheus`, tandis que la datasource existante utilise `PBFA97CFB590B2093`.
+
+La documentation Grafana précise qu'un UID non indiqué est généré automatiquement et qu'un UID existant ne peut pas être modifié via l'API de mise à jour. Le mécanisme de provisioning `deleteDatasources` supprime l'entrée existante avant de créer la datasource déclarée.
+
+Une PR corrective séparée a été ouverte :
+- **PR #125** : [fix: stabiliser l'UID de la datasource Prometheus sous K3s](https://github.com/ramsses-tining/petite-maison-epouvante/pull/125) ;
+- branche : `fix/grafana-prometheus-datasource-uid` ;
+- fichiers modifiés : `deploy/k8s/base/configmap.yaml` et `backend/tests/unit/test_k8s_bootstrap_guard.py` ;
+- correction : `deleteDatasources` pour `Prometheus`, puis datasource recréée avec `uid: prometheus` ;
+- test de non-régression : UID du provisioning K3s égal à l'UID référencé par les panneaux du dashboard.
+
+La première exécution de CI sur la PR a détecté un défaut de formatage dans le nouveau test (lignes vides autour de la fonction). Le formatage a été corrigé dans le commit `b461c5903d4e3b472a419a7e0044d3df2a40a510`. La validation Kustomize était réussie sur le commit précédent ; les résultats complets des workflows sur le dernier SHA restent à confirmer.
+
+**Aucun changement n'a été appliqué au cluster K3s de recette.** L'ancienne datasource continue donc d'être utilisée jusqu'à validation et fusion de la PR, puis déploiement ciblé de la ConfigMap et redémarrage du seul Deployment Grafana. Le Codespace de recette reste sur `develop`.
