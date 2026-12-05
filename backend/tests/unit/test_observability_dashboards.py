@@ -151,6 +151,17 @@ def test_k8s_grafana_dashboard_provider_reloads_configmap_files() -> None:
     assert "path: /etc/grafana/dashboards" in dashboards_section
 
 
+
+def test_grafana_dashboard_checker_does_not_require_optional_provisioned_metadata() -> None:
+    checker = (REPOSITORY_ROOT / "scripts/check_observability_stack.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert 'payload.get("meta", {}).get("provisioned")' not in checker
+    assert 'dashboard.get("uid") != uid' in checker
+    assert "validate_dashboard_queries" in checker
+
+
 def test_failed_login_probe_uses_an_ephemeral_account_not_business_users() -> None:
     script = (REPOSITORY_ROOT / "scripts/simulate_keycloak_failed_login.py").read_text(
         encoding="utf-8"
