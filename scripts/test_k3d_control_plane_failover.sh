@@ -7,6 +7,7 @@ ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
 CONTEXT="${PME_KUBE_CONTEXT:-k3d-pme-demo}"
 SERVER_CONTAINER="${PME_K3D_FAILURE_SERVER:-k3d-pme-demo-server-2}"
 TIMEOUT_SECONDS="${PME_K3D_FAILURE_TIMEOUT_SECONDS:-120}"
+EXPECTED_AGENTS="${PME_K3D_AGENTS:-3}"
 KUBECTL_BIN="${KUBECTL_BIN:-$ROOT_DIR/.local/bin/kubectl}"
 STOPPED_BY_SCRIPT="false"
 
@@ -25,6 +26,7 @@ fi
 command -v docker >/dev/null 2>&1 || die "Docker est requis."
 command -v python3 >/dev/null 2>&1 || die "Python 3 est requis."
 [[ "$TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]] || die "PME_K3D_FAILURE_TIMEOUT_SECONDS doit être un entier positif."
+[[ "$EXPECTED_AGENTS" =~ ^[1-9][0-9]*$ ]] || die "PME_K3D_AGENTS doit être un entier positif."
 
 cleanup() {
   local running
@@ -64,8 +66,11 @@ wait_for_etcd() {
   return 1
 }
 
-echo "Vérification initiale du cluster et du quorum etcd."
-kube get nodes >/dev/null || die "L'API Kubernetes n'est pas joignable."
+echo "Vérification initiale du cluster, de sa topologie et du quorum etcd."
+PATH="$ROOT_DIR/.local/bin:$PATH" python3 "$ROOT_DIR/scripts/check_k3d_lab_topology.py" \
+  --context "$CONTEXT" --expected-servers 3 --expected-agents "$EXPECTED_AGENTS" \
+  || die "La topologie K3d n'est pas saine avant l'exercice."
+kube get node "$SERVER_CONTAINER" >/dev/null || die "Le serveur secondaire ciblé n'existe pas dans Kubernetes."
 check_etcd_ready || die "Le quorum etcd n'est pas sain avant le test."
 [[ "$(docker inspect --format '{{.State.Running}}' "$SERVER_CONTAINER" 2>/dev/null)" == "true" ]] || die "$SERVER_CONTAINER n'est pas démarré."
 
