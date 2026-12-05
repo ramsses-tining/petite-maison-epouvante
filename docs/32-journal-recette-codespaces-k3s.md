@@ -557,7 +557,14 @@ La correction de configuration est appliquée, mais le rétablissement des panne
 
 **Conclusion étayée :** Grafana et son Service Kubernetes sont sains au moment du relevé. Le port-forward précédent s'est arrêté lorsque l'ancien Pod ciblé a été remplacé pendant le rollout. Le refus sur `127.0.0.1:3000` est donc expliqué par l'absence de tunnel local, et non par un échec constaté du Deployment Grafana.
 
-**Action suivante :** rétablir uniquement le port-forward vers le Service `grafana` (port local 3000 vers port service 3000), avec le binding Codespaces `0.0.0.0` si la variable `CODESPACE_NAME` est définie. Puis vérifier `http://127.0.0.1:3000/api/health` avant de relancer la lecture de l'API datasource. Ne pas redémarrer de Pod et ne pas relancer `scripts/k8s-demo.sh`.
+**Résultat du contrôle local effectué ensuite :**
+- une nouvelle tentative de lancement manuel du port-forward a échoué avec `bind: address already in use` sur `0.0.0.0:3000` ;
+- immédiatement après, `curl -i --max-time 10 http://127.0.0.1:3000/api/health` a répondu `HTTP/1.1 200 OK` ;
+- corps de réponse : `database=ok`, Grafana `13.3.2`, commit `bd754986872f554d30a147ebd605a7fe15881a28`.
+
+**Interprétation :** le port local 3000 est déjà occupé par un listener qui route effectivement vers Grafana. Il ne faut pas démarrer un second port-forward sur ce port. L'endpoint de santé est fonctionnel et la vérification API datasource peut reprendre directement sur `127.0.0.1:3000`. La source exacte du listener existant n'est pas encore identifiée ; ce n'est pas bloquant pour la suite tant que le health check reste à 200.
+
+**Action suivante :** interroger `http://127.0.0.1:3000/api/datasources` avec l'identité technique Grafana, puis vérifier l'UID réel. Ne pas lancer un deuxième port-forward, ne pas redémarrer de Pod et ne pas relancer `scripts/k8s-demo.sh`.
 
 **Incident lors de la tentative de relance en arrière-plan :**
 - l'utilisateur indique que le processus s'arrête et que le terminal se ferme lors de l'exécution du bloc proposé ;
