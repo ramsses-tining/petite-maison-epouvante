@@ -381,3 +381,38 @@ La page Flags confirme notamment `--web.enable-lifecycle=true`, `--web.enable-ad
 La page Alertmanagers affiche **aucun gestionnaire d'alertes actif** et aucun gestionnaire supprimé. C'est cohérent avec le périmètre documenté du laboratoire : les règles sont visibles et évaluées dans Prometheus, mais aucun canal de notification externe e-mail/Slack/Alertmanager n'est configuré. Aucune notification externe n'est donc attendue.
 
 **Bilan de l'étape 10 :** cibles Prometheus, règles chargées, état courant des règles, pages de statut/flags et absence d'Alertmanager ont été vérifiés dans le navigateur. Le déclenchement réel d'une alerte n'a pas été testé volontairement et reste hors de ce contrôle.
+
+### Étape 11 — première ouverture du dashboard Grafana
+
+<badge>Ouvert, affichage sans données — diagnostic en cours</badge>
+
+Le 5 décembre 2026, l'utilisateur a ouvert le dashboard provisionné `PME - Vue générale`. Tous les panneaux visibles affichent `No data`, notamment :
+- Cibles UP ;
+- Débit HTTP de l'API ;
+- Part des réponses HTTP 5xx ;
+- latence API p95/p50/p99 ;
+- connexions et état PostgreSQL ;
+- état et événements Keycloak ;
+- transactions PostgreSQL ;
+- alertes actives ;
+- état, événements traités, retries, DLQ, lag et doublons Kafka.
+
+Ce résultat est anormal pour les panneaux d'état, car Prometheus montrait les cinq targets UP et les métriques Kafka ont été interrogées avec succès dans Prometheus. Un faible trafic peut expliquer certaines courbes `rate(...[5m])` vides, mais ne suffit pas à expliquer `sum(up)`, `pg_up` ou `up{job="keycloak"}` vides.
+
+#### Première piste de diagnostic (non confirmée)
+
+- Le JSON du dashboard `infra/observability/grafana/dashboards/pme-overview.json` référence explicitement la datasource Prometheus avec l'UID `prometheus` dans les panels.
+- La datasource provisionnée dans `deploy/k8s/base/configmap.yaml` porte le nom `Prometheus`, type `prometheus`, URL `http://prometheus:9090`, mais ne déclare pas de champ `uid` explicite.
+- Il faut comparer l'UID réellement créé dans Grafana avec l'UID `prometheus` référencé par les panels. Une différence pourrait expliquer le `No data` généralisé.
+
+Aucune modification de configuration n'a été effectuée à ce stade. Ne pas modifier le dashboard depuis l'interface ni redémarrer Grafana avant d'avoir confirmé la datasource et l'erreur exacte.
+
+#### Contrôle à faire dans l'interface Grafana
+
+1. Ouvrir `Connections → Data sources → Prometheus`.
+2. Relever l'UID visible dans l'URL de la page ou les informations de la datasource.
+3. Utiliser `Save & test` / `Test` si le bouton est disponible et noter le résultat.
+4. Si l'UID correspond bien à `prometheus` et que le test réussit, ouvrir `Explore`, choisir cette datasource et exécuter `up`.
+5. Si le test échoue, relever le message exact sans exposer de secrets.
+
+En attente de cette vérification avant toute correction. L'utilisateur reste sur `develop` dans Codespaces ; la branche documentaire reste séparée.
