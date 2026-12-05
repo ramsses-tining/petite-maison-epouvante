@@ -659,3 +659,12 @@ Il faut donc contrôler son contenu/version/digest et les métadonnées `meta` d
 
 **Précaution :** ne pas relancer `scripts/k8s-demo.sh` ni réappliquer Kustomize à ce stade. Le bootstrap réappliquerait un ensemble plus large de ressources et relancerait les tâches de démonstration ; la vérification doit rester strictement en lecture seule.
 
+**Découverte sur le montage du dashboard dans le cluster :**
+L'inspection du dépôt confirme que le JSON du dashboard ne vient pas du ConfigMap de datasource :
+- `deploy/k8s/base/monitoring.yaml` monte séparément `pme-grafana-dashboards` vers `/etc/grafana/dashboards` ;
+- le Deployment configure le dashboard par défaut à `/etc/grafana/dashboards/pme-overview.json` ;
+- `scripts/bootstrap-k8s-demo.sh` crée ce ConfigMap avec `kubectl create configmap pme-grafana-dashboards --from-file=infra/observability/grafana/dashboards` ;
+- le provider dashboard provisionné charge les fichiers depuis `/etc/grafana/dashboards`.
+
+Cette ressource est distincte de `pme-grafana-provisioning`, seul ConfigMap mis à jour pour la correction UID. Il faut donc vérifier en lecture seule que le contenu `pme-overview.json` du ConfigMap installé correspond exactement au fichier du dépôt, puis examiner `meta.provisioned` / `provisionedExternalId` retournés par l'API Grafana. Aucune réapplication du ConfigMap dashboard ni relance du bootstrap n'a été effectuée.
+
