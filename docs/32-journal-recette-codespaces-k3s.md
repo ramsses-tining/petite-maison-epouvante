@@ -547,6 +547,17 @@ La correction de configuration est appliquée, mais le rétablissement des panne
 - ce résultat indique que l'adresse locale `127.0.0.1:3000` n'acceptait pas de connexion à cet instant. Il ne prouve pas, à lui seul, que le Pod Grafana est en échec : l'état du port-forward local et du service doit d'abord être vérifié ;
 - aucun secret n'a été communiqué, et aucune nouvelle modification du cluster n'a été effectuée pendant cette tentative.
 
-**Diagnostic encore à faire :** contrôler le Deployment/Pod et le Service Grafana, le listener local sur le port 3000, le processus du port-forward référencé dans `.local/k8s-demo/pids/grafana.pid` ainsi que son journal `.local/k8s-demo/logs/grafana.log`. Ne pas relancer le bootstrap complet ; rétablir uniquement le port-forward si le Pod et le Service sont sains.
+**Diagnostic du refus de connexion : contrôles effectués**
+- Deployment `grafana` : `1/1` READY, `1` UP-TO-DATE, `1` AVAILABLE ;
+- Pod courant `grafana-6cbf5f5575-mhzks` : `1/1 Running`, zéro redémarrage, âge observé environ 5 min 32 s ;
+- Service `grafana` : présent, type `ClusterIP`, port `3000/TCP` ;
+- aucun processus n'écoutait sur le port local 3000 au moment du contrôle ;
+- aucun processus port-forward Grafana actif n'a été retrouvé à partir du fichier PID ;
+- les dernières lignes du journal montrent plusieurs connexions réussies, puis à 08:11:51 UTC l'erreur `network namespace ... is closed`, suivie de `lost connection to pod`.
+
+**Conclusion étayée :** Grafana et son Service Kubernetes sont sains au moment du relevé. Le port-forward précédent s'est arrêté lorsque l'ancien Pod ciblé a été remplacé pendant le rollout. Le refus sur `127.0.0.1:3000` est donc expliqué par l'absence de tunnel local, et non par un échec constaté du Deployment Grafana.
+
+**Action suivante :** rétablir uniquement le port-forward vers le Service `grafana` (port local 3000 vers port service 3000), avec le binding Codespaces `0.0.0.0` si la variable `CODESPACE_NAME` est définie. Puis vérifier `http://127.0.0.1:3000/api/health` avant de relancer la lecture de l'API datasource. Ne pas redémarrer de Pod et ne pas relancer `scripts/k8s-demo.sh`.
+
 
 
