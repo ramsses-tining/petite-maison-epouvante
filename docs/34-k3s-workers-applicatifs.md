@@ -159,7 +159,6 @@ PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" \
 Le script d'application exécute d'abord le préflight HA commun, puis vérifie :
 
 - le quorum etcd, les trois serveurs et les trois workers répartis sur trois zones ;
-- l'existence d'au moins deux workers schedulables dans deux zones pour les replicas applicatifs ;
 - l'état Ready du cluster Kafka et des deux KafkaUsers Strimzi ;
 - la disponibilité des Pods PostgreSQL CNPG ;
 - la présence de la ConfigMap et des quatre Secrets attendus dans pme-app ;
