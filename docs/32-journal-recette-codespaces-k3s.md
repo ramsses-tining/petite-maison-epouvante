@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | 400 et `No data` reproduits en navigation privée ; payload Query Inspector complet à récupérer |
+| Interface Grafana | 400 navigateur non corrélé aux logs ; 501 quota distincts ; capture Network à récupérer |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -809,4 +809,17 @@ Les champs `instant` et `range` ne sont pas présents dans cet objet Query Inspe
 **Comparaison :** le test manuel Grafana en mode range utilisait une fenêtre d'une heure, un intervalle 15 secondes et retournait 241 échantillons avec HTTP 200. Le navigateur envoie une seule requête avec les mêmes expression, datasource et ordre de grandeur d'intervalle, mais sa réponse est signalée HTTP 400. La différence de `maxDataPoints` (266 côté navigateur contre 1 000 côté test manuel) n'est pas à elle seule une cause démontrée.
 
 **Diagnostic suivant :** reproduire une seule fois le clic `Refresh` dans Query Inspector, puis lire immédiatement les logs Grafana sur les 2 dernières minutes (sans filtre restrictif dans un premier temps) pour capturer le message qui correspond au nouvel appel. Si le serveur ne journalise pas l'erreur, inspecter dans les outils développeur du navigateur l'onglet Network → requête `api/ds/query` → statut 400 → réponse brute / payload envoyé. Aucun code ni ressource Kubernetes n'a été changé.
+
+**Journaux Grafana immédiatement après le nouveau contrôle (5 décembre 2026) :**
+- commande exécutée : `kubectl logs deployment/grafana --since=3m --all-containers=true --timestamps`, puis sortie limitée aux 160 dernières lignes ;
+- extrait couvert : environ 09:37:50 UTC à 09:39:44 UTC ;
+- plusieurs requêtes GET `/apis/quotas.grafana.app/v0alpha1/namespaces/default/usage` ont retourné HTTP `501` ;
+- le log indique aussi `custom route handler succeeded` pour `GET /usage`, suivi d'un statut global 501 dans `Request Completed` ;
+- avertissements périodiques `search-manifest-watcher: source listed zero manifests` ;
+- connexions `/api/live/ws` enregistrées ;
+- aucun événement `query_data` ou `endpoint=queryData` correspondant au refresh fautif n'apparaît dans l'extrait transmis.
+
+**Interprétation :** les 501 sur l'API quota sont réels mais concernent une route différente de `/api/ds/query`; leur relation avec le HTTP 400 du panneau n'est pas établie. L'absence de trace de `queryData` dans cet extrait ne permet pas de conclure que la requête n'a pas atteint Grafana, car le refresh n'est pas encore corrélé à un identifiant/horodatage précis dans les logs.
+
+**Diagnostic suivant :** utiliser les outils développeur Chrome → onglet Network, filtre `ds/query`, vider la liste, déclencher un seul `Refresh` dans Query Inspector, puis sélectionner la requête `api/ds/query`. Consigner son statut HTTP, l'onglet Response, et le payload Request (expression et champs de plage). Ne jamais partager les en-têtes `Cookie`, `Authorization`, jetons ou données d'identification. Cette capture réseau permettra d'établir si le 400 provient du backend Grafana, de son plugin ou d'une couche intermédiaire de Codespaces.
 
