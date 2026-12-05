@@ -33,17 +33,18 @@ Nous avançons **une étape à la fois**. L'utilisateur exécute uniquement les 
 
 ## 2. Périmètre exact de la recette
 
-Nous testons le **laboratoire de démonstration K3s mono-nœud**, lancé dans le Codespace par K3d et Docker-in-Docker. Ce n'est pas le futur cluster de production.
+Nous testons le **laboratoire Kubernetes unique du projet**, lancé dans le Codespace par K3d et Docker-in-Docker. Il comprend trois serveurs K3s/etcd et trois agents par défaut. Tous les conteneurs nœuds partagent cependant le même hôte Codespaces : les zones sont simulées par des labels et ne représentent pas des domaines de panne physiques indépendants.
 
 | Élément | Valeur attendue |
 |---|---|
 | Outil de cluster local | K3d `v5.9.0` |
-| Image du nœud Kubernetes | `rancher/k3s:v1.32.13-k3s1` |
-| Client Kubernetes | `kubectl v1.32.13` |
-| Nom du cluster | `pme-demo` |
+| Image des nœuds Kubernetes | `rancher/k3s:v1.36.7-k3s1` |
+| Client Kubernetes | `kubectl v1.36.7` |
+| Nom du cluster unique | `pme-demo` |
 | Contexte | `k3d-pme-demo` |
 | Namespace applicatif | `pme-demo` |
-| Nombre de nœuds | 1 serveur, 0 agent |
+| Nombre de nœuds Codespaces | 3 serveurs etcd + 3 agents (6 conteneurs nœuds) |
+| Nombre d'agents en CI | 1 agent, pour respecter les ressources du runner GitHub hébergé |
 | Stockage PostgreSQL | PVC local de 2 Gio |
 | Stockage Kafka | PVC local de 1 Gio |
 | Accès | Services ClusterIP et port-forward Codespaces |
@@ -62,15 +63,17 @@ Les composants déployés sont :
 
 ### Limites à garder en tête
 
-- Un seul nœud héberge l'ensemble du laboratoire. La panne du nœud peut rendre tous les composants indisponibles.
-- PostgreSQL et Kafka ne sont pas répliqués dans ce profil.
+- Les six nœuds K3d partagent le même hôte Docker/Codespaces. L'arrêt de l'hôte interrompt donc l'ensemble du laboratoire, même si le control plane etcd conserve un quorum lors de la perte simulée d'un serveur.
+- Les labels `lab-zone-1` à `lab-zone-3` reproduisent une topologie Kubernetes ; ils ne prouvent pas l'indépendance physique des zones.
+- L'API, le frontend, le relais Outbox et le consommateur d'audit disposent de deux réplicas stateless répartis par hostname, avec des PodDisruptionBudgets.
+- PostgreSQL, Keycloak et Kafka restent chacun en singleton dans le profil de démonstration. Leurs volumes local-path ne sont pas un stockage HA et leur perte n'est pas couverte par une bascule automatique.
 - Keycloak est en mode développement et utilise son stockage H2 local dans cette configuration.
 - Kafka utilise un broker unique, un facteur de réplication de 1 et un listener interne non destiné à être exposé sur Internet.
 - Il n'y a pas d'Ingress, de LoadBalancer ni de domaine public géré par Kubernetes.
 - Les ports Codespaces sont privés et le HTTPS du navigateur est géré par GitHub Codespaces.
 - Aucune ressource cloud payante, VM, VPS ou cluster hébergé ne doit être créée pour cette recette.
 
-Cette recette ne valide donc **ni la haute disponibilité, ni une reprise après sinistre, ni une mise en production**. Ces travaux relèvent des issues #102 et #93 et seront cadrés séparément.
+Cette recette valide le démarrage d'un control plane K3s multi-serveurs avec etcd et l'orchestration de plusieurs workloads stateless. Elle ne prouve **ni l'indépendance physique des hôtes, ni la HA des données PostgreSQL/Kafka, ni une reprise après sinistre, ni une mise en production**. Les stockages CSI, CNPG/Strimzi répliqués, sauvegardes hors cluster et bascules sur infrastructure indépendante restent suivis par les issues #102 et #93.
 
 ## 3. Résultats déjà confirmés avant la recette manuelle
 
@@ -265,8 +268,9 @@ Le script réalise automatiquement les opérations suivantes :
 
 1. vérifie Linux, Docker, les outils et le moteur Docker ;
 2. télécharge ou réutilise K3d et kubectl dans `.local/bin` ;
-3. crée ou redémarre le cluster local `pme-demo` avec l'image K3s versionnée ;
-4. utilise le contexte `k3d-pme-demo` sans sélectionner un cluster distant ;
+3. crée ou redémarre le cluster unique `pme-demo` avec trois serveurs etcd et trois agents par défaut (la CI peut réduire le pool d'agents) ;
+4. vérifie les six nœuds attendus, applique les labels de rôles et les trois zones de laboratoire, puis valide l'état Ready et le contrôle etcd ;
+5. utilise le contexte `k3d-pme-demo` sans sélectionner un cluster distant ;
 5. prépare les Secrets et ConfigMaps locaux nécessaires ;
 6. applique les manifests Kustomize dans le namespace `pme-demo` ;
 7. attend PostgreSQL, Keycloak et Kafka ;
@@ -313,12 +317,13 @@ Puis :
 
 - le nœud est `Ready` ;
 - les Pods attendus sont `Running` et leurs conteneurs sont prêts ;
-- les Deployments et StatefulSets ont le nombre de réplicas prêts attendu (un dans ce laboratoire) ;
+- les Deployments `api`, `frontend`, `outbox-relay` et `order-audit-consumer` ont deux réplicas prêts ;
+- les StatefulSets `postgres`, `keycloak` et `kafka` restent à un replica dans ce profil de démonstration ;
 - les Jobs ponctuels sont terminés avec succès ;
 - les PVC PostgreSQL et Kafka sont `Bound` ;
 - aucun Pod n'est durablement en `CrashLoopBackOff`, `ImagePullBackOff`, `Pending` ou en redémarrage répété.
 
-Ne pas comparer le résultat à une architecture HA : le laboratoire possède un seul nœud et un seul replica par composant.
+Ne pas présenter ce résultat comme une HA de production : le quorum etcd est multi-serveurs et les workloads stateless sont répliqués, mais les six nœuds restent sur un seul hôte et les StatefulSets de données restent en singleton.
 
 Si un objet ne correspond pas à ces états, transmettre les sorties avant de continuer. En cas de diagnostic complémentaire, nous pourrons récupérer les événements et les logs ciblés sans toucher aux volumes.
 
@@ -560,7 +565,7 @@ bash scripts/k8s-demo.sh status
 bash scripts/k8s-demo.sh stop
 ~~~
 
-La commande `stop` arrête les port-forward et met le cluster K3d en pause ; elle ne supprime pas les PVC ni les données. Ne pas lancer `k3d cluster delete` ou supprimer les volumes.
+La commande `stop` arrête les port-forward et met l'unique cluster K3d en pause ; elle ne supprime pas les PVC ni les données. Le cluster mono-serveur créé par l'ancienne version du script ne peut pas être converti en etcd HA : après avoir sauvegardé ce qui doit l'être, sa recréation demande une suppression explicite de `pme-demo`, puis un nouveau `bash scripts/k8s-demo.sh`. Le script ne supprime jamais l'ancien cluster automatiquement. Ne pas supprimer les volumes pour résoudre un incident sans diagnostic.
 
 Conserver :
 
