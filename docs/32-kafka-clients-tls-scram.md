@@ -126,7 +126,7 @@ Le contrat de montage de cet exemple est maintenant appliqué dans deploy/k3s/ap
 
 Les clients lisent le fichier de mot de passe lors de leur création. Après rotation du mot de passe KafkaUser ou de la CA :
 1. attendre que les ressources Strimzi soient Ready ;
-2. relancer bash scripts/sync_k3s_kafka_client_secrets.sh ;
+2. relancer `PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/sync_k3s_kafka_client_secrets.sh` ;
 3. redémarrer les Pods relais et consommateur pour reconstruire les clients avec les nouvelles valeurs ;
 4. vérifier les logs sans afficher les credentials, les métriques et le consumer lag.
 

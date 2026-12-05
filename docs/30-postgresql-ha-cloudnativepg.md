@@ -98,12 +98,12 @@ Créer deux secrets distincts pour le stockage objet à partir des fichiers du c
 
 ```bash
 kubectl --context "$PME_KUBE_CONTEXT" create secret generic pme-postgres-s3-write -n pme-data \
-  --from-file=ACCESS_KEY_ID="$PME_SECRET_FILES_DIR/s3-access-key-id" \
-  --from-file=ACCESS_SECRET_KEY="$PME_SECRET_FILES_DIR/s3-access-secret-key"
+  --from-file=ACCESS_KEY_ID="$PME_SECRET_FILES_DIR/s3-write-access-key-id" \
+  --from-file=ACCESS_SECRET_KEY="$PME_SECRET_FILES_DIR/s3-write-access-secret-key"
 
 kubectl --context "$PME_KUBE_CONTEXT" create secret generic pme-postgres-s3-read -n pme-data \
-  --from-file=ACCESS_KEY_ID="$PME_SECRET_FILES_DIR/s3-access-key-id" \
-  --from-file=ACCESS_SECRET_KEY="$PME_SECRET_FILES_DIR/s3-access-secret-key"
+  --from-file=ACCESS_KEY_ID="$PME_SECRET_FILES_DIR/s3-read-access-key-id" \
+  --from-file=ACCESS_SECRET_KEY="$PME_SECRET_FILES_DIR/s3-read-access-secret-key"
 ```
 
 Pour la production, préfère External Secrets/Secrets Store CSI ou une injection depuis le gestionnaire de secrets du fournisseur plutôt que de conserver des clés durables dans les commandes d'administration. Si le fournisseur S3-compatible n'est pas AWS S3, configure `endpointURL` (et le style d'adressage si nécessaire) dans les deux ressources `ObjectStore`.
@@ -160,11 +160,11 @@ kubectl --context "$PME_KUBE_CONTEXT" cnpg backup -n pme-data pme-postgres-ha \
   --plugin-name=barman-cloud.cloudnative-pg.io
 ```
 
-Vérifier le résultat via `kubectl get backups -n pme-data` et vérifier dans le bucket la présence de la sauvegarde de base et des WAL archivés. Le cycle quotidien reste géré par `ScheduledBackup`.
+Vérifier le résultat via `kubectl --context "$PME_KUBE_CONTEXT" get backups -n pme-data` et vérifier dans le bucket la présence de la sauvegarde de base et des WAL archivés. Le cycle quotidien reste géré par `ScheduledBackup`.
 
 ## 9. Restaurer dans un nouveau cluster
 
-Le manifeste `deploy/k3s/postgres-ha/recovery/cluster-restore-example.yaml` est séparé du déploiement normal. Il ne sera jamais appliqué par `kubectl apply -k deploy/k3s/postgres-ha`.
+Le manifeste `deploy/k3s/postgres-ha/recovery/cluster-restore-example.yaml` est séparé du déploiement normal. Il ne sera jamais appliqué par `kubectl --context "$PME_KUBE_CONTEXT" apply -k deploy/k3s/postgres-ha`.
 
 Avant une restauration :
 - vérifier que le bucket contient un base backup complet et une chaîne WAL continue ;

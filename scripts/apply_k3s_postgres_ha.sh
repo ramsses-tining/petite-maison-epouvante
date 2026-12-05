@@ -46,6 +46,6 @@ require_secret_keys pme-postgres-s3-read ACCESS_KEY_ID ACCESS_SECRET_KEY
 kube apply -k deploy/k3s/postgres-ha
 
 echo "Ressources PostgreSQL HA soumises."
-echo "Surveille avec : kubectl get cluster,scheduledbackup,objectstore -n pme-data"
-echo "Puis : kubectl cnpg status -n pme-data pme-postgres-ha"
+echo "Surveille avec : kubectl --context \"$PME_KUBE_CONTEXT\" get cluster,scheduledbackup,objectstore -n pme-data"
+echo "Puis : kubectl --context \"$PME_KUBE_CONTEXT\" cnpg status -n pme-data pme-postgres-ha"
 echo "La réussite de l'application des YAML ne remplace pas un test de bascule ni une restauration."
