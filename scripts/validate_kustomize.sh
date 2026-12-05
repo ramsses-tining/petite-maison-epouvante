@@ -59,6 +59,9 @@ python3 scripts/check_k3s_kafka_ha.py
 "$TEMP_DIR/kustomize" build deploy/k3s/kafka-clients > "$TEMP_DIR/rendered-kafka-clients.yaml"
 "$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-kafka-clients.yaml"
 python3 scripts/check_k3s_kafka_clients.py
+"$TEMP_DIR/kustomize" build deploy/k3s/app-runtime > "$TEMP_DIR/rendered-app-runtime.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.32.0 "$TEMP_DIR/rendered-app-runtime.yaml"
+python3 scripts/check_k3s_app_runtime.py
 
 python3 scripts/check_image_pins.py
 python3 scripts/check_k8s_storage.py
@@ -68,6 +71,8 @@ bash -n scripts/install_k3s_kafka_operator.sh
 bash -n scripts/preflight_k3s_kafka_ha.sh
 bash -n scripts/apply_k3s_kafka_ha.sh
 bash -n scripts/sync_k3s_kafka_client_secrets.sh
+bash -n scripts/sync_k3s_postgres_client_secret.sh
+bash -n scripts/apply_k3s_app_runtime.sh
 python3 -c 'from pathlib import Path; p=Path("deploy/k8s/base/provision-demo-users.py"); compile(p.read_text(encoding="utf-8"), str(p), "exec")'
 
 echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas Kubernetes, digests et PVC validés."

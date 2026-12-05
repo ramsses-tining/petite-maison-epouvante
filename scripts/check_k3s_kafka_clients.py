@@ -71,6 +71,7 @@ def main() -> int:
         require('decode_secret_key "pme-outbox-relay" "password"' in script, "Mot de passe Outbox Strimzi non synchronisé.")
         require('decode_secret_key "pme-order-audit-consumer" "password"' in script, "Mot de passe consumer Strimzi non synchronisé.")
         require("set +x" in script, "Le script doit désactiver la trace shell.")
+        require("PME_KUBE_CONTEXT" in script and "command kubectl --context" in script, "Le script doit imposer un contexte Kubernetes explicite.")
 
         print("Kafka clients K3s validés : SASL_SSL, SCRAM-SHA-512, CA vérifiée et Secrets montés depuis des fichiers.")
         print("Aucun username/password ni objet Secret n'est versionné dans cette couche.")

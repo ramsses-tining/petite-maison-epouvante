@@ -1,0 +1,48 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pme-kafka-workers-egress
+  labels:
+    app.kubernetes.io/part-of: petite-maison-epouvante
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: petite-maison-epouvante
+  policyTypes:
+    - Egress
+  egress:
+    # Résolution des Services Kubernetes.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Listener Kafka interne Strimzi, TLS/SCRAM uniquement.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pme-messaging
+          podSelector:
+            matchLabels:
+              strimzi.io/cluster: pme-kafka
+      ports:
+        - protocol: TCP
+          port: 9093
+    # Service RW CloudNativePG : aucune connexion directe vers un Pod arbitraire.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pme-data
+          podSelector:
+            matchLabels:
+              cnpg.io/cluster: pme-postgres-ha
+      ports:
+        - protocol: TCP
+          port: 5432
