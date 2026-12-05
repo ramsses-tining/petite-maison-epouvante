@@ -162,4 +162,16 @@ Le bootstrap K3s crée le ConfigMap \`pme-grafana-dashboards\` depuis l'ensemble
 
 Le volume du dashboard est monté comme répertoire, contrairement au fichier datasource monté par \`subPath\`. Le fournisseur est configuré pour relire les fichiers périodiquement ; il ne faut donc pas redémarrer les services applicatifs ni relancer le bootstrap complet pour actualiser les JSON. Après application, attendre le rafraîchissement du volume Kubernetes et du fournisseur Grafana, puis vérifier les quatre UID via l'API Grafana.
 
-Cette étape K3s n'est pas exécutée dans le cadre de la PR : elle ne sera effectuée que lorsque le Codespace sera repris et après fusion de la branche.
+### Mise à jour des alertes Prometheus
+
+Le ConfigMap `pme-prometheus-config` contient à la fois `prometheus.yml` et `alerts.yml`. Dans le Deployment, ces fichiers sont montés chacun avec `subPath`. Après avoir extrait et appliqué uniquement le document ConfigMap `pme-prometheus-config` depuis `deploy/k8s/base/configmap.yaml`, il faudra redémarrer uniquement le Deployment Prometheus afin qu'il monte les fichiers actualisés, puis attendre son rollout et vérifier `/api/v1/rules`. Ne pas redémarrer PostgreSQL, Kafka, Keycloak ou les services applicatifs pour cette seule mise à jour des règles.
+
+### Mise à jour de l'image API pour les statuts HTTP exacts
+
+Le Deployment K3s API référence une image GHCR épinglée à la fois par tag et par digest dans `deploy/k8s/base/application.yaml`. Cette PR modifie l'instrumentation FastAPI pour exposer les codes HTTP exacts 401/403 au lieu de les agréger en classe 4xx. Le cluster K3s existant ne recevra pas cette modification simplement en actualisant les ConfigMaps.
+
+Après fusion dans `develop`, le workflow `.github/workflows/develop-images.yml` attend la réussite de CI et Security sur le même SHA, puis publie l'image API de développement avec des tags `develop` et `sha-<commit>`. Pour conserver la politique d'images épinglées, le déploiement K3s devra recevoir le digest SHA-256 de cette nouvelle image (pas uniquement le tag mobile `develop`). La référence épinglée de `deploy/k8s/base/application.yaml` devra alors être mise à jour dans une PR de déploiement distincte ; après fusion, le Deployment `api` sera actualisé et son rollout contrôlé. Les panneaux HTTP 401/403 de Grafana ne seront pleinement alimentés dans K3s qu'après ce déploiement de la nouvelle image API.
+
+Les métriques Keycloak LOGIN_ERROR, elles, dépendent du serveur Keycloak et de sa configuration d'événements déjà activée ; elles ne nécessitent pas cette nouvelle image API.
+
+**État de cette PR :** aucun ConfigMap ni Deployment du Codespace/K3s utilisateur n'a été appliqué ou redémarré. L'actualisation des ressources du cluster est volontairement différée jusqu'à la reprise du Codespace, après fusion et publication de l'image API.
