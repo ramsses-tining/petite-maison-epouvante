@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | Datasource, requêtes API et JSON provisionné validés ; Inspecteur de requête navigateur à diagnostiquer |
+| Interface Grafana | API range OK ; Query Inspector navigateur : 0 ligne, détail Données/Erreurs à examiner |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -693,4 +693,30 @@ La version retournée dans les métadonnées API est distincte du champ `version
 **Conclusion :** le ConfigMap du dashboard contient exactement le fichier versionné dans le dépôt et Grafana confirme qu'il l'a provisionné depuis `pme-overview.json`. La désynchronisation du JSON, une mauvaise identité de dashboard ou un UID différent ne sont pas confirmés comme causes. Avec les requêtes directes et temporelles API Grafana déjà validées, le diagnostic se concentre désormais sur le chemin frontend navigateur / transformation des DataFrames / rendu des panneaux.
 
 **Contrôle restant :** utiliser l'Inspecteur de requête du panneau `Cibles UP` (ID 1) ou `État PostgreSQL` (ID 6), depuis le dashboard affichant `No data`. Relever l'expression, la requête réellement envoyée, le statut HTTP, l'erreur éventuelle et l'onglet Response/Data. Vérifier si l'inspecteur reçoit la valeur 5/1 ou lui aussi une réponse vide/erreur. Ne pas modifier le JSON ni les ConfigMaps avant d'avoir ce résultat.
+
+#### 11.11 Query Inspector du panneau « Cibles UP » — requête navigateur
+
+L'utilisateur a ouvert l'Inspecteur de requête du panneau 1 (titre affiché par le navigateur : « Câbles UP », correspondant au panneau `Cibles UP`) dans le dashboard Grafana le 5 décembre 2026.
+
+Informations visibles :
+- endpoint relatif : `api/ds/query?ds_type=prometheus&requestId=SQR123` ;
+- méthode : `POST` ;
+- datasource : type `prometheus`, UID `prometheus` ;
+- expression : `sum(up)` ;
+- `refId=A`, intervalle demandé `intervalMs=15000`, `maxDataPoints=266` ;
+- plage `from=1796457363199` à `to=1796460963199` ;
+- panneau : ID `1`, type `stat`, calcul `lastNotNull` ;
+- statistiques UI : temps total de requête 31 ms, une requête, nombre total de lignes 0 ;
+- objet de réponse affiché : champs `message`, `error` et `response` vides ;
+- aucune erreur explicite n'est visible dans le résumé transmis.
+
+**Écart constaté :** la même expression `sum(up)`, envoyée à Grafana par le script via `POST /api/ds/query` en mode range sur la même période, avait retourné HTTP 200, une frame et 241 échantillons dont la valeur restait 5. La requête directe Prometheus retournait également 5. Le navigateur indique cependant zéro ligne. La cause n'est pas encore déterminée.
+
+**Contrôle complémentaire demandé :** dans le même Inspecteur de requête :
+1. cliquer sur `Refresh` pour forcer la collecte réelle de la requête ;
+2. ouvrir l'onglet `Données` et relever les frames/champs/valeurs retournés ;
+3. ouvrir `Erreurs et avertissements` et relever tout message ;
+4. ouvrir l'onglet `Requête` et vérifier si la requête envoyée comprend un mode instantané ou temporel ainsi que les paramètres de plage.
+
+Ne pas publier de cookies, jetons, en-têtes d'authentification ou identifiants. Aucune modification du dashboard, des ConfigMaps ou des services n'a été effectuée pendant cet examen.
 
