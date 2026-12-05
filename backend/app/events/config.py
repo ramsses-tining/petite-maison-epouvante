@@ -1,8 +1,8 @@
 """Configuration Kafka partagée par les workers."""
 
+import ssl
 from os import environ
 from pathlib import Path
-import ssl
 
 
 def get_bootstrap_servers(default: str = "localhost:9092") -> list[str]:

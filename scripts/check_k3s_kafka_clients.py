@@ -67,7 +67,7 @@ def main() -> int:
         require("umask 077" in script, "Le script de copie doit protéger ses fichiers temporaires.")
         require("--from-file=password=" in script, "Le Secret client doit être construit à partir d'un fichier.")
         require("--from-literal" not in script, "Les secrets ne doivent jamais être transmis en argument littéral.")
-        require("pme-kafka-cluster-ca-cert" in script and "ca.crt" in script, "La CA de cluster doit être extraite.")
+        require("KAFKA_CLUSTER_NAME:-pme-kafka" in script and "-cluster-ca-cert" in script and "ca.crt" in script, "La CA de cluster doit être extraite.")
         require('decode_secret_key "pme-outbox-relay" "password"' in script, "Mot de passe Outbox Strimzi non synchronisé.")
         require('decode_secret_key "pme-order-audit-consumer" "password"' in script, "Mot de passe consumer Strimzi non synchronisé.")
         require("set +x" in script, "Le script doit désactiver la trace shell.")
