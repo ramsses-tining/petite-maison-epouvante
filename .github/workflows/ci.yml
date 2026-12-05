@@ -886,6 +886,40 @@ jobs:
           print(f"Dashboard PME accessible avec {len(panels)} panneaux vérifiés.")
           PY
 
+          strimzi_dashboard_file="/tmp/pme-grafana-strimzi-dashboard.json"
+          curl --fail --silent --show-error --user "admin:$GRAFANA_ADMIN_PASSWORD" \
+            "$grafana_url/api/dashboards/uid/pmeKafkaStrimziHa" -o "$strimzi_dashboard_file"
+          python - "$strimzi_dashboard_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          dashboard = payload.get("dashboard", {})
+          if dashboard.get("uid") != "pmeKafkaStrimziHa":
+              raise SystemExit("Le dashboard Kafka Strimzi HA n'est pas chargé dans Grafana.")
+          if dashboard.get("title") != "PME - Kafka Strimzi HA":
+              raise SystemExit(f"Titre Grafana Kafka inattendu : {dashboard.get('title')!r}")
+          panels = dashboard.get("panels", [])
+          if len(panels) < 10:
+              raise SystemExit(f"Dashboard Kafka trop pauvre : {len(panels)} panneaux.")
+          titles = {panel.get("title") for panel in panels}
+          expected = {
+              "Brokers en ligne",
+              "Contrôleur KRaft actif",
+              "Partitions sous-répliquées",
+              "Consumer lag",
+              "Partitions sous ISR minimal",
+              "Partitions hors ligne",
+              "Flux réseau Kafka (bytes/s)",
+              "Élections de leader non propres",
+          }
+          missing = expected - titles
+          if missing:
+              raise SystemExit(f"Panneaux Kafka absents dans Grafana : {sorted(missing)}")
+          print(f"Dashboard Kafka Strimzi HA chargé dans Grafana avec {len(panels)} panneaux.")
+          PY
+
       - name: Simuler un refus de connexion réel et valider les dashboards
         env:
           KEYCLOAK_PUBLIC_URL: http://localhost:8081

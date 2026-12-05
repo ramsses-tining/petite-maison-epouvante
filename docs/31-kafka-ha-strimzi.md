@@ -110,7 +110,7 @@ Les clients kafka-python actuels sont configurés pour le broker local Compose e
 
 ## 7. Observabilité et Grafana
 
-La configuration JMX Prometheus utilise l'exemple officiel Strimzi 1.3.1 et inclut les compteurs KRaft, broker et topics. Kafka Exporter ne surveille que les trois topics de PME et le consumer group pme-order-audit-v1, afin d'éviter de publier des métriques d'autres workloads.
+La configuration JMX Prometheus utilise l'exemple officiel Strimzi 1.3.1 et inclut les compteurs KRaft, broker et topics. Le validateur statique contrôle l'UID, le nombre de panneaux et les principales métriques du dashboard ; le job d'intégration interroge ensuite l'API Grafana pour confirmer que le dashboard est effectivement provisionné. Kafka Exporter ne surveille que les trois topics de PME et le consumer group pme-order-audit-v1, afin d'éviter de publier des métriques d'autres workloads.
 
 Le dashboard infra/observability/grafana/dashboards/pme-kafka-strimzi-ha.json fournit les panneaux de disponibilité des brokers/contrôleurs, leader/partition, partitions sous-répliquées, lag de groupe et débit. Il est provisionné avec les autres dashboards Grafana du dépôt.
 

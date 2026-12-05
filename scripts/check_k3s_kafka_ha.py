@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -201,6 +202,29 @@ def main() -> int:
         require("kafka.server<type=raft-metrics>" in metrics_content, "Règles de métriques KRaft absentes.")
         require("kafka.server<type=socket-server-metrics" in metrics_content,
                 "Règles de métriques réseau absentes.")
+
+        dashboard_path = ROOT / "infra/observability/grafana/dashboards/pme-kafka-strimzi-ha.json"
+        dashboard = json.loads(dashboard_path.read_text(encoding="utf-8"))
+        require(dashboard.get("uid") == "pmeKafkaStrimziHa", "UID Grafana Kafka HA incorrect.")
+        require(dashboard.get("title") == "PME - Kafka Strimzi HA", "Titre Grafana Kafka HA incorrect.")
+        panels = dashboard.get("panels", [])
+        require(len(panels) >= 10, "Le dashboard Kafka HA doit exposer au moins 10 panneaux.")
+        panel_ids = [panel.get("id") for panel in panels]
+        require(len(panel_ids) == len(set(panel_ids)), "Les identifiants de panneaux Grafana doivent être uniques.")
+        expressions = [
+            target.get("expr", "")
+            for panel in panels
+            for target in panel.get("targets", [])
+        ]
+        for metric in (
+            "kafka_server_replicamanager_underreplicatedpartitions",
+            "kafka_controller_kafkacontroller_activecontrollercount",
+            "kafka_cluster_partition_underminisr",
+            "kafka_consumergroup_lag",
+            "kafka_server_brokertopicmetrics_messagesinpersec_total",
+        ):
+            require(any(metric in expression for expression in expressions),
+                    f"Métrique absente du dashboard Grafana Kafka HA : {metric}.")
 
         print("Strimzi HA validé : Kafka 4.3.2/KRaft, 3 contrôleurs + 3 brokers dédiés.")
         print("PVC zonaux, RF=3/min ISR=2, TLS/SCRAM, ACL ciblées, NetworkPolicy et métriques contrôlés.")
