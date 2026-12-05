@@ -147,6 +147,18 @@ def test_api_auth_denial_alert_is_aligned_between_compose_and_k3s() -> None:
     assert 'status=~"401|403"' in k8s_config
 
 
+
+def test_k8s_grafana_dashboard_provider_reloads_configmap_files() -> None:
+    configmap = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
+        encoding="utf-8"
+    )
+    dashboards_section = configmap.split("  dashboards.yaml: |", maxsplit=1)[1]
+
+    assert "updateIntervalSeconds: 30" in dashboards_section
+    assert "path: /etc/grafana/dashboards" in dashboards_section
+
+
+
 def test_failed_login_probe_uses_an_ephemeral_account_not_business_users() -> None:
     script = (
         REPOSITORY_ROOT / "scripts/simulate_keycloak_failed_login.py"
