@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | Dashboard et requête instantanée API validés ; mode range à diagnostiquer, 20 panneaux `No data` |
+| Interface Grafana | Requêtes instantanées et temporelles API validées ; 20 panneaux `No data`, rendu/provisionnement à diagnostiquer |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -630,4 +630,17 @@ Le 5 décembre 2026, les contrôles suivants ont été exécutés contre l'API G
 **Conclusion intermédiaire :** Grafana charge bien le dashboard attendu, ses références de datasource et les expressions de santé sont correctes, et son backend sait interroger Prometheus en mode instantané. Le diagnostic n'est donc plus compatible avec une panne générale de datasource ou une absence de données. Le mode temporel des panneaux (requêtes range) doit être comparé au test instantané, car les panneaux Time series utilisent normalement une requête sur un intervalle.
 
 **Étape suivante :** exécuter `sum(up)` et `pg_up{job="postgres"}` via `POST /api/ds/query` en mode range (`instant=false`, `range=true`) sur la même période d'une heure. Noter le statut, le nombre de frames et d'échantillons, les premières/dernières valeurs, et toute erreur retournée. Ne modifier aucun panneau ni ressource Kubernetes avant ce résultat.
+
+#### 11.8 Exécution temporelle Grafana — requêtes de santé
+
+Le 5 décembre 2026, les requêtes temporelles ont été exécutées directement via `POST /api/ds/query` avec la datasource `prometheus`, fenêtre `now-1h` à `now`, `instant=false`, `range=true`, intervalle 15 000 ms et maximum 1 000 points.
+
+Résultats :
+- requête `sum(up)` : HTTP global 200, statut de requête 200, aucune erreur, une frame, 241 échantillons ; première valeur 5, dernière valeur 5 ;
+- requête `pg_up{job="postgres"}` : HTTP global 200, statut de requête 200, aucune erreur, une frame, 241 échantillons ; première valeur 1, dernière valeur 1 ;
+- dernier timestamp observé pour les deux : `1796460645000` ms epoch.
+
+**Conclusion :** Grafana sait également exécuter des requêtes Prometheus temporelles et retourner des séries complètes. Les deux expressions correspondent à celles utilisées dans les panneaux de santé du dashboard. L'hypothèse d'une incompatibilité générale du mode range est écartée. La persistance des 20 panneaux `No data` est donc à investiguer côté rendu du panel, provisioning/version du dashboard ou requêtes exactes émises par le navigateur. Aucune modification du dashboard ou des services n'a été effectuée pendant ce contrôle.
+
+**Diagnostic suivant :** comparer le dashboard servi par Grafana et la définition versionnée/provisionnée dans le dépôt (métadonnées `meta`, version du dashboard, dossier, source fichier, configuration du provider et ConfigMap des dashboards). Si les définitions concordent, utiliser l'Inspecteur de requête d'un panneau dans le navigateur pour relever la requête exacte, sa réponse et toute erreur Grafana/JavaScript associée. Ne pas modifier le dashboard ni appliquer de ConfigMap supplémentaire avant cette comparaison.
 
