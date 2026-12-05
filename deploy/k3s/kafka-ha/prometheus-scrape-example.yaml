@@ -1,0 +1,32 @@
+# Exemple à intégrer dans scrape_configs du Prometheus déployé sur K3s.
+# Nécessite un ServiceAccount/RBAC autorisant get/list/watch sur Pods et Namespaces.
+- job_name: pme-kafka-strimzi
+  kubernetes_sd_configs:
+    - role: pod
+  relabel_configs:
+    - source_labels: [__meta_kubernetes_namespace]
+      action: keep
+      regex: pme-messaging
+    - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+      action: keep
+      regex: "true"
+    - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
+      action: replace
+      target_label: __address__
+      regex: ([^;]+);(\d+)
+      replacement: $1:$2
+    - source_labels: [__meta_kubernetes_pod_label_strimzi_io_cluster]
+      target_label: strimzi_io_cluster
+    - source_labels: [__meta_kubernetes_namespace]
+      target_label: namespace
+
+# Kafka Exporter publie aussi son endpoint de lag sur le Service Strimzi dédié.
+- job_name: pme-kafka-exporter
+  static_configs:
+    - targets:
+        - pme-kafka-kafka-exporter.pme-messaging.svc.cluster.local:9404
+  relabel_configs:
+    - target_label: namespace
+      replacement: pme-messaging
+    - target_label: strimzi_io_cluster
+      replacement: pme-kafka
