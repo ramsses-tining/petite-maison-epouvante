@@ -1,0 +1,324 @@
+# Journal de recette progressive — Codespaces et K3s
+
+- **Projet :** La Petite Maison de l'Épouvante
+- **Dépôt :** `ramsses-tining/petite-maison-epouvante`
+- **Branche de suivi :** `docs/recette-journal-codespaces-k3s`
+- **Branche de référence :** `develop`
+- **Date de la première campagne :** 5 décembre 2026
+- **Périmètre :** recette manuelle du prototype dans GitHub Codespaces, Docker et le cluster K3d/K3s local.
+- **Règle de conservation :** ce document est complété au fil des retours de test. Il ne remplace pas le runbook procédural `docs/31-recette-complete-codespaces-k3s.md`.
+
+> Les heures techniques recopiées depuis les journaux des conteneurs sont en UTC. Les heures affichées par la boutique sont celles du navigateur (Europe/Paris). Aucune valeur de mot de passe, aucun jeton et aucun secret ne doivent être copiés dans ce journal.
+
+## 1. Objectif et méthode
+
+Cette recette vérifie progressivement le parcours client, les stocks, les commandes, l'authentification, les événements asynchrones Kafka et la supervision. On distingue systématiquement :
+- les contrôles effectivement exécutés et leurs preuves ;
+- les anomalies rencontrées et leur diagnostic ;
+- les contrôles restant à effectuer.
+
+Les commandes de lecture seule sont privilégiées. Les actions modifiant les données (commande, stock, message Kafka de test) sont annoncées avant exécution. Le cluster, ses PVC et les données de démonstration doivent être conservés. Ne pas exécuter `k3d cluster delete`, `docker compose down -v`, de suppression de PVC, ni relancer aveuglément le script complet après modification des stocks.
+
+## 2. Environnement constaté
+
+### 2.1 Outils et cluster
+
+| Élément | Valeur observée |
+|---|---|
+| Environnement | GitHub Codespaces, Linux |
+| Python | 3.12.16 |
+| Docker Engine | 29.10.1-1 |
+| Docker Compose | v2.40.3 |
+| kubectl installé par le script | v1.32.13 |
+| k3d | v5.9.0 |
+| Cluster | `pme-demo` |
+| Contexte kubectl | `k3d-pme-demo` |
+| Nœud | `k3d-pme-demo-server-0`, Ready |
+| K3s | v1.32.13+k3s1 |
+| Topologie | un serveur, aucun agent |
+| PostgreSQL / Kafka | instances uniques dans ce laboratoire |
+
+Ce laboratoire est une démonstration locale à un seul nœud. Il ne constitue pas un déploiement HA ou une plateforme de production.
+
+### 2.2 Services et stockage
+
+Au contrôle de l'étape 4 :
+- les Deployments API, frontend, Grafana, Kafka-related workers, PostgreSQL exporter et Prometheus étaient prêts (1/1) ;
+- les StatefulSets PostgreSQL, Keycloak et Kafka étaient prêts (1/1) ;
+- les cinq Jobs d'initialisation/migration observés étaient terminés ;
+- les PVC PostgreSQL (2 Gi), Kafka (1 Gi) et Keycloak (512 Mi) étaient tous `Bound`, StorageClass `local-path`, accès `ReadWriteOnce` ;
+- les Services observés étaient en ClusterIP, sans Ingress ni LoadBalancer.
+
+Le consommateur d'audit avait deux redémarrages au relevé initial ; voir l'analyse des démarrages en section 7.
+
+### 2.3 Accès web ouverts
+
+Les cinq URL générées par `scripts/k8s-demo.sh` ont été déclarées accessibles par l'utilisateur :
+- Boutique : port 5173 ;
+- Keycloak : port 8081 ;
+- API : port 8000 ;
+- Grafana : port 3000 ;
+- Prometheus : port 9090.
+
+**Attention :** l'accessibilité des URL n'est pas équivalente à une vérification graphique complète. Les interfaces Web Prometheus et Grafana, ainsi que la console d'administration Keycloak, restent à parcourir dans les étapes dédiées. L'utilisateur n'a pas encore effectué ces connexions/visites dans cette campagne. La connexion OIDC du compte client à la boutique, elle, a bien été validée.
+
+## 3. Journal chronologique des contrôles
+
+### Étape 0 — synchronisation Git
+
+<badge>Validée</badge>
+
+- Dépôt initial propre sur `main`.
+- Bascule sur `develop`, puis `git pull --ff-only origin develop`.
+- Branche locale alignée sur `origin/develop`.
+- Commit de référence constaté : `127d0a3a117e2188de440506c7242a98914f2636`, fusion de la PR #123 qui apporte le runbook de recette.
+
+### Étape 1 — prérequis locaux
+
+<badge>Validée</badge>
+
+Les commandes de diagnostic ont confirmé Linux, Python 3.12.16, curl, sha256sum, Docker Engine et Docker Compose disponibles. `bash scripts/k8s-demo.sh help` répond correctement.
+
+### Étape 2 — état initial et ports
+
+<badge>Partiellement validée</badge>
+
+- `docker ps` ne montrait aucun conteneur actif avant le lancement du laboratoire.
+- Les ports 5173, 8081, 8000, 3000 et 9090 étaient libres.
+- `docker compose --profile observability ps` n'a pas pu afficher l'état Compose : interpolation bloquée par la variable `POSTGRES_PASSWORD` absente dans `.env`.
+- Aucun service Compose n'a été lancé et aucun fichier `.env` n'a été modifié. C'est distinct du déploiement K3s, qui a ensuite démarré avec les secrets générés par le script de bootstrap.
+
+### Étape 3 — lancement du laboratoire K3s
+
+<badge>Validée</badge>
+
+`bash scripts/k8s-demo.sh` s'est terminé avec succès :
+- cluster `pme-demo` créé et contexte `k3d-pme-demo` configuré ;
+- namespace, Secret et ConfigMaps créés ;
+- PostgreSQL, Keycloak et Kafka démarrés ;
+- migrations, configuration Keycloak, comptes de démonstration, initialisation Kafka et initialisation exporter exécutées ;
+- API, frontend, relais Outbox, consommateur d'audit, Prometheus et Grafana déployés ;
+- les vérifications automatiques finales ont réussi : PostgreSQL joignable, OIDC HTTP 200, catalogue (3 produits), magasins Paris/Lyon, stock initial vérifié pour `PME-DEMO-001` à Paris (8), quatre cibles Prometheus UP.
+
+**Précaution importante :** le script comporte une assertion sur le stock de démonstration `PME-DEMO-001` à Paris égal à 8. Le seed ne réinitialise pas nécessairement les stocks modifiés après les tests. Après les commandes ou ajustements de stock, ne pas relancer le script complet sans vérifier/adapter ce contrôle. `bash scripts/k8s-demo.sh status` est le contrôle non destructif à privilégier.
+
+### Étape 4 — ressources Kubernetes
+
+<badge>Validée</badge>
+
+- Nœud Ready.
+- Deployments attendus 1/1.
+- StatefulSets PostgreSQL, Keycloak et Kafka 1/1.
+- Cinq Jobs observés en état Complete.
+- PVC PostgreSQL, Kafka et Keycloak tous Bound.
+- Services internes ClusterIP.
+
+Le consommateur d'audit affichait deux redémarrages au moment du contrôle ; le Pod était néanmoins Running 1/1.
+
+### Étape 5 — santé HTTP et OIDC
+
+<badge>Validée</badge>
+
+Contrôles exécutés :
+- API `/health` : `status=ok`.
+- API `/ready` : `status=ok`, base `ok`.
+- Découverte OIDC du realm `pme` : réponse valide et issuer public Keycloak.
+- Grafana `/api/health` : base de données disponible.
+- Prometheus `/-/ready` : prêt.
+- Frontend : HTTP 200.
+
+### Étape 6 — accès navigateur
+
+<badge>Partiellement validée</badge>
+
+- L'utilisateur a confirmé que les cinq URL publiées étaient accessibles et que la boutique affichait le catalogue.
+- Une URL de test OIDC a d'abord échoué avec `Invalid parameter: redirect_uri`, car le paramètre de suivi `utm_source=chatgpt.com` avait été ajouté à la valeur de `redirect_uri`. L'ouverture de l'adresse publique propre, sans ce paramètre ajouté, a permis d'accéder à la boutique.
+- Le compte client a ensuite pu se connecter avec Keycloak (voir étape 7).
+- Le réglage de visibilité Private des ports Codespaces reste à confirmer explicitement.
+- La visite de la console d'administration Keycloak, de l'interface Prometheus et de Grafana reste à effectuer plus tard ; aucune conclusion de recette visuelle n'est tirée de simples réponses HTTP/API.
+
+### Étape 7 — parcours client et commande
+
+<badge>Validée pour le parcours nominal testé</badge>
+
+Connexion :
+- compte : `client-demo` ;
+- realm : `pme` ;
+- rôle métier observé : `customer` ;
+- la zone client « Mes commandes » était accessible ;
+- aucun accès d'administration n'était affiché pour ce compte.
+
+Commande manuelle du 5 décembre 2026 :
+- magasin : Boutique Lyon Centre ;
+- `PME-DEMO-002 — La Nuit des corbeaux` : 2 × 14,50 € = 29,00 € ;
+- `PME-DEMO-001 — Le Grimoire des ombres` : 3 × 19,90 € = 59,70 € ;
+- total : 5 articles, 88,70 € ;
+- identifiant de commande : `21800153-e192-4002-b1f9-b3d5c0944210` ;
+- statut : « En attente de paiement » ;
+- aucun paiement bancaire réel ;
+- le panier a été vidé après validation ;
+- la commande apparaît dans « Mes commandes » du compte `client-demo` ;
+- les deux produits précédemment disponibles à Lyon étaient affichés épuisés après la commande.
+
+La décrémentation du stock est cohérente avec les quantités commandées. Aucun second clic de confirmation n'a été nécessaire.
+
+### Étape 8 — parcours administrateur
+
+<badge>À faire</badge>
+
+À effectuer avec le compte de démonstration `admin-demo` :
+- vérifier le rôle `admin` ;
+- accéder à l'interface d'administration ;
+- créer un SKU de test unique ;
+- contrôler l'ajout de stock et le journal des mouvements (acteur, motif, delta, avant/après) ;
+- modifier une donnée du produit ;
+- désactiver le produit et vérifier qu'il n'est plus commandable ;
+- terminer en laissant le produit de test désactivé, sans suppression physique.
+
+Le test du rôle client seul ne valide pas les autorisations administrateur.
+
+### Étape 9 — flux Kafka / Transactional Outbox
+
+<badge>Validée pour publication, consommation et idempotence nominales</badge>
+
+#### 9.1 Événement de la commande client
+
+Identifiant d'événement :
+`e2b75b7e-17db-4545-ab74-0532a82a087e`
+
+Résultats des logs :
+- le relais a publié **1 événement** dans `orders.created.v1` ;
+- le consommateur a écrit `Événement de commande audité` pour ce même `event_id`.
+
+Contrôle direct PostgreSQL, via les modèles de l'application :
+- ligne présente dans `outbox_events` ;
+- `event_type=order.created` ;
+- `published_at=2026-12-05 06:42:09.094405+00:00` ;
+- `attempts=1` ;
+- `last_error` vide ;
+- ligne présente dans `order_event_audit` ;
+- `consumed_at=2026-12-05 06:42:09.221336+00:00`.
+
+L'audit a été persisté environ 127 ms après la publication observée. La chaîne commande → Outbox PostgreSQL → Kafka → consommateur → audit PostgreSQL est donc prouvée pour cette commande.
+
+#### 9.2 Test de déduplication
+
+Le même événement a été republié manuellement deux fois dans `orders.created.v1`, avec son `event_id` d'origine. Le consommateur a écrit deux fois :
+`Événement déjà traité event_id=e2b75b7e-17db-4545-ab74-0532a82a087e`.
+
+Vérification en base :
+- `AUDIT_ROWS_FOR_EVENT: 1`.
+
+Vérification Prometheus :
+- `pme_order_events_duplicated_total = 2`.
+
+**Résultat :** deux doublons détectés, une seule ligne d'audit. Le consommateur idempotent fonctionne sur ce scénario.
+
+#### 9.3 Test Dead Letter Queue
+
+Un message volontairement invalide (JSON UTF-8 incomplet) a été envoyé avec une clé de test unique dans `orders.created.v1`.
+
+Résultats :
+- topic DLQ accessible, 3 partitions assignées ;
+- message envoyé sur le topic principal ;
+- message retrouvé dans `orders.created.dlq.v1` ;
+- header `x-source-topic=orders.created.v1` ;
+- motif : `Le message n'est pas un document JSON UTF-8 valide.`.
+
+La métrique semblait initialement rester à 0 dans la première requête Prometheus, immédiatement après l'envoi. Le contrôle complémentaire a établi :
+- exporter direct du consommateur : `pme_order_events_dead_lettered_total 1.0` ;
+- après le scrape suivant (intervalle Prometheus configuré à 15 s), Prometheus : `pme_order_events_dead_lettered_total = 1`.
+
+**Résultat :** routage DLQ et métrique Prometheus validés. Le délai était cohérent avec l'intervalle de scrape ; pas d'anomalie persistante détectée.
+
+#### 9.4 Incidents de démarrage à conserver
+
+Les journaux initiaux ont mis en évidence deux courses au démarrage :
+1. À 06:11:26 UTC, le relais a essayé de lire `outbox_events` avant que la table ne soit disponible ; PostgreSQL a répondu `UndefinedTable`. Le relais a ensuite continué à tourner et l'événement de la commande a été publié plus tard. Au moment du vrai événement, `attempts=1` et aucune erreur n'était enregistrée.
+2. Une ancienne instance du consommateur, à 06:11 UTC, n'a pas pu joindre Kafka pendant le démarrage (`ECONNREFUSED` répété, puis `KafkaTimeoutError`). Une instance ultérieure a rejoint le consumer group et a traité la commande. Le Pod avait deux redémarrages lors du premier relevé ; les logs `--previous` expliquent au moins une instance arrêtée, pas nécessairement les deux.
+
+Ces événements ne remettent pas en cause le traitement nominal observé, mais montrent que l'ordre de démarrage et le comportement de reprise méritent une vérification et éventuellement une amélioration. Ne pas masquer ces incidents dans le rapport final.
+
+### Étape 10 — Prometheus
+
+<badge>Partiellement validée par API/exporter</badge>
+
+Déjà contrôlé :
+- Prometheus est prêt ;
+- les quatre cibles attendues étaient UP au lancement ;
+- l'API Prometheus confirme `pme_order_events_duplicated_total=2` ;
+- l'exporter du consommateur confirme `pme_order_events_dead_lettered_total=1` ;
+- Prometheus confirme ensuite cette dernière valeur à 1 après le scrape suivant ;
+- `scrape_interval=15s` dans la configuration K3s.
+
+À faire dans l'interface Web :
+- ouvrir la page Targets et vérifier les cibles attendues ;
+- ouvrir Alerts et contrôler les règles chargées ;
+- consulter les métriques Kafka processed/duplicated/retried/dead-lettered/lag ;
+- prendre note de toute cible DOWN ou d'une alerte inattendue.
+
+### Étape 11 — Grafana
+
+<badge>À faire</badge>
+
+À faire dans l'interface Web avec le compte technique Grafana :
+- se connecter ;
+- vérifier la source Prometheus ;
+- ouvrir le tableau de bord PME ;
+- contrôler les panneaux santé des services, PostgreSQL, HTTP et Kafka ;
+- observer les panneaux retries, DLQ et consumer lag lorsqu'ils disposent de données.
+
+Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoire.
+
+### Étape 12 — interface 3D, responsive et accessibilité
+
+<badge>À faire</badge>
+
+À tester sur ordinateur et écran mobile :
+- page d'accueil et page produit avec rendu 3D ;
+- comportement de repli si WebGL indisponible ;
+- affichage vers 390 px ;
+- préférence de réduction des animations ;
+- contrôles clavier et lisibilité.
+
+### Étape 13 — clôture de la recette et préservation
+
+<badge>À faire</badge>
+
+- compléter ce journal avec les preuves et anomalies finales ;
+- contrôler une dernière fois l'état des Pods et Services ;
+- utiliser `bash scripts/k8s-demo.sh status` ;
+- arrêter proprement les port-forwards et mettre en pause le cluster via `bash scripts/k8s-demo.sh stop` si la session est terminée ;
+- ne pas supprimer le cluster, les PVC ou les données persistantes ;
+- préparer ensuite une PR documentaire vers `develop` pour revue utilisateur.
+
+## 4. Synthèse d'avancement
+
+| Domaine | État au 5 décembre 2026 |
+|---|---|
+| Prérequis et lancement K3s | Validés |
+| Ressources, PVC et santé HTTP | Validés |
+| Accès boutique et OIDC client | Validés |
+| Commande client et stock | Validés sur un scénario nominal |
+| Droits et parcours administrateur | À faire |
+| Outbox → Kafka → audit PostgreSQL | Validé sur la commande test |
+| Déduplication | Validée : 2 doublons, 1 ligne d'audit |
+| DLQ | Validée : message isolé et métrique à 1 |
+| Prometheus API / exporter | Validés pour les métriques testées |
+| Interface Prometheus | À faire |
+| Interface Grafana | À faire |
+| Console Keycloak Admin | À faire |
+| 3D / mobile / accessibilité | À faire |
+| Reprise après indisponibilité et retries | À faire |
+
+## 5. Règles pour les prochaines mises à jour
+
+À chaque nouveau retour :
+1. consigner la commande ou l'action réellement exécutée ;
+2. noter le résultat observé, sans extrapoler ;
+3. classer le contrôle Validé / Partiel / À faire / Échec ;
+4. ajouter les anomalies, leur impact et les vérifications requises ;
+5. mettre à jour la synthèse ;
+6. conserver cette branche comme branche de documentation jusqu'à la PR finale.
+
+Aucune modification applicative n'est incluse dans cette branche à ce stade : son objectif est de conserver la trace de la recette manuelle.
