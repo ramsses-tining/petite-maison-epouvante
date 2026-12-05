@@ -12,9 +12,31 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "deploy/k3s/app-runtime"
 EXPECTED_IMAGE = (
     "ghcr.io/ramsses-tining/petite-maison-epouvante-api:"
-    "sha-ed593c3fd96c17848cfe0cbdd2acc28587458e20"
-    "@sha256:775bb9d0d215c90cb94edab78525750eb6ee1cab36aaa3ec62293849ea9b0617"
+    "sha-c26f973fe96d584f9ec87682a6a2c77d053ed122"
+    "@sha256:dacef1c8cd368cc3d606394c16f9795e135de395c46e18fc0435f538799a1371"
 )
+HEALTH_PORT = 9108
+METRICS_PORT = 9109
+EXPECTED_PROBES = {
+    "startupProbe": {
+        "path": "/health/live",
+        "periodSeconds": 2,
+        "timeoutSeconds": 2,
+        "failureThreshold": 60,
+    },
+    "readinessProbe": {
+        "path": "/health/ready",
+        "periodSeconds": 5,
+        "timeoutSeconds": 2,
+        "failureThreshold": 2,
+    },
+    "livenessProbe": {
+        "path": "/health/live",
+        "periodSeconds": 20,
+        "timeoutSeconds": 2,
+        "failureThreshold": 3,
+    },
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -25,6 +47,36 @@ def require(condition: bool, message: str) -> None:
 def load_yaml(path: Path) -> list[dict]:
     documents = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
     return [document for document in documents if document]
+
+
+def validate_health_probes(container: dict, expected_name: str) -> None:
+    """Contrôler le port de santé et les délais des probes Kubernetes."""
+    ports = {
+        item.get("name"): item.get("containerPort")
+        for item in container.get("ports", [])
+    }
+    expected_ports = {"health": HEALTH_PORT}
+    if expected_name == "order-audit-consumer":
+        expected_ports["metrics"] = METRICS_PORT
+    require(
+        ports == expected_ports,
+        f"{expected_name}: ports attendus {expected_ports}, reçus {ports}.",
+    )
+
+    for probe_name, expected in EXPECTED_PROBES.items():
+        probe = container.get(probe_name, {})
+        http_get = probe.get("httpGet", {})
+        require(
+            http_get.get("path") == expected["path"]
+            and http_get.get("port") == "health"
+            and http_get.get("scheme", "HTTP") == "HTTP",
+            f"{expected_name}: cible HTTP incorrecte pour {probe_name}.",
+        )
+        for field in ("periodSeconds", "timeoutSeconds", "failureThreshold"):
+            require(
+                probe.get(field) == expected[field],
+                f"{expected_name}: {probe_name}.{field} doit valoir {expected[field]}.",
+            )
 
 
 def validate_deployment(deployment: dict, expected_name: str, expected_user: str, expected_secret: str) -> None:
@@ -64,6 +116,7 @@ def validate_deployment(deployment: dict, expected_name: str, expected_user: str
     require(len(containers) == 1, f"{expected_name}: un conteneur applicatif attendu.")
     container = containers[0]
     require(container.get("image") == EXPECTED_IMAGE, f"{expected_name}: image API non épinglée sur le digest CI attendu.")
+    validate_health_probes(container, expected_name)
     container_security = container.get("securityContext", {})
     require(container_security.get("allowPrivilegeEscalation") is False, f"{expected_name}: privilege escalation interdite.")
     require(container_security.get("readOnlyRootFilesystem") is True, f"{expected_name}: root filesystem en lecture seule requis.")
@@ -151,10 +204,14 @@ def main() -> int:
         require(
             any(
                 service.get("metadata", {}).get("name") == "order-audit-consumer"
-                and service.get("spec", {}).get("ports", [{}])[0].get("port") == 9109
+                and any(
+                    port.get("port") == METRICS_PORT
+                    and port.get("targetPort") == "metrics"
+                    for port in service.get("spec", {}).get("ports", [])
+                )
                 for service in services
             ),
-            "Service de métriques du consommateur absent.",
+            "Service de métriques du consommateur absent ou mal raccordé.",
         )
 
         budgets = load_yaml(BASE / "disruption-budgets.yaml")
@@ -170,6 +227,17 @@ def main() -> int:
         require(len(policies) == 1 and policies[0].get("kind") == "NetworkPolicy", "NetworkPolicy applicative requise.")
         policy = policies[0]
         require(policy.get("spec", {}).get("policyTypes") == ["Egress"], "La politique doit limiter l'egress uniquement.")
+        selector = policy.get("spec", {}).get("podSelector", {})
+        expressions = selector.get("matchExpressions", [])
+        require(
+            selector.get("matchLabels", {}) == {}
+            and len(expressions) == 1
+            and expressions[0].get("key") == "app.kubernetes.io/name"
+            and expressions[0].get("operator") == "In"
+            and set(expressions[0].get("values", []))
+            == {"outbox-relay", "order-audit-consumer"},
+            "La NetworkPolicy doit sélectionner uniquement les deux workers Kafka.",
+        )
         rendered_policy = (BASE / "network-policy.yaml").read_text(encoding="utf-8")
         for expected in ("pme-messaging", "pme-data", "kube-system", "9093", "5432", "kube-dns"):
             require(expected in rendered_policy, f"Autorisation réseau attendue absente : {expected}.")
@@ -181,7 +249,7 @@ def main() -> int:
         apply_script = (ROOT / "scripts/apply_k3s_app_runtime.sh").read_text(encoding="utf-8")
         require("PME_KUBE_CONTEXT" in apply_script and "check_k3s_app_runtime.py" in apply_script, "Le script d'application doit imposer le contexte et le préflight.")
 
-        print("K3s app-runtime validé : deux workers, image par digest, deux zones, PDB, réseau restreint et Secrets hors Git.")
+        print("K3s app-runtime validé : digest API, probes HTTP 9108, métriques 9109, deux zones, PDB, réseau worker-only et Secrets hors Git.")
         print("Les manifests ne déploient ni API/Keycloak de production ni cluster externe.")
         return 0
     except (OSError, AttributeError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:

@@ -299,11 +299,21 @@ La couche K3s applicative a maintenant ses premiers manifests dans deploy/k3s/ap
 
 La recette d'installation est décrite dans docs/34-k3s-workers-applicatifs.md. La CI valide les manifests et les scripts, mais **aucun Pod de cette couche n'a été déployé sur un cluster K3s hébergé**. Les connexions Kafka/PG, refus ACL, tests de reprise et bascules restent à exécuter sur la cible réelle.
 
-L'API, le frontend, Keycloak production, l'Ingress et les probes de santé spécifiques aux workers restent des lots distincts. Le port de métriques du consommateur n'est pas assimilé à une sonde de disponibilité Kafka.
+L'API, le frontend, Keycloak de production et l'Ingress restent des lots distincts. Les probes des deux workers Kafka sont intégrées à la couche `app-runtime` et utilisent l'image API publiée par la CD sur le commit `c26f973fe96d584f9ec87682a6a2c77d053ed122`. Le port de métriques du consommateur n'est pas assimilé à une sonde de disponibilité Kafka.
 
 
 ## Endpoint de santé des workers — évolution du 5 décembre 2026
 
 Le code applicatif des workers expose désormais /health/live et /health/ready sur le port 9108, séparément des métriques Prometheus. La readiness du relais vérifie Kafka et PostgreSQL ; celle du consommateur vérifie l'affectation du consumer group, PostgreSQL et les topics retry/DLQ.
 
-La mise à jour des probes dans les Deployments est volontairement différée jusqu'à la publication par la CD d'une image API contenant ce code. La PR suivante devra épingler le digest OCI de cette nouvelle image avant d'activer les probes, afin de ne pas configurer un port absent de l'image actuellement référencée.
+La CD GHCR a publié le 5 décembre 2026 l'image API multi-architecture (linux/amd64 et linux/arm64) construite depuis le commit fusionné `c26f973fe96d584f9ec87682a6a2c77d053ed122` :
+- tag de traçabilité : `sha-c26f973fe96d584f9ec87682a6a2c77d053ed122` ;
+- digest OCI : `sha256:dacef1c8cd368cc3d606394c16f9795e135de395c46e18fc0435f538799a1371` ;
+- provenance de build attestée par GitHub Actions.
+
+Les deux Deployments `outbox-relay` et `order-audit-consumer` référencent ce digest immuable et configurent les probes Kubernetes :
+- `startupProbe` : `GET /health/live`, période 2 s, seuil 60 échecs ;
+- `readinessProbe` : `GET /health/ready`, période 5 s, seuil 2 échecs ;
+- `livenessProbe` : `GET /health/live`, période 20 s, seuil 3 échecs.
+
+Le serveur HTTP des workers écoute sur le port Pod 9108. Le port Prometheus du consommateur reste 9109 et reste le seul port publié par son Service. La NetworkPolicy egress ne sélectionne que les Pods nommés `outbox-relay` et `order-audit-consumer`, afin de ne pas restreindre de futurs workloads API ou Keycloak. La CI valide la configuration et le digest ; **aucun worker n'a encore été appliqué à un cluster K3s hébergé**.
