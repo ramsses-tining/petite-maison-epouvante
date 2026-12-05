@@ -55,9 +55,11 @@ Le cluster Strimzi doit être Ready et les deux KafkaUser doivent être Ready da
 
 Depuis un poste d'administration muni d'un kubeconfig vers la cible approuvée :
 
-~~~
+~~~bash
+kubectl config get-contexts
+export PME_KUBE_CONTEXT="<nom-exact-du-contexte-k3s-ha-approuve>"
 python3 scripts/check_k3s_kafka_clients.py
-PME_KUBE_CONTEXT=<contexte-ha-approuve> bash scripts/sync_k3s_kafka_client_secrets.sh
+PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/sync_k3s_kafka_client_secrets.sh
 ~~~
 
 Le script a les paramètres suivants, avec les valeurs cibles par défaut :
@@ -69,12 +71,12 @@ Le script a les paramètres suivants, avec les valeurs cibles par défaut :
 
 Il est idempotent : une exécution après rotation met à jour les Secrets cible avec les nouvelles valeurs. Il n'affiche pas les données des Secrets. Il ne crée ni KafkaUser, ni cluster Kafka, ni volume, ni worker.
 
-Vérifier uniquement les métadonnées et les noms de Secrets, sans afficher leur contenu :
+Vérifier uniquement les métadonnées et les noms de Secrets sur le contexte HA sélectionné, sans afficher leur contenu :
 
 ~~~
-kubectl get configmap pme-kafka-client-config -n pme-app
-kubectl get secrets pme-kafka-cluster-ca pme-kafka-outbox-relay pme-kafka-order-audit-consumer -n pme-app
-kubectl get kafka,kafkauser -n pme-messaging
+kubectl --context "$PME_KUBE_CONTEXT" get configmap pme-kafka-client-config -n pme-app
+kubectl --context "$PME_KUBE_CONTEXT" get secrets pme-kafka-cluster-ca pme-kafka-outbox-relay pme-kafka-order-audit-consumer -n pme-app
+kubectl --context "$PME_KUBE_CONTEXT" get kafka,kafkauser -n pme-messaging
 ~~~
 
 Ne pas utiliser kubectl get secret -o yaml, kubectl describe secret, printenv ou une commande shell qui affiche les valeurs en terminal ou les enregistre dans un historique.
@@ -124,7 +126,7 @@ Le contrat de montage de cet exemple est maintenant appliqué dans deploy/k3s/ap
 
 Les clients lisent le fichier de mot de passe lors de leur création. Après rotation du mot de passe KafkaUser ou de la CA :
 1. attendre que les ressources Strimzi soient Ready ;
-2. relancer bash scripts/sync_k3s_kafka_client_secrets.sh ;
+2. relancer `PME_KUBE_CONTEXT="$PME_KUBE_CONTEXT" bash scripts/sync_k3s_kafka_client_secrets.sh` ;
 3. redémarrer les Pods relais et consommateur pour reconstruire les clients avec les nouvelles valeurs ;
 4. vérifier les logs sans afficher les credentials, les métriques et le consumer lag.
 

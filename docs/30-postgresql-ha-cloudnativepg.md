@@ -54,6 +54,17 @@ Ne déployer cette couche que sur le vrai cluster K3s HA, après vérification d
 
 Le manifeste ne crée volontairement pas la StorageClass. Sa configuration dépend du fournisseur et de la région d'hébergement. La valeur `pme-ha-block` est un contrat d'intégration, pas le nom d'un CSI générique.
 
+### Contexte Kubernetes obligatoire
+
+Avant toute commande qui contacte un cluster, liste les contextes disponibles puis sélectionne explicitement celui de la cible HA approuvée :
+
+```bash
+kubectl config get-contexts
+export PME_KUBE_CONTEXT="<nom-exact-du-contexte-k3s-ha-approuve>"
+```
+
+Les installateurs, préflights et scripts d'application refusent de démarrer sans cette variable. Ils passent tous `--context "$PME_KUBE_CONTEXT"` à kubectl et ne modifient jamais le contexte actif du poste.
+
 ## 4. Installer les opérateurs
 
 Sur une machine d'administration disposant de `kubectl`, `curl`, `sha256sum` et d'un accès au cluster :
@@ -73,25 +84,26 @@ Il ne crée ni PVC, ni StorageClass, ni bucket, ni identifiants, ni Cluster Post
 
 ## 5. Préparer les secrets (hors Git)
 
-Le namespace `pme-data` est créé par les manifests. Pour initialiser les identifiants applicatifs, créer le Secret CNPG attendu avec les clés `username` et `password`. Les valeurs ci-dessous doivent être injectées depuis le coffre, jamais saisies dans l'historique shell :
+Le namespace `pme-data` est créé par les manifests. Pour initialiser les identifiants applicatifs, créer le Secret CNPG attendu avec les clés `username` et `password`. Les fichiers doivent être matérialisés temporairement depuis le coffre, avec des permissions restrictives (répertoire 0700, fichiers 0600). Ne passe jamais les valeurs avec `--from-literal`, dans une variable exportée ou dans l'historique shell :
+
+~~~bash
+: "${PME_SECRET_FILES_DIR:?Fournis le répertoire temporaire alimenté depuis le coffre}"
+kubectl --context "$PME_KUBE_CONTEXT" create namespace pme-data
+kubectl --context "$PME_KUBE_CONTEXT" create secret generic pme-postgres-app -n pme-data \
+  --from-file=username="$PME_SECRET_FILES_DIR/postgres-username" \
+  --from-file=password="$PME_SECRET_FILES_DIR/postgres-password"
+~~~
+
+Créer deux secrets distincts pour le stockage objet à partir des fichiers du coffre. La clé de restauration ne doit avoir que des droits de lecture sur le préfixe de backup/WAL ; la clé d'écriture doit avoir les droits d'archivage nécessaires et être limitée au préfixe PostgreSQL :
 
 ```bash
-kubectl create namespace pme-data
-kubectl create secret generic pme-postgres-app -n pme-data \
-  --from-literal=username='<valeur-du-coffre>' \
-  --from-literal=password='<valeur-du-coffre>'
-```
+kubectl --context "$PME_KUBE_CONTEXT" create secret generic pme-postgres-s3-write -n pme-data \
+  --from-file=ACCESS_KEY_ID="$PME_SECRET_FILES_DIR/s3-write-access-key-id" \
+  --from-file=ACCESS_SECRET_KEY="$PME_SECRET_FILES_DIR/s3-write-access-secret-key"
 
-Créer deux secrets distincts pour le stockage objet. La clé de restauration ne doit avoir que des droits de lecture sur le préfixe de backup/WAL ; la clé d'écriture doit avoir les droits d'archivage nécessaires et être limitée au préfixe PostgreSQL :
-
-```bash
-kubectl create secret generic pme-postgres-s3-write -n pme-data \
-  --from-literal=ACCESS_KEY_ID='<valeur-du-coffre>' \
-  --from-literal=ACCESS_SECRET_KEY='<valeur-du-coffre>'
-
-kubectl create secret generic pme-postgres-s3-read -n pme-data \
-  --from-literal=ACCESS_KEY_ID='<valeur-du-coffre>' \
-  --from-literal=ACCESS_SECRET_KEY='<valeur-du-coffre>'
+kubectl --context "$PME_KUBE_CONTEXT" create secret generic pme-postgres-s3-read -n pme-data \
+  --from-file=ACCESS_KEY_ID="$PME_SECRET_FILES_DIR/s3-read-access-key-id" \
+  --from-file=ACCESS_SECRET_KEY="$PME_SECRET_FILES_DIR/s3-read-access-secret-key"
 ```
 
 Pour la production, préfère External Secrets/Secrets Store CSI ou une injection depuis le gestionnaire de secrets du fournisseur plutôt que de conserver des clés durables dans les commandes d'administration. Si le fournisseur S3-compatible n'est pas AWS S3, configure `endpointURL` (et le style d'adressage si nécessaire) dans les deux ressources `ObjectStore`.
@@ -121,11 +133,11 @@ Le service d'écriture CNPG est `pme-postgres-ha-rw.pme-data.svc` (port 5432). L
 ## 7. Contrôles après déploiement
 
 ```bash
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get storageclass pme-ha-block
-kubectl get cluster,objectstore,scheduledbackup -n pme-data
-kubectl get pods,pvc -n pme-data -o wide
-kubectl cnpg status -n pme-data pme-postgres-ha
+kubectl --context "$PME_KUBE_CONTEXT" get nodes -L topology.kubernetes.io/zone
+kubectl --context "$PME_KUBE_CONTEXT" get storageclass pme-ha-block
+kubectl --context "$PME_KUBE_CONTEXT" get cluster,objectstore,scheduledbackup -n pme-data
+kubectl --context "$PME_KUBE_CONTEXT" get pods,pvc -n pme-data -o wide
+kubectl --context "$PME_KUBE_CONTEXT" cnpg status -n pme-data pme-postgres-ha
 ```
 
 Critères attendus :
@@ -143,16 +155,16 @@ Une ressource `Cluster` acceptée par l'API ne constitue pas un test de disponib
 Avec le plugin kubectl CNPG installé :
 
 ```bash
-kubectl cnpg backup -n pme-data pme-postgres-ha \
+kubectl --context "$PME_KUBE_CONTEXT" cnpg backup -n pme-data pme-postgres-ha \
   --method=plugin \
   --plugin-name=barman-cloud.cloudnative-pg.io
 ```
 
-Vérifier le résultat via `kubectl get backups -n pme-data` et vérifier dans le bucket la présence de la sauvegarde de base et des WAL archivés. Le cycle quotidien reste géré par `ScheduledBackup`.
+Vérifier le résultat via `kubectl --context "$PME_KUBE_CONTEXT" get backups -n pme-data` et vérifier dans le bucket la présence de la sauvegarde de base et des WAL archivés. Le cycle quotidien reste géré par `ScheduledBackup`.
 
 ## 9. Restaurer dans un nouveau cluster
 
-Le manifeste `deploy/k3s/postgres-ha/recovery/cluster-restore-example.yaml` est séparé du déploiement normal. Il ne sera jamais appliqué par `kubectl apply -k deploy/k3s/postgres-ha`.
+Le manifeste `deploy/k3s/postgres-ha/recovery/cluster-restore-example.yaml` est séparé du déploiement normal. Il ne sera jamais appliqué par `kubectl --context "$PME_KUBE_CONTEXT" apply -k deploy/k3s/postgres-ha`.
 
 Avant une restauration :
 - vérifier que le bucket contient un base backup complet et une chaîne WAL continue ;
@@ -162,9 +174,9 @@ Avant une restauration :
 - restaurer dans un namespace/réseau isolé, sans faire pointer les applications dessus.
 
 ```bash
-kubectl apply -k deploy/k3s/postgres-ha/recovery
-kubectl get cluster,pods,pvc -n pme-data
-kubectl cnpg status -n pme-data pme-postgres-restore
+kubectl --context "$PME_KUBE_CONTEXT" apply -k deploy/k3s/postgres-ha/recovery
+kubectl --context "$PME_KUBE_CONTEXT" get cluster,pods,pvc -n pme-data
+kubectl --context "$PME_KUBE_CONTEXT" cnpg status -n pme-data pme-postgres-restore
 ```
 
 Après validation fonctionnelle et cohérence des données, basculer le service applicatif de manière contrôlée. Ne jamais restaurer par-dessus le cluster source pendant un exercice.
