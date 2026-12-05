@@ -1,6 +1,6 @@
 # Architecture cible K3s HA, PostgreSQL, Kafka et PRA
 
-Date de cadrage : 4 décembre 2026  
+Date de cadrage : 5 décembre 2026  
 Statut : proposition technique à valider avant tout provisionnement  
 Issue de référence : [#102 — Cadrer l'architecture K3s HA](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102)  
 Implémentation future : [#93 — Déployer K3s HA](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93)
@@ -31,7 +31,7 @@ Les versions ci-dessous forment une matrice de compatibilité candidate relevée
 | Apache Kafka hébergé | `4.3.2` | Version prise en charge par Strimzi 1.3.1 |
 | CloudNativePG | `1.30.2` | Version stable ; la branche 1.30 prend officiellement en charge Kubernetes 1.34 à 1.36 |
 | PostgreSQL | `18.7` | Version par défaut de CNPG 1.30.2 ; l'image de production devra être explicitement configurée et épinglée |
-| Barman Cloud Plugin | `0.15.1` | Plugin officiel de sauvegarde objet, avec archivage WAL et restauration PITR |
+| Barman Cloud Plugin | `0.16.0` | Plugin officiel de sauvegarde objet, avec archivage WAL et restauration PITR |
 
 ### Pourquoi ne pas choisir K3s 1.37 tout de suite ?
 
@@ -98,6 +98,8 @@ Cette enveloppe est une hypothèse de chiffrage, pas une garantie de capacité n
 
 ## 5. PostgreSQL avec CloudNativePG
 
+La première tranche déclarative est suivie dans [docs/30-postgresql-ha-cloudnativepg.md](30-postgresql-ha-cloudnativepg.md) : CNPG 1.30.2, PostgreSQL 18.7, Barman Cloud Plugin 0.16.0, trois instances et procédure de restauration. Le déploiement réel reste conditionné au CSI bloc HA et au stockage objet.
+
 ### Topologie
 
 - Un cluster CloudNativePG de trois instances : une primaire et deux réplicas.
@@ -129,6 +131,8 @@ Utiliser le Barman Cloud Plugin avec :
 Ne pas démarrer une nouvelle installation avec l'ancien bloc CNPG `barmanObjectStore` : la voie native est dépréciée au profit du plugin et doit disparaître dans une future version de CNPG. Le bucket S3-compatible et ses identifiants restent à sélectionner. Une sauvegarde n'est considérée comme validée qu'après un test de restauration.
 
 ## 6. Kafka avec Strimzi et KRaft
+
+La première tranche déclarative est proposée dans [docs/31-kafka-ha-strimzi.md](31-kafka-ha-strimzi.md) et dans deploy/k3s/kafka-ha. Elle épingle Strimzi 1.3.1 et Kafka 4.3.2, sépare les trois contrôleurs des trois brokers, définit TLS/SCRAM/ACL, les topics répliqués et les exports Prometheus. La CI valide la structure et les références d'images ; aucun cluster Kafka n'est encore déployé.
 
 ### Topologie HA
 
@@ -258,7 +262,7 @@ Sur trois domaines de panne indépendants :
 | Version Kubernetes | K3s 1.36.7 | Compatibilité finale opérateurs/hébergeur |
 | Kafka | Strimzi 1.3.1 + Kafka 4.3.2 | Alignement du broker Compose et digest |
 | PostgreSQL | CNPG 1.30.2 + PostgreSQL 18.7 | Image OCI exacte et tests de charge |
-| Backups PostgreSQL | Barman Cloud Plugin 0.15.1 | Fournisseur S3, chiffrement et rétention |
+| Backups PostgreSQL | Barman Cloud Plugin 0.16.0 | Fournisseur S3, chiffrement et rétention |
 | Stockage PVC | CSI bloc hébergeur ou Longhorn | Choix selon région, budget et performance |
 | Réplication PostgreSQL | 3 instances | Asynchrone ou synchrone selon RPO |
 | Ingress | HTTPS avec contrôleur maintenu | DNS, fournisseur et terminaison TLS |
@@ -272,6 +276,8 @@ Sur trois domaines de panne indépendants :
 - [K3s — sauvegarde et restauration](https://docs.k3s.io/datastore/backup-restore)
 - [K3s — snapshots etcd](https://docs.k3s.io/cli/etcd-snapshot)
 - [Strimzi — versions et publication](https://github.com/strimzi/strimzi-kafka-operator/releases)
+- [Strimzi 1.3.1 — documentation de déploiement](https://strimzi.io/docs/operators/1.3.1/deploying)
+- [Strimzi 1.3.1 — référence API](https://strimzi.io/docs/operators/1.3.1/configuring)
 - [Strimzi — déploiement KRaft et node pools](https://strimzi.io/docs/operators/latest/full/deploying)
 - [CloudNativePG — versions supportées](https://cloudnative-pg.io/docs/devel/supported_releases/)
 - [CloudNativePG — releases](https://github.com/cloudnative-pg/cloudnative-pg/releases)

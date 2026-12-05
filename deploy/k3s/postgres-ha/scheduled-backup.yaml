@@ -1,0 +1,16 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pme-postgres-daily-backup
+  namespace: pme-data
+  labels:
+    app.kubernetes.io/part-of: petite-maison-epouvante
+spec:
+  # Le format CNPG inclut les secondes : tous les jours à 02:00:00.
+  schedule: "0 0 2 * * *"
+  backupOwnerReference: none
+  cluster:
+    name: pme-postgres-ha
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

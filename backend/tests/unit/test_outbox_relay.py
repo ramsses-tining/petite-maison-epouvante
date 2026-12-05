@@ -252,7 +252,8 @@ def test_outbox_smoke_verifies_kafka_message_and_removes_sentinel(
         ).encode("utf-8")
 
     class FakeConsumer:
-        def __init__(self, **_kwargs: Any) -> None:
+        def __init__(self, **kwargs: Any) -> None:
+            self.options = kwargs
             self.polled = False
             self.closed = False
 
@@ -273,14 +274,20 @@ def test_outbox_smoke_verifies_kafka_message_and_removes_sentinel(
             self.closed = True
 
     consumer = FakeConsumer()
+
+    def build_fake_consumer(**kwargs: Any) -> FakeConsumer:
+        consumer.options.update(kwargs)
+        return consumer
+
     monkeypatch.setattr(kafka_outbox_smoke, "SessionLocal", outbox_session_factory)
-    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", lambda **kwargs: consumer)
+    monkeypatch.setattr(kafka_outbox_smoke, "KafkaConsumer", build_fake_consumer)
     monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
     monkeypatch.setenv("KAFKA_TOPIC_ORDERS_CREATED", "orders.created.v1")
 
     kafka_outbox_smoke.verify_published_event(str(event.id))
 
     assert consumer.closed is True
+    assert consumer.options["security_protocol"] == "PLAINTEXT"
     with outbox_session_factory() as session:
         assert session.get(OutboxEvent, event.id) is None
 
@@ -303,22 +310,24 @@ def test_worker_environment_parsers_validate_values(
         outbox_relay._positive_float("OUTBOX_POLL_INTERVAL_SECONDS", "2")
 
 
-def test_worker_builds_an_idempotent_ack_all_producer(
+def test_worker_delegates_to_shared_idempotent_sasl_producer_factory(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, Any] = {}
 
-    class FakeKafkaProducer:
-        def __init__(self, **kwargs: Any) -> None:
-            captured.update(kwargs)
+    def fake_create_producer(**kwargs: Any) -> object:
+        captured.update(kwargs)
+        return object()
 
-    monkeypatch.setattr(outbox_relay, "KafkaProducer", FakeKafkaProducer)
+    monkeypatch.setattr(outbox_relay, "create_producer", fake_create_producer)
     outbox_relay._build_producer(["kafka:19092"], 30_000)
 
     assert captured["bootstrap_servers"] == ["kafka:19092"]
-    assert captured["enable_idempotence"] is True
-    assert captured["acks"] == "all"
-    assert captured["max_in_flight_requests_per_connection"] == 5
+    assert captured["client_id"] == "petite-maison-epouvante-outbox-relay"
+    assert captured["request_timeout_ms"] == 10_000
+    assert captured["delivery_timeout_ms"] == 30_000
+    assert captured["max_block_ms"] == 10_000
+    assert captured["linger_ms"] == 5
 
 
 def test_worker_rejects_invalid_batch_or_delivery_timeout(

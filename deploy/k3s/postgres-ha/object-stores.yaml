@@ -1,0 +1,47 @@
+# Les Secrets référencés ci-dessous sont créés hors Git depuis un coffre.
+# Ne jamais ajouter de clés S3 ni de fichiers Secret en clair dans ce dépôt.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: pme-postgres-backup
+  namespace: pme-data
+  labels:
+    app.kubernetes.io/part-of: petite-maison-epouvante
+spec:
+  configuration:
+    destinationPath: s3://REPLACE-BUCKET/pme/postgresql
+    s3Credentials:
+      accessKeyId:
+        name: pme-postgres-s3-write
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: pme-postgres-s3-write
+        key: ACCESS_SECRET_KEY
+    data:
+      compression: gzip
+    wal:
+      compression: gzip
+  retentionPolicy: "30d"
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: pme-postgres-restore
+  namespace: pme-data
+  labels:
+    app.kubernetes.io/part-of: petite-maison-epouvante
+spec:
+  configuration:
+    destinationPath: s3://REPLACE-BUCKET/pme/postgresql
+    s3Credentials:
+      accessKeyId:
+        name: pme-postgres-s3-read
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: pme-postgres-s3-read
+        key: ACCESS_SECRET_KEY
+    data:
+      compression: gzip
+    wal:
+      compression: gzip
+  retentionPolicy: "30d"

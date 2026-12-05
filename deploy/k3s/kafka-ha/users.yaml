@@ -1,0 +1,71 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: pme-outbox-relay
+  namespace: pme-messaging
+  labels:
+    strimzi.io/cluster: pme-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: orders.created.v1
+          patternType: literal
+        operations:
+          - Write
+          - Describe
+      - resource:
+          type: cluster
+        operations:
+          - IdempotentWrite
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: pme-order-audit-consumer
+  namespace: pme-messaging
+  labels:
+    strimzi.io/cluster: pme-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: orders.created.v1
+          patternType: literal
+        operations:
+          - Read
+          - Describe
+      - resource:
+          type: topic
+          name: orders.created.retry.v1
+          patternType: literal
+        operations:
+          - Read
+          - Write
+          - Describe
+      - resource:
+          type: topic
+          name: orders.created.dlq.v1
+          patternType: literal
+        operations:
+          - Write
+          - Describe
+      - resource:
+          type: group
+          name: pme-order-audit-v1
+          patternType: literal
+        operations:
+          - Read
+          - Describe
+      - resource:
+          type: cluster
+        operations:
+          - IdempotentWrite
