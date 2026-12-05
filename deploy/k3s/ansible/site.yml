@@ -1,0 +1,352 @@
+---
+- name: Préflight global — contrôler l'inventaire avant toute connexion distante
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Vérifier la topologie exacte du control plane et le minimum de workers
+      ansible.builtin.assert:
+        that:
+          - groups['k3s_bootstrap'] | default([]) | length == 1
+          - groups['k3s_server_joiners'] | default([]) | length == 2
+          - groups['k3s_servers'] | default([]) | length == 3
+          - groups['k3s_agents'] | default([]) | length >= 3
+        fail_msg: >-
+          L'inventaire doit contenir exactement 1 serveur bootstrap, 2 serveurs
+          supplémentaires et au moins 3 agents. Aucun serveur ne sera installé
+          si cette topologie n'est pas respectée.
+
+    - name: Calculer les domaines de panne des serveurs
+      ansible.builtin.set_fact:
+        pme_server_failure_domains: >-
+          {{
+            groups['k3s_servers']
+            | map('extract', hostvars)
+            | map(attribute='pme_failure_domain')
+            | list
+            | unique
+          }}
+
+    - name: Calculer les domaines de panne des agents
+      ansible.builtin.set_fact:
+        pme_agent_failure_domains: >-
+          {{
+            groups['k3s_agents']
+            | map('extract', hostvars)
+            | map(attribute='pme_failure_domain')
+            | list
+            | unique
+          }}
+
+    - name: Vérifier que les trois serveurs et les agents couvrent trois domaines distincts
+      ansible.builtin.assert:
+        that:
+          - pme_server_failure_domains | length == 3
+          - pme_agent_failure_domains | length >= 3
+          - pme_server_failure_domains | difference(pme_agent_failure_domains) | length == 0
+          - groups['k3s_servers'] | map('extract', hostvars) | selectattr('pme_failure_domain', 'undefined') | list | length == 0
+          - groups['k3s_agents'] | map('extract', hostvars) | selectattr('pme_failure_domain', 'undefined') | list | length == 0
+        fail_msg: >-
+          Chaque serveur et chaque agent doit porter pme_failure_domain.
+          Les trois serveurs doivent être dans trois domaines distincts et les
+          workers doivent couvrir ces mêmes domaines.
+
+    - name: Vérifier que l'adresse API réelle remplace le domaine d'exemple
+      ansible.builtin.assert:
+        that:
+          - k3s_api_endpoint is string
+          - k3s_api_endpoint | length > 3
+          - "'example.invalid' not in k3s_api_endpoint"
+          - k3s_api_port | int == 6443
+        fail_msg: >-
+          Remplacer k3s_api_endpoint par le DNS ou VIP réel, déjà configuré
+          pour router le port TCP 6443 vers le serveur bootstrap puis vers
+          les trois serveurs K3s.
+
+    - name: Exiger les informations S3 réelles dans le fichier Ansible Vault
+      ansible.builtin.assert:
+        that:
+          - vault_etcd_s3_endpoint is defined
+          - vault_etcd_s3_region is defined
+          - vault_etcd_s3_bucket is defined
+          - vault_etcd_s3_access_key is defined
+          - vault_etcd_s3_secret_key is defined
+          - "'example.invalid' not in (vault_etcd_s3_endpoint | default('example.invalid'))"
+          - "'replace-' not in (vault_etcd_s3_bucket | default('replace-'))"
+          - "'replace-me' not in (vault_etcd_s3_access_key | default('replace-me'))"
+          - "'replace-me' not in (vault_etcd_s3_secret_key | default('replace-me'))"
+        fail_msg: >-
+          Le fichier group_vars/all/vault.yml chiffré est absent ou contient
+          encore des valeurs d'exemple. Aucun nœud ne sera modifié.
+
+- name: Vérifier les prérequis système sur tous les nœuds
+  hosts: k3s_servers:k3s_agents
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Exiger Linux, systemd et une architecture prise en charge
+      ansible.builtin.assert:
+        that:
+          - ansible_system == "Linux"
+          - ansible_service_mgr == "systemd"
+          - ansible_architecture in ["x86_64", "aarch64"]
+        fail_msg: >-
+          Les nœuds doivent être des hôtes Linux avec systemd et une architecture
+          x86_64 ou aarch64. Le rôle ne configure pas les règles firewall du fournisseur.
+
+- name: Bootstrap du premier serveur K3s avec etcd embarqué
+  hosts: k3s_bootstrap
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Télécharger l'installateur officiel K3s via HTTPS
+      ansible.builtin.get_url:
+        url: "{{ k3s_installer_url }}"
+        dest: "{{ k3s_installer_path }}"
+        owner: root
+        group: root
+        mode: "0700"
+        validate_certs: true
+
+    - name: Créer le répertoire de configuration K3s
+      ansible.builtin.file:
+        path: "{{ k3s_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Écrire la configuration bootstrap K3s, encryption et snapshots S3
+      ansible.builtin.template:
+        src: templates/server-config.yaml.j2
+        dest: "{{ k3s_server_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      vars:
+        pme_k3s_joining_server: false
+      no_log: true
+      notify: Redémarrer K3s server
+
+    - name: Installer K3s server sur le premier nœud avec la version épinglée
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_installer_path }}"
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: "server"
+      no_log: true
+
+    - name: S'assurer que le service K3s server est actif
+      ansible.builtin.systemd:
+        name: k3s
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Attendre que le premier serveur écoute sur l'API Kubernetes
+      ansible.builtin.wait_for:
+        host: "127.0.0.1"
+        port: 6443
+        state: started
+        delay: 5
+        timeout: 240
+
+    - name: Lire le token serveur généré par K3s sans l'afficher
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/token
+      register: pme_k3s_server_token_file
+      no_log: true
+
+    - name: Garder le token uniquement en mémoire pendant cette exécution Ansible
+      ansible.builtin.set_fact:
+        pme_k3s_server_token: "{{ pme_k3s_server_token_file.content | b64decode | trim }}"
+      no_log: true
+
+  handlers:
+    - name: Redémarrer K3s server
+      ansible.builtin.systemd:
+        name: k3s
+        state: restarted
+        daemon_reload: true
+
+- name: Joindre les deux autres serveurs au quorum etcd
+  hosts: k3s_server_joiners
+  become: true
+  gather_facts: true
+  serial: 1
+  tasks:
+    - name: Attendre que le VIP ou load balancer API soit joignable
+      ansible.builtin.wait_for:
+        host: "{{ k3s_api_endpoint }}"
+        port: "{{ k3s_api_port }}"
+        state: started
+        timeout: 60
+
+    - name: Télécharger l'installateur officiel K3s via HTTPS
+      ansible.builtin.get_url:
+        url: "{{ k3s_installer_url }}"
+        dest: "{{ k3s_installer_path }}"
+        owner: root
+        group: root
+        mode: "0700"
+        validate_certs: true
+
+    - name: Créer le répertoire de configuration K3s
+      ansible.builtin.file:
+        path: "{{ k3s_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Écrire la configuration du serveur rejoignant le cluster
+      ansible.builtin.template:
+        src: templates/server-config.yaml.j2
+        dest: "{{ k3s_server_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      vars:
+        pme_k3s_joining_server: true
+      no_log: true
+      notify: Redémarrer K3s server
+
+    - name: Installer K3s server sur le nœud rejoignant avec la version épinglée
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_installer_path }}"
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: "server"
+      no_log: true
+
+    - name: S'assurer que le service K3s server est actif
+      ansible.builtin.systemd:
+        name: k3s
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Redémarrer K3s server
+      ansible.builtin.systemd:
+        name: k3s
+        state: restarted
+        daemon_reload: true
+
+- name: Joindre les workers comme agents K3s
+  hosts: k3s_agents
+  become: true
+  gather_facts: true
+  serial: 1
+  tasks:
+    - name: Attendre que le point d'entrée API soit joignable
+      ansible.builtin.wait_for:
+        host: "{{ k3s_api_endpoint }}"
+        port: "{{ k3s_api_port }}"
+        state: started
+        timeout: 60
+
+    - name: Télécharger l'installateur officiel K3s via HTTPS
+      ansible.builtin.get_url:
+        url: "{{ k3s_installer_url }}"
+        dest: "{{ k3s_installer_path }}"
+        owner: root
+        group: root
+        mode: "0700"
+        validate_certs: true
+
+    - name: Créer le répertoire de configuration K3s
+      ansible.builtin.file:
+        path: "{{ k3s_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Écrire la configuration de l'agent K3s
+      ansible.builtin.template:
+        src: templates/agent-config.yaml.j2
+        dest: "{{ k3s_agent_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Redémarrer K3s agent
+
+    - name: Installer K3s agent avec la version épinglée
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_installer_path }}"
+      args:
+        creates: /usr/local/bin/k3s-agent-uninstall.sh
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: "agent"
+      no_log: true
+
+    - name: S'assurer que le service K3s agent est actif
+      ansible.builtin.systemd:
+        name: k3s-agent
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Redémarrer K3s agent
+      ansible.builtin.systemd:
+        name: k3s-agent
+        state: restarted
+        daemon_reload: true
+
+- name: Vérifier le quorum de nœuds et créer le premier snapshot etcd hors cluster
+  hosts: k3s_bootstrap
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Attendre que tous les nœuds du cluster soient Ready
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - wait
+          - --for=condition=Ready
+          - nodes
+          - --all
+          - --timeout=300s
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      changed_when: false
+
+    - name: Lister les nœuds enregistrés
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - get
+          - nodes
+          - --no-headers
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: pme_k3s_nodes
+      changed_when: false
+
+    - name: Vérifier que les six nœuds attendus sont enregistrés
+      ansible.builtin.assert:
+        that:
+          - pme_k3s_nodes.stdout_lines | length >= (groups['k3s_servers'] | length + groups['k3s_agents'] | length)
+        fail_msg: "Le nombre de nœuds Ready est inférieur à l'inventaire déclaré."
+
+    - name: Créer un snapshot initial etcd et le transférer vers le stockage S3 configuré
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/k3s
+          - etcd-snapshot
+          - save
+          - --name
+          - "pme-ha-initial"
+      changed_when: true
+      no_log: true

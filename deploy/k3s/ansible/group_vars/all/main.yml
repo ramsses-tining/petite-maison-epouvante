@@ -1,0 +1,17 @@
+---
+# Versions and cluster-wide settings. Review compatibility before changing them.
+k3s_version: "v1.36.7+k3s1"
+k3s_installer_url: "https://get.k3s.io"
+k3s_api_endpoint: "k3s-api.example.invalid"
+k3s_api_port: 6443
+
+k3s_config_dir: "/etc/rancher/k3s"
+k3s_server_config_path: "/etc/rancher/k3s/config.yaml"
+k3s_agent_config_path: "/etc/rancher/k3s/config.yaml"
+k3s_installer_path: "/usr/local/sbin/k3s-install.sh"
+
+# etcd snapshots: every six hours, plus an initial manual snapshot after bootstrap.
+k3s_etcd_snapshot_schedule: "0 */6 * * *"
+k3s_etcd_snapshot_local_retention: 8
+k3s_etcd_snapshot_s3_retention: 24
+k3s_etcd_snapshot_folder: "pme/k3s/etcd"
