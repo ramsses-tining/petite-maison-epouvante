@@ -104,9 +104,13 @@ Les KafkaUser provoquent la création des Secrets de mot de passe SCRAM par le U
 
 La NetworkPolicy autorise l'intercommunication Strimzi/Kafka dans pme-messaging, les clients uniquement depuis pme-app vers 9093, et Prometheus depuis pme-observability vers 9404. Elle ne modifie pas les règles egress ; une politique egress stricte nécessitera d'autoriser explicitement DNS, API Kubernetes et les flux de contrôle requis, après validation CNI.
 
-### Limite d'intégration applicative importante
+### Intégration des clients Python
 
-Les clients kafka-python actuels sont configurés pour le broker local Compose et n'ont pas encore les options SSL/SASL/SCRAM. Les KafkaUser Kubernetes et leurs Secrets sont donc préparés, mais **les workers API/relay/consumer ne sont pas encore raccordés au listener Strimzi**. Cette modification doit être livrée dans un lot applicatif séparé : configuration client TLS/SASL, montage contrôlé des Secrets, certificats CA, tests de connexion refusée sans credentials, tests ACL minimales, et reprise Outbox lorsque le broker est absent. Le Compose local reste PLAINTEXT et ne doit pas être basculé par effet de bord.
+La PR suivante ajoute le support commun SASL_SSL + SCRAM-SHA-512 dans les fabriques de kafka-python 3.0.13. Le relais Outbox, le consommateur d'audit et le smoke test utilisent cette configuration. Le mot de passe est lu depuis un fichier Secret monté en lecture seule ; la CA est chargée depuis un fichier PEM et la vérification du nom du broker reste activée. Le profil Compose et le laboratoire pme-demo restent PLAINTEXT par défaut.
+
+Le manifeste deploy/k3s/kafka-clients prépare le namespace pme-app et une ConfigMap sans identifiants. Le script scripts/sync_k3s_kafka_client_secrets.sh copie la CA et les deux clés password Strimzi depuis pme-messaging vers trois Secrets séparés dans pme-app. La procédure et les snippets de montage en lecture seule sont dans [docs/32-kafka-clients-tls-scram.md](32-kafka-clients-tls-scram.md).
+
+**Limite restante :** aucun Deployment API/worker K3s n'est encore défini dans deploy/k3s, et aucune connexion à un cluster Strimzi hébergé n'a été exécutée. Les clients sont prêts au niveau du code et des contrats de secrets, mais les Pods applicatifs, les tests de mauvais mot de passe, les connexions refusées, les ACL sur le broker réel et les scénarios de reprise live restent à réaliser. Le profil Compose local reste inchangé.
 
 ## 7. Observabilité et Grafana
 
@@ -159,6 +163,18 @@ kubectl describe kafka pme-kafka -n pme-messaging
 
 Les résultats attendus sont un cluster Ready, trois contrôleurs, trois brokers, trois topics avec trois replicas chacun, deux comptes SCRAM, six PVC liés et une NetworkPolicy active. Ces résultats ne peuvent être constatés qu'après une application réelle sur la cible.
 
+### Étape 5 — préparer la configuration et les Secrets des clients
+
+Une fois les KafkaUser Ready, consulter docs/32-kafka-clients-tls-scram.md, puis exécuter :
+
+~~~
+python3 scripts/check_k3s_kafka_clients.py
+kubectl apply -k deploy/k3s/kafka-clients
+bash scripts/sync_k3s_kafka_client_secrets.sh
+~~~
+
+Cette étape crée seulement le namespace applicatif, la ConfigMap non sensible et les trois Secrets nécessaires au montage par les futurs Pods. Elle ne déploie pas les workers ni l'API.
+
 ## 9. Scénarios de validation HA après déploiement
 
 À réaliser sur trois domaines de panne réellement indépendants, dans une fenêtre de test autorisée :
@@ -192,6 +208,8 @@ Les PVC restent deleteClaim=false, mais un snapshot CSI ou une sauvegarde Kafka 
 | workflow CI | shell syntax + contrôles PyYAML/Kustomize | pas de test live K3s dans cette tranche |
 | préflight | version API, zones, workers, StorageClass | lecture seule, dépend du kubeconfig |
 | script apply | préflight, état opérateur, apply Kustomize et attente Ready | crée réellement les ressources lorsqu'exécuté |
+| check_k3s_kafka_clients.py | ConfigMap, bootstrap TLS/SCRAM, chemins de fichiers, absence de Secret versionné | validation statique du contrat client |
+| sync_k3s_kafka_client_secrets.sh | copie CA et mots de passe Strimzi via fichiers temporaires privés | n'installe pas les Deployments applicatifs et doit être exécuté avec une RBAC ciblée |
 
 La CI doit rester indépendante d'un cluster ou d'identifiants cloud. Aucun Secret, mot de passe, bucket ou endpoint fournisseur n'est commité.
 
