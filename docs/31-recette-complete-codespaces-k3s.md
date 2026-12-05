@@ -307,7 +307,7 @@ bash scripts/k8s-demo.sh status
 Puis :
 
 ~~~bash
-.local/bin/kubectl --context k3d-pme-demo get nodes -o wide
+.local/bin/kubectl --context k3d-pme-demo get nodes -o wide -L pme.io/role -L topology.kubernetes.io/zone
 .local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -o wide
 .local/bin/kubectl --context k3d-pme-demo -n pme-demo get jobs
 .local/bin/kubectl --context k3d-pme-demo -n pme-demo get deployments,statefulsets,services,pvc
@@ -315,7 +315,7 @@ Puis :
 
 **Ce qu'il faut vérifier :**
 
-- le nœud est `Ready` ;
+- les trois serveurs K3s et les trois agents sont `Ready` (en CI, un seul agent est utilisé) ;
 - les Pods attendus sont `Running` et leurs conteneurs sont prêts ;
 - les Deployments `api`, `frontend`, `outbox-relay` et `order-audit-consumer` ont deux réplicas prêts ;
 - les StatefulSets `postgres`, `keycloak` et `kafka` restent à un replica dans ce profil de démonstration ;
