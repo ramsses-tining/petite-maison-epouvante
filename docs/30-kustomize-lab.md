@@ -30,7 +30,9 @@ L'overlay `deploy/k8s/overlays/demo` décrit une seule instance de chaque compos
 - Keycloak : un StatefulSet, une instance en mode développement avec H2 local ;
 - Kafka : un broker KRaft combiné contrôleur/broker et un PVC local de 1 Gio ;
 - API, frontend, relais Outbox et consommateur d'audit : un replica chacun ;
-- Prometheus et Grafana : une instance chacun.
+- Prometheus et Grafana : une instance chacun ;
+- postgres_exporter : collecte les métriques PostgreSQL avec un compte dédié en lecture seule ; un Job crée/actualise ce rôle, et le mot de passe est monté depuis un Secret Kubernetes en fichier non modifiable (pas en argument ni variable d'environnement) ;
+- Prometheus charge les alertes PME et scrappe les jobs `fastapi`, `postgres`, `keycloak` et `kafka-order-audit-consumer`, avec les mêmes labels que le dashboard Grafana.
 
 Il n'y a pas d'Ingress, de LoadBalancer, de DNS, de TLS géré par Kubernetes ni de réplication multi-nœuds. Les services restent de type ClusterIP et l'accès de laboratoire se fait par `kubectl port-forward`.
 
@@ -91,14 +93,24 @@ Les contextes distants comme production-eks sont refusés. Le script ne modifie 
 
 Le script crée ou met à jour dans ce cluster local :
 - le namespace `pme-demo` ;
-- un Secret généré aléatoirement pour PostgreSQL, Keycloak et Grafana ;
+- un Secret généré aléatoirement pour PostgreSQL, Keycloak, Grafana et le compte dédié postgres_exporter ;
 - la ConfigMap des URLs publiques ;
 - la ConfigMap du realm Keycloak depuis `infra/keycloak/realm-pme.json` ;
-- la ConfigMap des dashboards depuis `infra/observability/grafana/dashboards`.
+- la ConfigMap des dashboards depuis `infra/observability/grafana/dashboards` ;
+- la configuration Prometheus et ses règles d'alerte ;
+- les scripts SQL d'initialisation du compte de métriques PostgreSQL.
+
+Le script prépare également deux comptes métier dans le realm `pme` : `client-demo` avec le rôle `customer`, et `admin-demo` avec les rôles `customer` et `admin`. Leurs mots de passe sont générés localement et conservés dans `.local/k8s-demo-secrets.env`. Tu peux les lire avec :
+
+```bash
+grep -E '^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=' .local/k8s-demo-secrets.env
+```
+
+Le compte technique `admin` du realm `master` reste distinct : son mot de passe est `KEYCLOAK_ADMIN_PASSWORD` dans le même fichier. Le mot de passe Grafana est `GRAFANA_ADMIN_PASSWORD`. Le script affiche les commandes pour retrouver ces deux valeurs, sans les imprimer dans le terminal.
 
 Les secrets sont conservés dans `.local/k8s-demo-secrets.env` avec des permissions Unix `0600`. Ce fichier est ignoré par Git. Ne le copie pas dans une issue ou une PR. Le script `bootstrap-k8s-demo.sh`, utilisé seul, prépare uniquement les Secrets et ConfigMaps. C'est l'orchestrateur `k8s-demo.sh` qui applique ensuite les manifests avec `kubectl apply -k`.
 
-Le cluster k3d tourne dans Docker-in-Docker du Dev Container. Aucune VM ni ressource cloud n'est créée. La création du cluster garde le contexte courant de kubectl inchangé ; les commandes s'adressent explicitement au contexte `k3d-pme-demo`.
+Le cluster k3d tourne dans Docker-in-Docker du Dev Container. Aucune VM ni ressource cloud n'est créée. La création du cluster garde le contexte courant de kubectl inchangé ; les commandes s'adressent explicitement au contexte `k3d-pme-demo`. À chaque lancement, l'orchestrateur supprime puis recrée les Jobs ponctuels (migrations, configuration OIDC, comptes, topics Kafka et rôle exporter). Ces tâches sont idempotentes : elles reprennent l'état existant et ne réinitialisent pas les stocks ni les comptes déjà présents. Le script attend les Jobs, les Deployments, puis les premières collectes Prometheus. Il vérifie que les quatre cibles métier sont en état `UP`, que `pg_up=1` et que les règles d'alerte sont chargées avant d'afficher les accès.
 
 ## 6. Construire et examiner les manifests
 

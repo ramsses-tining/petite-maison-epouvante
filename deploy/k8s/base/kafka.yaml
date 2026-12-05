@@ -46,9 +46,29 @@ spec:
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # L'entrypoint Kafka génère server.properties dans /opt/kafka/config.
+      # On copie la configuration de l'image vers un emptyDir inscriptible.
+      initContainers:
+        - name: prepare-kafka-config
+          image: apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+            - cp -R /opt/kafka/config/. /writable-config/
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: kafka-config
+              mountPath: /writable-config
       containers:
         - name: kafka
           image: apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4
@@ -106,23 +126,25 @@ spec:
             limits:
               cpu: "1"
               memory: 768Mi
+          # L'image Kafka Native fournit un binaire natif, pas les scripts CLI *.sh.
+          # Les sondes TCP vérifient le listener configuré sur le port broker.
           startupProbe:
-            exec:
-              command: ["/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:19092"]
+            tcpSocket:
+              port: broker
             periodSeconds: 5
-            timeoutSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 60
           readinessProbe:
-            exec:
-              command: ["/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:19092"]
+            tcpSocket:
+              port: broker
             periodSeconds: 10
-            timeoutSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 6
           livenessProbe:
-            exec:
-              command: ["/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:19092"]
+            tcpSocket:
+              port: broker
             periodSeconds: 20
-            timeoutSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 3
           securityContext:
             allowPrivilegeEscalation: false
@@ -132,9 +154,19 @@ spec:
           volumeMounts:
             - name: kafka-data
               mountPath: /var/lib/kafka/data
+            - name: kafka-config
+              mountPath: /opt/kafka/config
+            - name: kafka-shared-config
+              mountPath: /mnt/shared/config
             - name: kafka-tmp
               mountPath: /tmp
       volumes:
+        - name: kafka-config
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: kafka-shared-config
+          emptyDir:
+            sizeLimit: 64Mi
         - name: kafka-tmp
           emptyDir:
             sizeLimit: 128Mi

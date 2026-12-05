@@ -316,6 +316,10 @@ print_urls() {
   printf 'Grafana     : %s (compte admin)\n' "$grafana"
   printf 'Prometheus  : %s\n' "$prometheus"
   printf 'Secrets     : %s/.local/k8s-demo-secrets.env\n' "$ROOT_DIR"
+  printf 'Compte client : client-demo (rôle customer)\n'
+  printf 'Compte admin métier : admin-demo (rôles customer, admin)\n'
+  printf '%s\n' "Comptes métier : grep -E '^(PME_CUSTOMER_PASSWORD|PME_ADMIN_PASSWORD)=' .local/k8s-demo-secrets.env"
+  printf '%s\n' "Admin Keycloak/Grafana : grep -E '^(KEYCLOAK_ADMIN_PASSWORD|GRAFANA_ADMIN_PASSWORD)=' .local/k8s-demo-secrets.env"
   printf 'Logs        : %s\n' "$LOG_DIR"
   printf '\nLes ports Codespaces restent privés par défaut.\n'
   printf 'Pour arrêter les accès et mettre le cluster en pause : bash scripts/k8s-demo.sh stop\n'
@@ -358,6 +362,15 @@ run_up() {
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
+  log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
+  kube -n "$NAMESPACE" delete job \
+    pme-db-migrate \
+    pme-keycloak-client-config \
+    pme-keycloak-demo-users \
+    pme-kafka-init \
+    pme-postgres-exporter-init \
+    --ignore-not-found
+
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   kube apply -k deploy/k8s/overlays/demo
 
@@ -366,13 +379,17 @@ run_up() {
   kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
   kube -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
 
+  log "Attente de l'initialisation du compte de métriques PostgreSQL"
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-postgres-exporter-init --timeout=600s
+
   log "Attente des migrations, de la configuration OIDC et des topics Kafka"
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 
   log "Attente de l'API, des workers et de la supervision"
-  for deployment in api frontend outbox-relay order-audit-consumer prometheus grafana; do
+  for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
     kube -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
   done
 
@@ -396,6 +413,53 @@ run_up() {
   wait_http "http://127.0.0.1:5173/"
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
+
+  log "Vérification des cibles Prometheus, de PostgreSQL et des alertes"
+  local targets_json query_json rules_json
+  local prometheus_ready="false"
+  for attempt in {1..30}; do
+    targets_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active" 2>/dev/null || true)"
+    if [[ -n "$targets_json" ]] && printf '%s' "$targets_json" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)["data"]["activeTargets"]
+expected = {"fastapi", "postgres", "keycloak", "kafka-order-audit-consumer"}
+states = {target["labels"].get("job"): target["health"] for target in data}
+missing = expected - set(states)
+down = {name: states.get(name) for name in expected if states.get(name) != "up"}
+if missing or down:
+    raise SystemExit(f"Cibles manquantes={sorted(missing)}, indisponibles={down}")
+' >/dev/null 2>&1; then
+      query_json="$(curl --fail --silent --show-error --get --data-urlencode 'query=pg_up' "http://127.0.0.1:9090/api/v1/query" 2>/dev/null || true)"
+      if [[ -n "$query_json" ]] && printf '%s' "$query_json" | python3 -c '
+import json, sys
+results = json.load(sys.stdin).get("data", {}).get("result", [])
+values = [
+    float(item["value"][1])
+    for item in results
+    if isinstance(item.get("value"), list) and len(item["value"]) == 2
+]
+if not any(value == 1.0 for value in values):
+    raise SystemExit("La métrique pg_up ne confirme pas une connexion PostgreSQL valide.")
+' >/dev/null 2>&1; then
+        rules_json="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/rules?type=alert" 2>/dev/null || true)"
+        if [[ -n "$rules_json" ]] && printf '%s' "$rules_json" | python3 -c '
+import json, sys
+groups = json.load(sys.stdin).get("data", {}).get("groups", [])
+names = {rule.get("name") for group in groups for rule in group.get("rules", [])}
+required = {"PmeScrapeTargetDown", "PmePostgresUnavailable", "PmeKafkaOrderConsumerDeadLettered"}
+missing = required - names
+if missing:
+    raise SystemExit(f"Règles Prometheus absentes : {sorted(missing)}")
+' >/dev/null 2>&1; then
+          prometheus_ready="true"
+          break
+        fi
+      fi
+    fi
+    sleep 2
+  done
+  [[ "$prometheus_ready" == "true" ]] || die "Prometheus n'a pas rendu UP les quatre cibles, confirmé pg_up=1 et chargé les alertes dans les 60 secondes."
+  log "Prometheus : 4 cibles métier UP, PostgreSQL joignable et règles d'alerte chargées."
 
   local keycloak_code
   keycloak_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8081/realms/pme/.well-known/openid-configuration" || true)"

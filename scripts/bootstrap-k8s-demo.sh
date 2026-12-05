@@ -64,12 +64,25 @@ if [[ ! -f "$SECRET_FILE" ]]; then
   chmod 600 "$SECRET_FILE"
 fi
 
+# Compléter les secrets locaux manquants sans faire tourner ceux déjà utilisés.
+for secret_name in POSTGRES_EXPORTER_PASSWORD PME_CUSTOMER_PASSWORD PME_ADMIN_PASSWORD; do
+  if ! grep -q "^${secret_name}=." "$SECRET_FILE"; then
+    umask 077
+    printf '%s=%s\n' "$secret_name" "$(openssl rand -hex 32)" >> "$SECRET_FILE"
+  fi
+done
+chmod 600 "$SECRET_FILE"
+
 if ! grep -q '^POSTGRES_PASSWORD=.' "$SECRET_FILE" \
   || ! grep -q '^KEYCLOAK_ADMIN_PASSWORD=.' "$SECRET_FILE" \
-  || ! grep -q '^GRAFANA_ADMIN_PASSWORD=.' "$SECRET_FILE"; then
+  || ! grep -q '^GRAFANA_ADMIN_PASSWORD=.' "$SECRET_FILE" \
+  || ! grep -q '^POSTGRES_EXPORTER_PASSWORD=.' "$SECRET_FILE" \
+  || ! grep -q '^PME_CUSTOMER_PASSWORD=.' "$SECRET_FILE" \
+  || ! grep -q '^PME_ADMIN_PASSWORD=.' "$SECRET_FILE"; then
   echo "Le fichier de secrets local est incomplet : $SECRET_FILE" >&2
   exit 1
 fi
+
 
 kubectl "${kubectl_context_args[@]}" apply -f - <<EOF
 apiVersion: v1

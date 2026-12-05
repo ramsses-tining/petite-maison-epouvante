@@ -20,7 +20,7 @@ CHECKS = (
     (
         Path("deploy/k8s/base/keycloak.yaml"),
         "keycloak-data",
-        "/opt/keycloak/data/h2",
+        "/opt/keycloak/data",
     ),
     (
         Path("deploy/k8s/base/kafka.yaml"),

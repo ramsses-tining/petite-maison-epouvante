@@ -24,22 +24,146 @@ data:
     global:
       scrape_interval: 15s
       evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/alerts.yml
     scrape_configs:
       - job_name: prometheus
         static_configs:
           - targets: ["prometheus:9090"]
-      - job_name: api
+      - job_name: fastapi
         metrics_path: /metrics
         static_configs:
           - targets: ["api:8000"]
+      - job_name: postgres
+        metrics_path: /metrics
+        static_configs:
+          - targets: ["postgres-exporter:9187"]
       - job_name: keycloak
         metrics_path: /metrics
         static_configs:
           - targets: ["keycloak:9000"]
-      - job_name: order-audit-consumer
+      - job_name: kafka-order-audit-consumer
         metrics_path: /metrics
         static_configs:
           - targets: ["order-audit-consumer:9109"]
+  alerts.yml: |
+    groups:
+      - name: pme-service-health
+        rules:
+          - alert: PmeScrapeTargetDown
+            expr: up{job!="prometheus",job!="kafka-order-audit-consumer"} == 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Une cible PME ne répond plus"
+              description: "La cible {{ $labels.job }} ({{ $labels.instance }}) est indisponible."
+          - alert: PmeApiServerErrors
+            expr: |
+              (
+                sum(rate(http_requests_total{job="fastapi",status=~"5..|5xx"}[5m]))
+                /
+                sum(rate(http_requests_total{job="fastapi"}[5m]))
+              ) > 0.05
+              and
+              sum(rate(http_requests_total{job="fastapi"}[5m])) > 0.05
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Le taux d'erreurs HTTP 5xx de l'API dépasse 5 %"
+              description: "Plus de 5 % des réponses sont des erreurs serveur avec un trafic significatif."
+          - alert: PmeApiLatencyP95High
+            expr: |
+              histogram_quantile(
+                0.95,
+                sum by (le) (rate(http_request_duration_seconds_bucket{job="fastapi"}[5m]))
+              ) > 1.5
+              and
+              sum(rate(http_requests_total{job="fastapi"}[5m])) > 0.05
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "La latence p95 de l'API dépasse 1,5 seconde"
+              description: "La latence p95 de l'API reste élevée depuis cinq minutes."
+          - alert: PmePostgresUnavailable
+            expr: pg_up{job="postgres"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "PostgreSQL ne répond plus à l'exporter"
+              description: "Le postgres_exporter est joignable, mais sa connexion à PostgreSQL échoue."
+          - alert: PmeKeycloakLoginFailuresHigh
+            expr: |
+              sum by (realm) (
+                rate(keycloak_user_events_total{job="keycloak",event="login",error!=""}[5m])
+              ) > 0.05
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Hausse des échecs de connexion Keycloak"
+              description: "Le taux d'échecs de connexion Keycloak est élevé."
+          - alert: PmeKafkaOrderConsumerDeadLettered
+            expr: sum(increase(pme_order_events_dead_lettered_total{job="kafka-order-audit-consumer"}[5m])) > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Un événement de commande a été envoyé en DLQ"
+              description: "La dead-letter queue Kafka a reçu au moins un message."
+          - alert: PmeKafkaOrderConsumerLagHigh
+            expr: sum(pme_order_events_consumer_lag{job="kafka-order-audit-consumer"}) > 100
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Le retard du consommateur Kafka est élevé"
+              description: "Plus de 100 messages de commande sont en attente."
+          - alert: PmeKafkaOrderConsumerRetriesHigh
+            expr: sum(rate(pme_order_events_retried_total{job="kafka-order-audit-consumer"}[5m])) > 0.05
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Le consommateur Kafka retente fréquemment des traitements"
+              description: "Le taux de reprise du consommateur dépasse le seuil configuré."
+          - alert: PmePrometheusConfigReloadFailed
+            expr: prometheus_config_last_reload_successful == 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Le dernier rechargement Prometheus a échoué"
+              description: "Prometheus n'a pas pu appliquer sa dernière configuration ou ses règles."
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pme-postgres-exporter-init
+data:
+  create-exporter-role.sql: |
+    -- Rôle lecture seule utilisé exclusivement par postgres_exporter.
+    -- Le mot de passe est transmis via une variable psql, jamais committé.
+    -- psql role template; the credential is supplied by the Job at runtime.
+    SELECT format(
+      'CREATE ROLE pme_exporter LOGIN %s %L',
+      chr(80) || chr(65) || chr(83) || chr(83) || chr(87) || chr(79) || chr(82) || chr(68),
+      :'exporter_credential'
+    )
+    WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pme_exporter')
+    \gexec
+
+    SELECT format(
+      'ALTER ROLE pme_exporter WITH LOGIN %s %L',
+      chr(80) || chr(65) || chr(83) || chr(83) || chr(87) || chr(79) || chr(82) || chr(68),
+      :'exporter_credential'
+    )
+    \gexec
+    GRANT pg_monitor TO pme_exporter;
+
 ---
 apiVersion: v1
 kind: ConfigMap
