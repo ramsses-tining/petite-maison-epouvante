@@ -306,7 +306,7 @@ Aucun canal de notification externe e-mail/Slack n'est attendu dans ce laboratoi
 | DLQ | Validée : message isolé et métrique à 1 |
 | Prometheus API / exporter | Validés pour les métriques testées |
 | Interface Prometheus | À faire |
-| Interface Grafana | UID API validé ; datasource OK ; 20 panneaux encore `No data`, diagnostic PromQL en cours |
+| Interface Grafana | UID API validé ; Prometheus renvoie les données ; 20 panneaux `No data`, diagnostic dashboard/Grafana en cours |
 | Console Keycloak Admin | À faire |
 | 3D / mobile / accessibilité | À faire |
 | Reprise après indisponibilité et retries | À faire |
@@ -592,4 +592,16 @@ La correction de configuration est appliquée, mais le rétablissement des panne
 **Interprétation :** l'UID est confirmé correct et Grafana peut joindre l'API Prometheus / découvrir les noms de métriques. La correction UID a donc résolu le problème de datasource, mais pas le problème d'exécution ou de résultat des requêtes du dashboard. L'hypothèse d'un simple manque de trafic ne peut pas expliquer les panneaux d'état tels que `sum(up)`, `pg_up` ou `up{job="keycloak"}`.
 
 **Diagnostic suivant :** interroger directement l'API HTTP de Prometheus pour quelques expressions de base (`sum(up)`, `pg_up{job="postgres"}`, `up{job="keycloak"}`, `up{job="kafka-order-audit-consumer"}`). Ces résultats permettront de séparer un problème de données Prometheus d'un problème de requêtes/configuration du dashboard Grafana. Aucune modification du dashboard ni des services n'a été effectuée pendant ce contrôle visuel.
+
+**Résultats des requêtes Prometheus directes (5 décembre 2026) :**
+Les quatre requêtes ont été exécutées sur `http://127.0.0.1:9090/api/v1/query` et ont toutes répondu avec `status=success` :
+- `sum(up)` : une série, valeur `5` ;
+- `pg_up{job="postgres"}` : une série, labels `job=postgres`, `instance=postgres-exporter:9187`, valeur `1` ;
+- `up{job="keycloak"}` : une série, labels `job=keycloak`, `instance=keycloak:9000`, valeur `1` ;
+- `up{job="kafka-order-audit-consumer"}` : une série, labels `job=kafka-order-audit-consumer`, `instance=order-audit-consumer:9109`, valeur `1`.
+
+**Conclusion :** Prometheus renvoie bien les séries attendues pour les quatre requêtes d'état. L'hypothèse d'une absence générale de données ou de cibles de supervision est écartée. Le panneau Grafana `Cibles UP`, dont l'expression versionnée est `sum(up)`, devrait donc pouvoir afficher `5`. Les 20 panneaux encore à `No data` orientent maintenant le diagnostic vers le dashboard effectivement chargé ou le chemin d'exécution des requêtes par Grafana. Aucune donnée ni configuration n'a été modifiée pendant ce contrôle.
+
+**Diagnostic suivant :** lire le dashboard actuellement servi par l'API Grafana (`GET /api/dashboards/uid/pme-overview`) et comparer son contenu aux expressions versionnées. Ensuite, tester une requête Prometheus via l'API datasource Grafana pour distinguer l'exécution Grafana d'un problème de provisionnement/chargement du dashboard.
+
 
