@@ -200,6 +200,7 @@ data:
         folder: Petite Maison
         type: file
         disableDeletion: true
+        updateIntervalSeconds: 30
         editable: false
         options:
           path: /etc/grafana/dashboards
