@@ -284,7 +284,7 @@
       },
       "targets": [
         {
-          "expr": "sum(pg_stat_database_numbackends{datname!~\"template.*\"})",
+          "expr": "sum(pg_stat_database_numbackends{job=\"postgres\",datname!~\"template.*\"})",
           "refId": "A",
           "legendFormat": "Connexions PostgreSQL"
         }
@@ -355,7 +355,7 @@
       },
       "targets": [
         {
-          "expr": "pg_up",
+          "expr": "pg_up{job=\"postgres\"}",
           "refId": "A",
           "legendFormat": "PostgreSQL"
         }
@@ -474,7 +474,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(keycloak_user_events_total{event=\"login\",error=\"\"}[5m]))",
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error=\"\"}[5m]))",
           "refId": "A",
           "legendFormat": "Connexions réussies / seconde"
         }
@@ -522,7 +522,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(keycloak_user_events_total{event=\"login\",error!=\"\"}[5m]))",
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m]))",
           "refId": "A",
           "legendFormat": "Échecs / seconde"
         }
@@ -728,12 +728,12 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(pg_stat_database_xact_commit{datname!~\"template.*\"}[5m]))",
+          "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\",datname!~\"template.*\"}[5m]))",
           "refId": "A",
           "legendFormat": "Commit"
         },
         {
-          "expr": "sum(rate(pg_stat_database_xact_rollback{datname!~\"template.*\"}[5m]))",
+          "expr": "sum(rate(pg_stat_database_xact_rollback{job=\"postgres\",datname!~\"template.*\"}[5m]))",
           "refId": "B",
           "legendFormat": "Rollback"
         }

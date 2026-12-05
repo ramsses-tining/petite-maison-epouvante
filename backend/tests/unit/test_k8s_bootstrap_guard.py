@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -23,7 +24,10 @@ fi
 
 
 def run_bootstrap(
-    tmp_path: Path, context: str
+    tmp_path: Path,
+    context: str,
+    selected_context: str | None = None,
+    existing_secrets: str | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """Exécuter le script dans un dépôt temporaire avec un kubectl simulé."""
     root = tmp_path / "repository"
@@ -43,11 +47,20 @@ def run_bootstrap(
     kubectl.write_text(FAKE_KUBECTL, encoding="utf-8")
     kubectl.chmod(0o755)
 
+    if existing_secrets is not None:
+        local_dir = root / ".local"
+        local_dir.mkdir()
+        secret_file = local_dir / "k8s-demo-secrets.env"
+        secret_file.write_text(existing_secrets, encoding="utf-8")
+        secret_file.chmod(0o600)
+
     call_log = tmp_path / "kubectl-calls.log"
     env = os.environ.copy()
     env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
     env["KUBECTL_CALL_LOG"] = str(call_log)
     env["FAKE_KUBE_CONTEXT"] = context
+    if selected_context is not None:
+        env["KUBE_CONTEXT"] = selected_context
     env.pop("CODESPACE_NAME", None)
     env.pop("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", None)
 
@@ -97,5 +110,180 @@ def test_bootstrap_accepts_only_the_documented_local_contexts(
         "POSTGRES_PASSWORD",
         "KEYCLOAK_ADMIN_PASSWORD",
         "GRAFANA_ADMIN_PASSWORD",
+        "POSTGRES_EXPORTER_PASSWORD",
+        "PME_CUSTOMER_PASSWORD",
+        "PME_ADMIN_PASSWORD",
     }
     assert all(secrets.values())
+
+
+def test_bootstrap_can_target_explicit_local_context_without_switching_current_context(
+    tmp_path: Path,
+) -> None:
+    result, root, call_log = run_bootstrap(
+        tmp_path, "production-eks", selected_context="k3d-pme-demo"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "contexte local : k3d-pme-demo" in result.stdout
+    calls = call_log.read_text(encoding="utf-8").splitlines()
+    assert all("production-eks" not in call for call in calls)
+    assert all("config current-context" not in call for call in calls)
+    assert all(call.startswith("--context k3d-pme-demo ") for call in calls)
+    assert sum(call.startswith("--context k3d-pme-demo apply -f -") for call in calls) == 5
+    assert any(
+        call.startswith("--context k3d-pme-demo create secret generic pme-demo-secrets")
+        for call in calls
+    )
+
+
+def test_k8s_orchestrator_refuses_remote_context_before_touching_docker(
+    tmp_path: Path,
+) -> None:
+    orchestrator = REPOSITORY_ROOT / "scripts" / "k8s-demo.sh"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker = fake_bin / "docker"
+    docker_calls = tmp_path / "docker-calls.log"
+    docker.write_text(
+        f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "{docker_calls}"\n',
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+    env["PME_KUBE_CONTEXT"] = "production-eks"
+
+    result = subprocess.run(
+        ["bash", str(orchestrator), "up"],
+        cwd=REPOSITORY_ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=15,
+    )
+
+    assert result.returncode != 0
+    assert "Contexte Kubernetes refusé : production-eks" in result.stderr
+    assert not docker_calls.exists()
+
+
+def test_bootstrap_adds_exporter_password_without_rotating_existing_secrets(
+    tmp_path: Path,
+) -> None:
+    existing = (
+        "POSTGRES_PASSWORD=existing-postgres\n"
+        "KEYCLOAK_ADMIN_PASSWORD=existing-keycloak\n"
+        "GRAFANA_ADMIN_PASSWORD=existing-grafana\n"
+    )
+    result, root, _call_log = run_bootstrap(tmp_path, "k3d-pme-demo", existing_secrets=existing)
+
+    assert result.returncode == 0, result.stderr
+    secret_file = root / ".local/k8s-demo-secrets.env"
+    assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
+    secrets = dict(
+        line.split("=", maxsplit=1) for line in secret_file.read_text(encoding="utf-8").splitlines()
+    )
+    assert secrets["POSTGRES_PASSWORD"] == "existing-postgres"
+    assert secrets["KEYCLOAK_ADMIN_PASSWORD"] == "existing-keycloak"
+    assert secrets["GRAFANA_ADMIN_PASSWORD"] == "existing-grafana"
+    assert secrets["POSTGRES_EXPORTER_PASSWORD"]
+    assert secrets["PME_CUSTOMER_PASSWORD"]
+    assert secrets["PME_ADMIN_PASSWORD"]
+    assert len(secret_file.read_text(encoding="utf-8").splitlines()) == 6
+
+
+def test_k8s_demo_user_provisioner_creates_customer_and_admin_accounts() -> None:
+    provisioner = (REPOSITORY_ROOT / "deploy/k8s/base/provision-demo-users.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert "PME_CUSTOMER_USERNAME" in provisioner
+    assert "PME_ADMIN_USERNAME" in provisioner
+    assert '"customer"' in provisioner
+    assert '"admin"' in provisioner
+    assert "reset-password" in provisioner
+
+
+def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
+    prometheus_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
+        encoding="utf-8"
+    )
+    postgres_exporter = (REPOSITORY_ROOT / "deploy/k8s/base/postgres-exporter.yaml").read_text(
+        encoding="utf-8"
+    )
+    dashboard = json.loads(
+        (REPOSITORY_ROOT / "infra/observability/grafana/dashboards/pme-overview.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    expected_jobs = {
+        "fastapi",
+        "postgres",
+        "keycloak",
+        "kafka-order-audit-consumer",
+    }
+    for job in expected_jobs:
+        assert f"job_name: {job}" in prometheus_config
+
+    query_text = " ".join(
+        target.get("expr", "")
+        for panel in dashboard["panels"]
+        for target in panel.get("targets", [])
+    )
+    for job in expected_jobs:
+        assert f'job="{job}"' in query_text
+
+    assert "postgres-exporter:v0.21.1@sha256:" in postgres_exporter
+    assert "--datasource.pass-file=/run/secrets/postgres-exporter/password" in postgres_exporter
+    assert "DATA_SOURCE_PASS" not in postgres_exporter
+    assert "POSTGRES_EXPORTER_PASSWORD" in postgres_exporter
+    assert "alerts.yml" in prometheus_config
+
+
+def test_bootstrap_does_not_rotate_existing_demo_user_secrets(
+    tmp_path: Path,
+) -> None:
+    existing = (
+        "POSTGRES_PASSWORD=stable-postgres\n"
+        "KEYCLOAK_ADMIN_PASSWORD=stable-keycloak\n"
+        "GRAFANA_ADMIN_PASSWORD=stable-grafana\n"
+        "POSTGRES_EXPORTER_PASSWORD=stable-exporter\n"
+        "PME_CUSTOMER_PASSWORD=stable-customer\n"
+        "PME_ADMIN_PASSWORD=stable-admin\n"
+    )
+    result, root, _call_log = run_bootstrap(tmp_path, "k3d-pme-demo", existing_secrets=existing)
+
+    assert result.returncode == 0, result.stderr
+    secret_file = root / ".local/k8s-demo-secrets.env"
+    assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
+    assert secret_file.read_text(encoding="utf-8") == existing
+
+
+def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() -> None:
+    keycloak = (REPOSITORY_ROOT / "deploy/k8s/base/keycloak.yaml").read_text(encoding="utf-8")
+    kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
+    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
+    vite_config = (REPOSITORY_ROOT / "frontend/vite.config.js").read_text(encoding="utf-8")
+
+    assert "name: prepare-quarkus-cache" in keycloak
+    assert "cp -R /opt/keycloak/lib/quarkus/." in keycloak
+    assert "mountPath: /opt/keycloak/lib/quarkus" in keycloak
+    assert "mountPath: /opt/keycloak/data\n" in keycloak
+    assert "mountPath: /opt/keycloak/data/h2" not in keycloak
+    assert "readOnlyRootFilesystem: true" in keycloak
+
+    assert "name: prepare-kafka-config" in kafka
+    assert "cp -R /opt/kafka/config/." in kafka
+    assert "mountPath: /opt/kafka/config" in kafka
+    assert "mountPath: /mnt/shared/config" in kafka
+    assert kafka.count("tcpSocket:") == 3
+    assert "kafka-broker-api-versions.sh" not in kafka
+    assert "readOnlyRootFilesystem: true" in kafka
+
+    assert '--configLoader", "native' in application
+    assert "--cacheDir" not in application
+    assert 'cacheDir: "/tmp/vite"' in vite_config
