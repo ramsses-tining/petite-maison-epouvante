@@ -53,8 +53,7 @@ def validate_topology(
     control_plane = [
         node
         for node in nodes
-        if node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL)
-        == CONTROL_PLANE_ROLE
+        if node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL) == CONTROL_PLANE_ROLE
         and _ready(node)
     ]
     workers = [
@@ -72,8 +71,7 @@ def validate_topology(
         )
     if len(workers) != expected_agents:
         errors.append(
-            f"{expected_agents} workers Ready et planifiables attendus, "
-            f"{len(workers)} détectés."
+            f"{expected_agents} workers Ready et planifiables attendus, {len(workers)} détectés."
         )
 
     for node in control_plane:
@@ -137,8 +135,7 @@ def validate_workload_placement(
 ) -> dict[str, int]:
     """Ensure demo Pods run on workers and stateless replicas spread across hosts."""
     node_roles = {
-        _name(node): node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL)
-        for node in nodes
+        _name(node): node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL) for node in nodes
     }
     errors: list[str] = []
     for pod in pods:
@@ -149,9 +146,7 @@ def validate_workload_placement(
             errors.append(f"Pod {pod_name} n'est pas encore planifié.")
             continue
         if node_roles.get(node_name) != WORKER_ROLE:
-            errors.append(
-                f"Pod {pod_name} est planifié sur {node_name}, qui n'est pas un worker."
-            )
+            errors.append(f"Pod {pod_name} est planifié sur {node_name}, qui n'est pas un worker.")
         if phase not in {"Running", "Succeeded"}:
             errors.append(f"Pod {pod_name} n'est pas opérationnel (phase={phase!r}).")
 
@@ -161,8 +156,7 @@ def validate_workload_placement(
         matching = [
             pod
             for pod in pods
-            if pod.get("metadata", {}).get("labels", {}).get("app.kubernetes.io/name")
-            == deployment
+            if pod.get("metadata", {}).get("labels", {}).get("app.kubernetes.io/name") == deployment
             and any(
                 condition.get("type") == "Ready" and condition.get("status") == "True"
                 for condition in pod.get("status", {}).get("conditions", [])
@@ -212,17 +206,13 @@ def run_check(
     nodes_data = json.loads(kubectl_output(context, "get", "nodes", "-o", "json"))
     nodes = nodes_data.get("items", [])
     readyz = kubectl_output(context, "get", "--raw=/readyz?verbose")
-    topology = validate_topology(
-        server_version, nodes, readyz, expected_servers, expected_agents
-    )
+    topology = validate_topology(server_version, nodes, readyz, expected_servers, expected_agents)
     placement = None
     if namespace:
         pods_data = json.loads(
             kubectl_output(context, "get", "pods", "-n", namespace, "-o", "json")
         )
-        placement = validate_workload_placement(
-            nodes, pods_data.get("items", []), expected_agents
-        )
+        placement = validate_workload_placement(nodes, pods_data.get("items", []), expected_agents)
     return topology, placement
 
 
