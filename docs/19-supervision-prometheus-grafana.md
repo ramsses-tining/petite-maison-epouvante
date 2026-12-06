@@ -50,7 +50,7 @@ Les labels HTTP utilisent les routes normalisées. La configuration de l'Instrum
 
 ## 3. Dashboards Grafana
 
-Quatre dashboards sont provisionnés depuis `infra/observability/grafana/dashboards/` et utilisent tous la datasource Prometheus d'UID stable `prometheus` :
+Quatre dashboards de suivi opérationnel et un dashboard complémentaire consacré à Kafka/Strimzi sont provisionnés depuis `infra/observability/grafana/dashboards/`. Ils utilisent la datasource Prometheus d'UID stable `prometheus` :
 
 | Dashboard | UID | Contenu |
 |---|---|---|
@@ -58,8 +58,11 @@ Quatre dashboards sont provisionnés depuis `infra/observability/grafana/dashboa
 | PME - Sécurité & authentification | `pme-security-auth` | Login Keycloak accepté/refusé, types d'erreur, HTTP 401/403 API et routes normalisées |
 | PME - Kafka & Outbox | `pme-kafka-outbox` | Traitement, retries, doublons, DLQ et retard par topic |
 | PME - Infrastructure & base de données | `pme-infrastructure` | Scrapes, PostgreSQL, connexions, transactions et activité de lecture |
+| PME - Kafka Strimzi HA | `pmeKafkaStrimziHa` | Santé des brokers, contrôleurs, partitions et répartition d'un cluster Kafka Strimzi |
 
 Les compteurs de refus sont de vrais événements observés, pas des valeurs synthétiques générées par Grafana. Le scénario de validation `scripts/simulate_keycloak_failed_login.py` crée un utilisateur Keycloak éphémère, effectue un flux Authorization Code + PKCE avec un mot de passe faux, confirme le refus, attend l'augmentation du compteur `keycloak_user_events_total{event="login",error!=""}`, et supprime le compte. Il vérifie également qu'un appel anonyme à `/auth/me` produit et incrémente un HTTP 401 API. Le script ne touche pas aux comptes de démonstration `client-demo` et `admin-demo`.
+
+Dans le laboratoire K3d lancé par `scripts/k8s-demo.sh`, le script génère un trafic de lecture API, publie cinq événements via la Transactional Outbox et attend leur traitement par le consommateur Kafka avant de terminer. Dans un Codespace, il exécute aussi une tentative de connexion Keycloak volontairement refusée avec un compte éphémère, vérifie le HTTP 401 de l'API, puis valide la présence des dashboards et les requêtes PromQL depuis Grafana. Les identifiants du compte temporaire ne sont jamais ajoutés aux métriques et le compte est supprimé à la fin du scénario.
 
 Les panneaux de taux utilisent des fenêtres glissantes de cinq minutes. Les panneaux de volume utilisent `increase(...[1h])` ou `increase(...[24h])` afin de rester lisibles après une courte sonde. Les métriques Keycloak sont agrégées par realm et par type d'événement/erreur, jamais par utilisateur.
 

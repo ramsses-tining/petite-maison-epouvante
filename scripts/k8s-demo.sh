@@ -430,7 +430,7 @@ if value < 5:
   done
   [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka."
 
-  if [[ -n "${CODESPACE_NAME-}" ]]; then
+  if [[ -n "${CODESPACE_NAME-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
     local keycloak_password grafana_password keycloak_url api_url
     keycloak_password="$(python3 - "$ROOT_DIR/.local/k8s-demo-secrets.env" KEYCLOAK_ADMIN_PASSWORD <<'PY'
@@ -537,6 +537,7 @@ run_up() {
   fi
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
+  build_local_application_images
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
   log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
