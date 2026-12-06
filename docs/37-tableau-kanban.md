@@ -50,7 +50,7 @@ Le laboratoire #93 est terminé pour le périmètre local. Il tourne dans un seu
 | Pull request | État |
 |---|---|
 | [#145 — develop vers main](https://github.com/ramsses-tining/petite-maison-epouvante/pull/145) | Ouverte ; comparaison divergente, ne pas fusionner sans revue des 30 commits en avance et 17 commits propres à main |
-| PR de l'expérience immersive, du catalogue et de l'observabilité | À renseigner à l'ouverture de la PR de cette branche |
+| [#152 — portail 3D, six ouvrages et dashboards alimentés](https://github.com/ramsses-tining/petite-maison-epouvante/pull/152) | Ouverte vers `develop` ; CI en cours de correction (Ruff) puis vérification des jobs de build, runtime et sécurité |
 
 ## Routine de mise à jour
 

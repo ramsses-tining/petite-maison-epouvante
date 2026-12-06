@@ -2,13 +2,11 @@
 
 from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from app.models.product import Product
 from app.models.store import Store
 from app.models.store_stock import StoreStock
-
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 DEMO_STORES = (
     {"code": "DEMO-PARIS", "name": "Boutique Paris Centre", "city": "Paris"},
@@ -30,7 +28,8 @@ DEMO_PRODUCTS = (
         "name": "La Nuit des corbeaux",
         "description": (
             "Roman graphique relié, 64 pages couleur. Une disparition sur les quais de la Seine, "
-            "des corbeaux qui reviennent chaque nuit et des planches d'encre aux contrastes profonds."
+            "des corbeaux qui reviennent chaque nuit et des planches d'encre "
+            "aux contrastes profonds."
         ),
         "price": Decimal("14.50"),
     },
@@ -57,7 +56,8 @@ DEMO_PRODUCTS = (
         "name": "L'Herbier des heures sombres",
         "description": (
             "Carnet relié toile vert profond, 96 pages et 32 planches botaniques. "
-            "Fiches d'identification, notes de terrain et conseils de conservation pour les plantes de sous-bois."
+            "Fiches d'identification, notes de terrain et conseils de conservation "
+            "pour les plantes de sous-bois."
         ),
         "price": Decimal("18.50"),
     },
@@ -65,8 +65,9 @@ DEMO_PRODUCTS = (
         "sku": "PME-DEMO-006",
         "name": "Le Dernier train de minuit",
         "description": (
-            "Roman broché, 320 pages. Un dernier train traverse les gares de montagne après minuit ; "
-            "chaque arrêt révèle un témoin et un nouvel indice dans une enquête à suspense."
+            "Roman broché, 320 pages. Un dernier train traverse les gares de montagne "
+            "après minuit ; chaque arrêt révèle un témoin et un nouvel indice dans une "
+            "enquête à suspense."
         ),
         "price": Decimal("16.90"),
     },
