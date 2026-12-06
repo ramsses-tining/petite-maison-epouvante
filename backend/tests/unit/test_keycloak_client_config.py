@@ -387,6 +387,39 @@ def test_configure_client_provisions_both_clients(monkeypatch) -> None:
     ]
 
 
+def test_configure_client_uses_private_admin_url_when_public_oidc_uses_traefik(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("CODESPACES", "true")
+    responses = [
+        [{"clientId": "pme-web", "id": "pme-id"}],
+        {"id": "pme-id", "publicClient": True, "standardFlowEnabled": True, "attributes": {}},
+        {},
+        [{"clientId": "security-admin-console", "id": "console-id"}],
+        {"id": "console-id", "webOrigins": []},
+        {},
+        {
+            "id": "console-id",
+            "webOrigins": [
+                "https://codespace-8081.app.github.dev",
+                "http://localhost:8081",
+            ],
+        },
+    ]
+    calls = _patch_client_bootstrap(monkeypatch, responses)
+    arguments = _configure_client_arguments()
+    arguments["keycloak_public_url"] = "https://codespace-8443.app.github.dev"
+    arguments["keycloak_admin_url"] = "https://codespace-8081.app.github.dev"
+
+    config.configure_client(**arguments)
+
+    console_update = calls[-2][1]["payload"]
+    assert console_update["webOrigins"] == [
+        "https://codespace-8081.app.github.dev",
+        "http://localhost:8081",
+    ]
+
+
 def test_configure_client_rejects_missing_pme_client(monkeypatch) -> None:
     _patch_client_bootstrap(monkeypatch, [[]])
     with pytest.raises(RuntimeError, match="pme-web"):
