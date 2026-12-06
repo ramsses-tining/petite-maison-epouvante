@@ -98,35 +98,35 @@ function Hero() {
   return (
     <section className="hero" id="accueil">
       <div className="hero-copy">
-        <p className="eyebrow"><span /> Cabinet de curiosités · Depuis la nuit des temps</p>
-        <h1>Les histoires<br />ne meurent <em>jamais.</em></h1>
+        <p className="eyebrow"><span /> Cabinet des curiosités · Collection nocturne</p>
+        <h1>Entrez là où les histoires <em>prennent vie.</em></h1>
         <p className="hero-description">
-          Livres, récits et objets singuliers pour celles et ceux qui aiment
-          regarder derrière la porte… même lorsqu'elle grince.
+          Livres reliés, enquêtes illustrées et objets éditoriaux choisis pour les
+          nuits où l'on préfère ouvrir une porte de plus.
         </p>
-        <a className="button button-red" href="#catalogue">
-          Explorer la boutique <span aria-hidden="true">→</span>
+        <a className="button button-light" href="#catalogue">
+          Franchir le seuil <span aria-hidden="true">↗</span>
         </a>
         <div className="hero-note">
           <span className="note-line" />
-          <span>Des découvertes à chaque page.</span>
+          Six ouvrages. Deux boutiques. Une seule porte à pousser.
         </div>
       </div>
       <div
         className="hero-art"
         role="img"
-        aria-label="Cabinet de curiosités en trois dimensions, avec une porte ancienne entrouverte, des livres et une lueur mystérieuse."
+        aria-label="Un cabinet de curiosités en trois dimensions, ouvert sur un portail lumineux entouré de livres anciens."
       >
-        <img className="hero-static-art" src="/images/hero-night.svg" alt="" />
+        <img className="hero-static-art" src="/images/hero-night.svg" alt="" aria-hidden="true" />
         <CuriosityScene />
         <div className="hero-stamp">
-          <span>ÉDITION</span>
-          <strong>NOCTURNE</strong>
-          <small>VOL. 01 — 2026</small>
+          <span>COLLECTION NOCTURNE</span>
+          <strong>06 ARTEFACTS</strong>
+          <small>ÉDITION 2026</small>
         </div>
-        <span className="hero-scene-caption" aria-hidden="true">LA SALLE DES SECRETS · 01</span>
+        <span className="hero-scene-caption" aria-hidden="true">UN CABINET · SIX HISTOIRES · UNE PORTE</span>
       </div>
-      <div className="hero-index" aria-hidden="true">01 / 03</div>
+      <div className="hero-index" aria-hidden="true">01 / 06</div>
     </section>
   );
 }
@@ -416,7 +416,7 @@ function CartSection({
               Vider le panier
             </button>
             <small className="no-payment-note">
-              Prototype de démonstration : aucun paiement réel.
+              Le paiement bancaire n'est pas activé sur ce parcours.
             </small>
           </aside>
         </div>
@@ -896,7 +896,7 @@ export default function App() {
             <small>de l'Épouvante</small>
           </span>
         </a>
-        <p>Prototype de boutique — Catalogue, stocks et commandes de démonstration. Aucun paiement réel.</p>
+        <p>Livres de collection, récits illustrés et curiosités éditoriales. Le paiement bancaire n'est pas encore activé.</p>
         <a href="#accueil" className="back-top">Retour en haut ↑</a>
       </footer>
 

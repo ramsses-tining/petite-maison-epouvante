@@ -504,3 +504,89 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Accueil immersif : la scène 3D devient le point focal de la page. */
+.hero {
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  min-height: min(820px, calc(100vh - 88px));
+  padding-top: 42px;
+  padding-bottom: 48px;
+  background:
+    radial-gradient(ellipse at 76% 48%, rgba(119, 43, 57, 0.3), transparent 46%),
+    radial-gradient(ellipse at 48% 100%, rgba(111, 73, 48, 0.11), transparent 42%),
+    linear-gradient(110deg, #17141a 0%, #171319 49%, #24161d 100%);
+}
+.hero-copy { max-width: 680px; }
+.hero h1 { font-size: clamp(54px, 6.4vw, 96px); line-height: 0.98; }
+.hero-description { max-width: 490px; font-size: 18px; }
+.hero-art {
+  width: min(100%, 780px);
+  height: min(730px, 67vw);
+  min-height: 560px;
+  margin-right: -5%;
+}
+.hero-static-art { opacity: 0.14; }
+.hero-3d-stage { filter: drop-shadow(0 26px 34px rgba(0, 0, 0, 0.42)); }
+.hero-stamp {
+  right: 1%;
+  bottom: 8%;
+  transform: rotate(-4deg) scale(1.06);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+}
+.hero-scene-caption { left: 1%; bottom: 5%; font-size: 9px; }
+.product-art { height: 270px; }
+.product-description { min-height: 76px; }
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+    padding: 54px clamp(22px, 7vw, 64px) 28px;
+  }
+  .hero-copy { max-width: 720px; }
+  .hero-art {
+    width: min(100%, 760px);
+    height: min(78vw, 650px);
+    min-height: 450px;
+    margin: -20px auto -32px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    display: grid;
+    gap: 0;
+    min-height: auto;
+    padding: 42px 20px 24px;
+  }
+  .hero-copy { padding: 8px 0 0; }
+  .hero h1 { font-size: clamp(44px, 12.5vw, 62px); }
+  .hero-description { max-width: 390px; font-size: 15px; }
+  .hero-note { margin-top: 26px; font-size: 12px; }
+  .hero-art {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: min(100%, 520px);
+    height: clamp(340px, 100vw, 440px);
+    min-height: 0;
+    margin: -5px auto -22px;
+    opacity: 1;
+    pointer-events: none;
+  }
+  .hero-static-art { opacity: 0.12; }
+  .hero-scene-caption { display: block; left: 2%; bottom: 4%; font-size: 7px; }
+  .hero-stamp {
+    display: grid;
+    right: 0;
+    bottom: 8%;
+    padding: 9px 11px;
+    transform: rotate(-4deg) scale(0.78);
+    transform-origin: bottom right;
+  }
+  .hero-stamp strong { font-size: 13px; }
+  .hero-index { display: none; }
+  .product-art { height: 230px; }
+  .product-description { min-height: 0; }
+}
