@@ -49,7 +49,7 @@ Le laboratoire #93 est terminé pour le périmètre local. Il tourne dans un seu
 
 | Pull request | État |
 |---|---|
-| [#145 — develop vers main](https://github.com/ramsses-tining/petite-maison-epouvante/pull/145) | Ouverte ; comparaison divergente, ne pas fusionner sans revue des commits propres à chaque branche |
+| [#145 — develop vers main](https://github.com/ramsses-tining/petite-maison-epouvante/pull/145) | Fusionnée dans `main` le 6 décembre 2026 |
 | [#148 — scène 3D et catalogue](https://github.com/ramsses-tining/petite-maison-epouvante/pull/148) | Clôturée sans fusion comme remplacée ; ses améliorations K3d, Kustomize et documentation ont été reprises dans #152 |
 | [#152 — portail 3D, six ouvrages et dashboards alimentés](https://github.com/ramsses-tining/petite-maison-epouvante/pull/152) | PR de référence vers `develop` ; correctifs CI et K3d poussés ; nouvelle exécution CI/Security/K3d en attente de résultats |
 
