@@ -355,6 +355,7 @@ wait_http() {
 
 build_local_application_images() {
   command -v docker >/dev/null 2>&1 || die "Docker est requis pour construire les images locales du projet."
+  # Le laboratoire doit tester les images du commit courant, jamais une image distante potentiellement obsolète.
   log "Construction des images API et frontend depuis la branche courante"
   docker build --tag "$API_IMAGE" --file backend/Dockerfile backend
   docker build --tag "$FRONTEND_IMAGE" --file frontend/Dockerfile frontend
