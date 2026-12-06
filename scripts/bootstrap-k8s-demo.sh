@@ -102,6 +102,7 @@ kubectl "${kubectl_context_args[@]}" create secret generic pme-demo-secrets \
 kubectl "${kubectl_context_args[@]}" create configmap pme-public-urls \
   --namespace "$NAMESPACE" \
   --from-literal="KEYCLOAK_PUBLIC_URL=$KEYCLOAK_PUBLIC_URL" \
+  --from-literal="KEYCLOAK_ADMIN_URL=$KEYCLOAK_ADMIN_URL" \
   --from-literal="FRONTEND_PUBLIC_URL=$FRONTEND_PUBLIC_URL" \
   --from-literal="API_PUBLIC_URL=$API_PUBLIC_URL" \
   --from-literal="CODESPACES=$CODESPACES_VALUE" \
