@@ -95,12 +95,15 @@ L'accueil dispose d'une scène WebGL 2 construite avec Three.js 0.187.0. Elle re
 
 Les visuels locaux sont des illustrations de démonstration associées aux SKU. Dans une fiche produit ouverte, elles sont accompagnées d'un livre 3D procédural construit à la demande, avec le nom et le SKU en couverture. Aucun modèle distant n'est chargé ; voir [la documentation de la scène 3D](22-scene-3d-et-performance.md).
 
-Visuels de secours associés aux SKU :
+Illustrations locales associées aux six SKU du catalogue :
 - PME-DEMO-001 : Le Grimoire des ombres ;
 - PME-DEMO-002 : La Nuit des corbeaux ;
-- PME-DEMO-003 : Les Archives interdites.
+- PME-DEMO-003 : Les Archives interdites ;
+- PME-DEMO-004 : Le Cabinet des heures perdues ;
+- PME-DEMO-005 : L'Herbier des lieux oubliés ;
+- PME-DEMO-006 : La Clef du dernier étage.
 
-Ils ne sont pas stockés en base et ne prétendent pas représenter de véritables photographies de produits.
+Ces illustrations SVG sont des couvertures éditoriales et servent de visuels de secours sans dépendance à un service d'image externe.
 
 ## 6. Démarrage et vérification
 

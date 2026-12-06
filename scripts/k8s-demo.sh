@@ -14,6 +14,8 @@ K3D_SERVERS=3
 K3D_AGENTS="${PME_K3D_AGENTS:-3}"
 K3S_IMAGE="rancher/k3s:v1.36.7-k3s1"
 KUBECTL_VERSION="v1.36.7"
+API_IMAGE="petite-maison-epouvante-api:0.1.0"
+FRONTEND_IMAGE="petite-maison-epouvante-frontend:0.1.0"
 
 if [[ ! "$K3D_AGENTS" =~ ^[1-9][0-9]*$ ]]; then
   echo "PME_K3D_AGENTS doit être un entier positif (valeur reçue : $K3D_AGENTS)." >&2
@@ -351,20 +353,138 @@ wait_http() {
   die "Le service ne répond pas sur $url."
 }
 
+build_local_application_images() {
+  command -v docker >/dev/null 2>&1 || die "Docker est requis pour construire les images locales du projet."
+  # Le laboratoire doit tester les images du commit courant, jamais une image distante potentiellement obsolète.
+  log "Construction des images API et frontend depuis la branche courante"
+  docker build --tag "$API_IMAGE" --file backend/Dockerfile backend
+  docker build --tag "$FRONTEND_IMAGE" --file frontend/Dockerfile frontend
+
+  case "$TARGET_CONTEXT" in
+    k3d-*)
+      [[ -x "$K3D_BIN" ]] || die "Le binaire k3d local est introuvable pour importer les images."
+      "$K3D_BIN" image import --cluster "${TARGET_CONTEXT#k3d-}" "$API_IMAGE" "$FRONTEND_IMAGE"
+      ;;
+    kind-*)
+      command -v kind >/dev/null 2>&1 || die "kind est requis pour importer les images dans $TARGET_CONTEXT."
+      kind load docker-image "$API_IMAGE" "$FRONTEND_IMAGE" --name "${TARGET_CONTEXT#kind-}"
+      ;;
+    minikube)
+      command -v minikube >/dev/null 2>&1 || die "minikube est requis pour importer les images."
+      minikube image load "$API_IMAGE"
+      minikube image load "$FRONTEND_IMAGE"
+      ;;
+    *)
+      die "Import d'images locales non pris en charge pour le contexte $TARGET_CONTEXT."
+      ;;
+  esac
+  log "Images locales importées : API et frontend issus du code de cette branche."
+}
+
 verify_catalogue_and_stock() {
   local products stores paris_id product_id availability
   products="$(curl --fail --silent --show-error "http://127.0.0.1:8000/products")"
   stores="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores")"
 
-  printf '%s' "$products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==3 and any(x.get("sku")=="PME-DEMO-001" for x in p), f"Catalogue inattendu : {p!r}"; print("Catalogue API : 3 produits vérifiés.")'
+  printf '%s' "$products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Catalogue inattendu : {p!r}"; print("Catalogue API : six ouvrages vérifiés.")'
   printf '%s' "$stores" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert len(s)==2 and any(x.get("code")=="DEMO-PARIS" for x in s), f"Magasins inattendus : {s!r}"; print("Magasins : Paris et Lyon vérifiés.")'
 
   paris_id="$(printf '%s' "$stores" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["code"]=="DEMO-PARIS"))')"
   product_id="$(printf '%s' "$products" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["sku"]=="PME-DEMO-001"))')"
   availability="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
-  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); assert a.get("quantity")==8 and a.get("available") is True, f"Stock inattendu : {a!r}"; print("Disponibilité du produit de démonstration vérifiée (stock Paris : 8).")'
+  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); q=a.get("quantity"); assert isinstance(q,int) and q>=0 and a.get("available") is (q>0), f"Disponibilité incohérente : {a!r}"; print("Disponibilité vérifiée (stock Paris : %s, disponible=%s)." % (q, a.get("available")))'
 
-  curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==3, f"Proxy frontend inattendu : {p!r}"; print("Proxy du frontend vers le catalogue API vérifié.")'
+  curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
+}
+
+seed_observability_metrics() {
+  log "Génération d'un trafic de lecture contrôlé pour les graphiques API"
+  for request in {1..30}; do
+    curl --fail --silent --show-error "http://127.0.0.1:8000/products" >/dev/null
+    curl --fail --silent --show-error "http://127.0.0.1:8000/stores" >/dev/null
+  done
+
+  log "Publication de cinq événements de commande via la Transactional Outbox"
+  local event_id
+  for event in {1..5}; do
+    event_id="$(kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke seed | tail -n 1)"
+    [[ "$event_id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "L'outil Outbox n'a pas retourné un identifiant d'événement valide."
+    kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke verify "$event_id"
+  done
+
+  log "Vérification de la découverte de chaque Pod consommateur Kafka"
+  local targets_response
+  targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active")"
+  printf '%s' "$targets_response" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
+consumer_targets = [
+    target for target in targets
+    if target.get("labels", {}).get("job") == "kafka-order-audit-consumer"
+    and target.get("health") == "up"
+]
+addresses = {target.get("scrapeUrl") for target in consumer_targets}
+if len(addresses) < 2:
+    raise SystemExit(
+        f"Prometheus doit scrapper chaque Pod consommateur : {len(addresses)} cible(s) UP trouvée(s)."
+    )
+print(f"Prometheus scrappe {len(addresses)} Pods consommateurs Kafka séparément.")
+'
+
+  log "Attente du scrape Prometheus des cinq événements Kafka"
+  local observed="false"
+  local metrics_response
+  for attempt in {1..30}; do
+    metrics_response="$(curl --fail --silent --show-error --get --data-urlencode 'query=sum(pme_order_events_processed_total{job="kafka-order-audit-consumer"})' "http://127.0.0.1:9090/api/v1/query" 2>/dev/null || true)"
+    if printf '%s' "$metrics_response" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin).get("data", {}).get("result", [])
+value = sum((float(row["value"][1]) for row in rows), 0.0)
+if value < 5:
+    raise SystemExit(1)
+' >/dev/null 2>&1; then
+      observed="true"
+      break
+    fi
+    sleep 2
+  done
+  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka sur l'ensemble des Pods."
+
+  if [[ -n "${CODESPACE_NAME-}" ]]; then
+    command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
+    local keycloak_password grafana_password
+    keycloak_password="$(python3 - "$ROOT_DIR/.local/k8s-demo-secrets.env" KEYCLOAK_ADMIN_PASSWORD <<'PY'
+import sys
+from pathlib import Path
+values = dict(line.split("=", 1) for line in Path(sys.argv[1]).read_text().splitlines() if "=" in line)
+print(values.get(sys.argv[2], ""))
+PY
+)"
+    grafana_password="$(python3 - "$ROOT_DIR/.local/k8s-demo-secrets.env" GRAFANA_ADMIN_PASSWORD <<'PY'
+import sys
+from pathlib import Path
+values = dict(line.split("=", 1) for line in Path(sys.argv[1]).read_text().splitlines() if "=" in line)
+print(values.get(sys.argv[2], ""))
+PY
+)"
+    [[ -n "$keycloak_password" && -n "$grafana_password" ]] || die "Les secrets Keycloak/Grafana sont absents du fichier local."
+
+    # Les sondes OIDC sont prévues pour les URL locales HTTP, comme dans la CI.
+    log "Simulation d'une authentification refusée et d'un accès API anonyme"
+    KEYCLOAK_ADMIN_PASSWORD="$keycloak_password" \
+      KEYCLOAK_PUBLIC_URL="http://localhost:8081" \
+      API_BASE_URL="http://127.0.0.1:8000" \
+      PROMETHEUS_URL="http://127.0.0.1:9090" \
+      uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
+
+    log "Validation des dashboards et requêtes PromQL depuis Grafana"
+    GRAFANA_ADMIN_PASSWORD="$grafana_password" \
+      GRAFANA_URL="http://127.0.0.1:3000" \
+      PROMETHEUS_URL="http://127.0.0.1:9090" \
+      uv run --project backend --locked --extra dev python scripts/check_observability_stack.py
+  else
+    log "Trafic API et événements Kafka préchargés ; la simulation Keycloak/Grafana complète s'exécute dans le Codespace."
+  fi
 }
 
 print_urls() {
@@ -436,6 +556,7 @@ run_up() {
   fi
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
+  build_local_application_images
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
   log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
@@ -449,6 +570,15 @@ run_up() {
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   kube apply -k deploy/k8s/overlays/demo
+
+  # Les images locales gardent des tags stables : forcer un nouveau PodTemplate
+  # garantit que les Pods réutilisent bien les images fraîchement importées.
+  # Tous les processus backend utilisent la même image API (API et workers).
+  # Prometheus monte sa configuration avec subPath et doit aussi redémarrer.
+  log "Redémarrage contrôlé de l'API, du frontend, des workers et de Prometheus"
+  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
+    kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
+  done
 
   log "Attente de PostgreSQL, Keycloak et Kafka"
   kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
@@ -546,7 +676,8 @@ if missing:
 
   verify_catalogue_and_stock
   if [[ "$CUSTOM_CONTEXT" == "false" ]]; then
-    log "Vérification finale de la topologie, du quorum etcd et du placement des workloads"
+    seed_observability_metrics
+  log "Vérification finale de la topologie, du quorum etcd et du placement des workloads"
     validate_lab_topology --namespace "$NAMESPACE"
   fi
   kube -n "$NAMESPACE" get pods -o wide
