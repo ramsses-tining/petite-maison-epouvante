@@ -552,6 +552,15 @@ run_up() {
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   kube apply -k deploy/k8s/overlays/demo
 
+  # Les images locales gardent des tags stables : forcer un nouveau PodTemplate
+  # garantit que les Pods réutilisent bien les images fraîchement importées.
+  # Prometheus monte sa configuration avec subPath et doit aussi redémarrer
+  # pour relire les règles et la configuration du ConfigMap actualisé.
+  log "Redémarrage contrôlé de l'API, du frontend et de Prometheus"
+  for deployment in api frontend prometheus; do
+    kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
+  done
+
   log "Attente de PostgreSQL, Keycloak et Kafka"
   kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
   kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
