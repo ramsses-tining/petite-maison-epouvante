@@ -45,6 +45,8 @@ Les Ingress sont scindés :
 
 Cette séparation évite de retirer `/api` aux URLs Keycloak ou à la boutique.
 
+La configuration `KC_HOSTNAME_ADMIN` ne constitue pas un contrôle d'accès : Keycloak précise que les endpoints REST d'administration peuvent toujours répondre sur le hostname frontend si le reverse proxy les laisse passer. La restriction est donc réalisée par les règles de routage elles-mêmes : aucune route vers Keycloak n'existe pour `/admin` ni pour `/realms/master`. La console du laboratoire utilise le port 8081 privé ; dans une cible auto-hébergée, l'administration devra passer par un port-forward Kubernetes authentifié, un VPN ou un bastion privé, jamais par un Ingress public générique. Voir la [documentation Keycloak sur les hostnames et l'administration](https://www.keycloak.org/server/hostname).
+
 La limitation Traefik n'est pas une authentification. Les routes API métier sous `/api/admin` restent protégées par la validation Bearer/OIDC et le rôle `admin` dans FastAPI. Une requête anonyme sur `/api/auth/me` et sur une route administrative doit être refusée (HTTP 401). Les vérifications de rôle pour un utilisateur connecté restent assurées par l'API ; Traefik ne remplace pas l'autorisation applicative.
 
 ## 4. Configuration HTTPS auto-hébergée
