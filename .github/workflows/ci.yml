@@ -523,6 +523,7 @@ jobs:
 
           products = json.load(sys.stdin)
           # Le catalogue de référence doit exposer exactement les six SKU attendus.
+          # Cette garde détecte aussi un seed incomplet ou une migration partielle.
           expected_skus = {f"PME-DEMO-{index:03d}" for index in range(1, 7)}
           actual_skus = {product.get("sku") for product in products}
           if len(products) != 6 or actual_skus != expected_skus:
@@ -540,6 +541,7 @@ jobs:
 
           products = json.load(sys.stdin)
           # Le catalogue de référence doit exposer exactement les six SKU attendus.
+          # Cette garde détecte aussi un seed incomplet ou une migration partielle.
           expected_skus = {f"PME-DEMO-{index:03d}" for index in range(1, 7)}
           actual_skus = {product.get("sku") for product in products}
           if len(products) != 6 or actual_skus != expected_skus:
