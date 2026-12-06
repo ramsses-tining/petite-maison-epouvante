@@ -41,11 +41,13 @@ if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
     exit 1
   fi
   KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-8443.${domain}"
+  KEYCLOAK_ADMIN_URL="https://${CODESPACE_NAME}-8081.${domain}"
   FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-8443.${domain}"
   API_PUBLIC_URL="https://${CODESPACE_NAME}-8000.${domain}"
   CODESPACES_VALUE="true"
 else
   KEYCLOAK_PUBLIC_URL="http://localhost:8443"
+  KEYCLOAK_ADMIN_URL="http://localhost:8081"
   FRONTEND_PUBLIC_URL="http://localhost:8443"
   API_PUBLIC_URL="http://localhost:8000"
   CODESPACES_VALUE="false"
@@ -122,6 +124,7 @@ echo "Configuration de démonstration préparée sur le contexte local : $contex
 echo "Namespace : $NAMESPACE"
 echo "Boutique : $FRONTEND_PUBLIC_URL"
 echo "OIDC public : $KEYCLOAK_PUBLIC_URL (realm pme uniquement via Traefik)"
+echo "Console Keycloak privée : $KEYCLOAK_ADMIN_URL (port privé 8081)"
 echo "Console Keycloak : port privé 8081 (aucune route publique Traefik)."
 echo "Grafana : http://localhost:3000 (après port-forward)"
 echo "Secrets conservés localement dans .local/k8s-demo-secrets.env (chmod 600)."
