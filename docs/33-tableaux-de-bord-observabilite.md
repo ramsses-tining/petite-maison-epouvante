@@ -2,9 +2,9 @@
 
 ## Objectif
 
-La pile Prometheus/Grafana du projet expose quatre vues complémentaires. Elles utilisent les métriques réellement émises par FastAPI, Keycloak, PostgreSQL Exporter, Prometheus et le consommateur Kafka. Aucun compteur de test n'est injecté artificiellement dans Prometheus : le scénario de refus de connexion déclenche une authentification réellement rejetée par Keycloak.
+La pile Prometheus/Grafana expose quatre dashboards opérationnels principaux, complétés par une vue Kafka/Strimzi pour les environnements où l'opérateur Strimzi est déployé. Les vues utilisent les métriques réellement émises par FastAPI, Keycloak, PostgreSQL Exporter, Prometheus et le consommateur Kafka. Aucun compteur de test n'est injecté artificiellement dans Prometheus : le scénario de refus de connexion déclenche une authentification réellement rejetée par Keycloak.
 
-Les tableaux de bord sont des outils de démonstration et de validation du prototype. Ils ne remplacent ni les journaux d'audit ni une supervision de production.
+Les tableaux de bord servent au pilotage opérationnel du laboratoire et à la validation des signaux applicatifs. Ils complètent les journaux d'audit et ne remplacent pas une supervision de production avec rétention, alerting et procédures d'astreinte adaptés.
 
 ## Dashboards provisionnés
 
@@ -14,8 +14,11 @@ Les tableaux de bord sont des outils de démonstration et de validation du proto
 | PME - Sécurité & authentification | \`pme-security-auth\` | Connexions Keycloak acceptées/refusées, codes d'erreur, refus 401/403 de l'API |
 | PME - Kafka & Outbox | \`pme-kafka-outbox\` | Événements traités, retries, doublons, DLQ et retard par topic |
 | PME - Infrastructure & base de données | \`pme-infrastructure\` | Cibles Prometheus, disponibilité PostgreSQL, connexions, transactions et activité de lecture |
+| PME - Kafka Strimzi HA | \`pmeKafkaStrimziHa\` | Santé des brokers et contrôleurs, partitions et distribution Kafka dans un environnement Strimzi |
 
-Les quatre fichiers JSON sont stockés sous \`infra/observability/grafana/dashboards/\`. Le fournisseur Grafana les charge depuis le répertoire monté ; il ne faut pas faire de modifications qui restent uniquement dans l'interface.
+Les cinq fichiers JSON sont stockés sous \`infra/observability/grafana/dashboards/\`. Le fournisseur Grafana les charge depuis le répertoire monté ; il ne faut pas faire de modifications qui restent uniquement dans l'interface.
+
+La vue Kafka/Strimzi est complémentaire : elle est destinée à un environnement avec les métriques de l'opérateur Strimzi et des brokers en haute disponibilité. Le profil K3d de démonstration utilise actuellement Kafka mono-instance ; il ne faut donc pas s'attendre à des séries Strimzi actives dans ce profil.
 
 Tous les dashboards utilisent la datasource Prometheus de UID stable \`prometheus\`. Les fichiers sont chargés par le fournisseur \`PME\` dans le dossier \`Petite Maison\`.
 
@@ -143,7 +146,7 @@ Après le démarrage de la pile de supervision, le workflow CI :
 - exécute le scénario de refus réel sur le compte de sonde ;
 - attend que Prometheus récupère l'événement Keycloak et le HTTP 401 ;
 - exécute \`scripts/check_observability_stack.py\` ;
-- vérifie l'API Grafana, l'UID de la datasource, les quatre dashboards servis par leur UID/titre/contenu et leurs références datasource ;
+- vérifie l'API Grafana, l'UID de la datasource, les quatre dashboards principaux servis par leur UID/titre/contenu et leurs références datasource ;
 - ne dépend pas du booléen `meta.provisioned`, qui n'est pas renseigné uniformément par les différents providers/versions Grafana ;
 - exécute et valide toutes les expressions PromQL des quatre dashboards via l'API Grafana ;
 - exécute des requêtes de santé représentatives via l'API Grafana et l'API Prometheus ;
@@ -207,7 +210,7 @@ Le bootstrap K3s crée le ConfigMap \`pme-grafana-dashboards\` depuis l'ensemble
 | .local/bin/kubectl --context k3d-pme-demo -n pme-demo apply -f -
 \`\`\`
 
-Le volume du dashboard est monté comme répertoire, contrairement au fichier datasource monté par \`subPath\`. Le fournisseur est configuré pour relire les fichiers périodiquement ; il ne faut donc pas redémarrer les services applicatifs ni relancer le bootstrap complet pour actualiser les JSON. Après application, attendre le rafraîchissement du volume Kubernetes et du fournisseur Grafana, puis vérifier les quatre UID via l'API Grafana.
+Le volume du dashboard est monté comme répertoire, contrairement au fichier datasource monté par \`subPath\`. Le fournisseur est configuré pour relire les fichiers périodiquement ; il ne faut donc pas redémarrer les services applicatifs ni relancer le bootstrap complet pour actualiser les JSON. Après application, attendre le rafraîchissement du volume Kubernetes et du fournisseur Grafana, puis vérifier les quatre UID principaux via l'API Grafana.
 
 ### Mise à jour des alertes Prometheus
 

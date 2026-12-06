@@ -59,6 +59,7 @@ function buildCabinet(THREE, scene, resources) {
     roughness: 0.35,
   });
   const cabinet = new THREE.Group();
+  cabinet.scale.setScalar(1.12);
   scene.add(cabinet);
 
   addBox(THREE, resources, cabinet, [4.3, 4.75, 0.22], [0, 0, -0.45], darkWood);
@@ -112,6 +113,30 @@ function buildCabinet(THREE, scene, resources) {
   );
   portal.position.set(0.13, 0.02, -0.2);
   cabinet.add(portal);
+
+  const outerPortal = new THREE.Mesh(
+    addTracked(resources, new THREE.TorusGeometry(1.19, 0.026, 10, 88)),
+    makeMaterial(THREE, resources, 0x9f4b4d, {
+      emissive: 0x6c1c34,
+      emissiveIntensity: 1.45,
+      metalness: 0.58,
+      roughness: 0.28,
+    }),
+  );
+  outerPortal.position.set(0.13, 0.02, -0.12);
+  cabinet.add(outerPortal);
+
+  const innerPortal = new THREE.Mesh(
+    addTracked(resources, new THREE.TorusGeometry(0.88, 0.022, 8, 88)),
+    makeMaterial(THREE, resources, 0xe0b77d, {
+      emissive: 0xb46a48,
+      emissiveIntensity: 1.0,
+      metalness: 0.74,
+      roughness: 0.22,
+    }),
+  );
+  innerPortal.position.set(0.13, 0.02, -0.08);
+  cabinet.add(innerPortal);
 
   const innerLight = new THREE.PointLight(0xd38c4e, 2.6, 4.5, 1.8);
   innerLight.position.set(0.1, 0.0, 0.2);
@@ -204,6 +229,21 @@ function buildCabinet(THREE, scene, resources) {
     });
   }
 
+  const floaters = [];
+  const floatingBooks = [
+    [-2.46, 1.33, 1.05, 0.18, 0x743940],
+    [2.4, 0.88, 1.28, -0.22, 0x3e5847],
+    [-2.35, -1.32, 1.04, -0.16, 0x3f3c59],
+    [2.34, -1.37, 1.16, 0.2, 0x76513a],
+  ];
+  floatingBooks.forEach((item, index) => {
+    const book = addBook(
+      THREE, resources, cabinet,
+      item[0], item[1], item[2], 0.44, 0.62, item[4], item[3],
+    );
+    floaters.push({ object: book, y: item[1], phase: index * 1.2, speed: 0.44 + index * 0.06 });
+  });
+
   const crystalMaterial = makeMaterial(THREE, resources, 0x8e4a42, {
     metalness: 0.28,
     roughness: 0.22,
@@ -217,6 +257,26 @@ function buildCabinet(THREE, scene, resources) {
   crystal.position.set(0.12, 0.22, 0.56);
   crystal.scale.set(0.82, 1.5, 0.82);
   cabinet.add(crystal);
+
+  for (const [x, y, color] of [
+    [-2.38, 0.2, 0x9b6b88],
+    [2.34, 1.7, 0x6c98a2],
+    [2.34, -1.72, 0x9a7359],
+  ]) {
+    const shard = new THREE.Mesh(
+      addTracked(resources, new THREE.OctahedronGeometry(0.22, 1)),
+      makeMaterial(THREE, resources, color, {
+        emissive: color,
+        emissiveIntensity: 0.42,
+        metalness: 0.42,
+        roughness: 0.18,
+      }),
+    );
+    shard.position.set(x, y, 0.8);
+    shard.scale.set(0.7, 1.45, 0.7);
+    cabinet.add(shard);
+    floaters.push({ object: shard, y, phase: x + y, speed: 0.58 });
+  }
 
   const candleWax = makeMaterial(THREE, resources, 0xc2a77e, { roughness: 0.95 });
   addBox(THREE, resources, cabinet, [0.13, 0.38, 0.13], [-1.55, 1.05, 0.24], candleWax);
@@ -235,7 +295,7 @@ function buildCabinet(THREE, scene, resources) {
   candleLight.position.set(-1.55, 1.38, 0.4);
   cabinet.add(candleLight);
 
-  return { crystal, portal, flame, candleLight, hinge };
+  return { crystal, portal, outerPortal, innerPortal, flame, candleLight, hinge, floaters };
 }
 
 export default function CuriosityScene() {
@@ -286,7 +346,7 @@ export default function CuriosityScene() {
         rimLight.position.set(2.6, 0.8, 2.2);
         scene.add(rimLight);
 
-        const { crystal, portal, flame, candleLight, hinge } =
+        const { crystal, portal, outerPortal, innerPortal, flame, candleLight, hinge, floaters } =
           buildCabinet(THREE, scene, resources);
 
         const dustCount = compact ? 34 : 78;
@@ -346,6 +406,12 @@ export default function CuriosityScene() {
           crystal.rotation.y = reducedMotion ? 0.25 : elapsed * 0.24;
           crystal.rotation.z = reducedMotion ? 0.08 : Math.sin(elapsed * 0.42) * 0.08;
           portal.rotation.z = reducedMotion ? 0 : Math.sin(elapsed * 0.16) * 0.06;
+          outerPortal.rotation.z = reducedMotion ? 0 : -elapsed * 0.035;
+          innerPortal.rotation.z = reducedMotion ? 0 : elapsed * 0.055;
+          floaters.forEach((item) => {
+            item.object.position.y = item.y + (reducedMotion ? 0 : Math.sin(elapsed * item.speed + item.phase) * 0.09);
+            item.object.rotation.y = reducedMotion ? 0 : Math.sin(elapsed * 0.32 + item.phase) * 0.12;
+          });
           flame.scale.y = 1.8 + (reducedMotion ? 0 : Math.sin(elapsed * 7) * 0.12);
           candleLight.intensity = 1.3 + (reducedMotion ? 0 : Math.sin(elapsed * 8) * 0.18);
 

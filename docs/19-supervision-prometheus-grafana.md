@@ -108,3 +108,27 @@ Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par un
 Pour rendre une modification d'un dashboard durable, mettre à jour le JSON correspondant sous `infra/observability/grafana/dashboards/` dans une PR. Les quatre dashboards sont versionnés et le fournisseur recharge les fichiers toutes les 30 secondes ; Grafana peut écraser les changements faits uniquement dans l'interface. Pour la liste des panneaux, les requêtes et la sonde de refus d'authentification, consulter `docs/33-tableaux-de-bord-observabilite.md`.
 
 Pour les commandes de démarrage, d'accès et d'arrêt, consulter [le guide Codespaces](15-demarrage-codespaces-et-authentification.md).
+
+
+## 6. Précharger et contrôler les vues Grafana
+
+La commande recommandée depuis le Codespace est :
+
+```bash
+bash scripts/observability-demo.sh
+```
+
+Elle démarre les profils Compose Kafka et observabilité, attend les endpoints de santé, puis génère des métriques issues de vrais échanges :
+
+- plusieurs cycles de lecture du catalogue, des magasins et de toutes les disponibilités ;
+- des refus HTTP 401 sur les routes API protégées sans jeton ;
+- un événement Outbox publié puis traité par le consommateur Kafka, un doublon rejoué et un message envoyé dans la DLQ par le test d'intégration ;
+- une tentative de connexion Keycloak refusée avec un compte éphémère, supprimé par le script après le test.
+
+Le générateur `scripts/load_observability_demo_data.py` compare les compteurs HTTP de Prometheus avant et après le trafic. Il échoue si les lectures 2xx et les refus 401 ne sont pas observés dans le délai prévu. La sonde Kafka vérifie le traitement, l'idempotence et la DLQ ; la sonde Keycloak confirme l'augmentation de `keycloak_user_events_total`. Enfin, `scripts/check_observability_stack.py` valide les dashboards et des requêtes PromQL représentatives.
+
+Le script ne pousse pas de valeurs artificielles dans Prometheus et ne réinitialise pas PostgreSQL. Il ne modifie ni panier client ni quantité de stock ; le test Kafka écrit un événement technique Outbox dédié. Les labels de métriques restent agrégés et ne contiennent aucune donnée d'identité.
+
+Les services sont laissés en marche pour consulter les dashboards. Dans Codespaces, ouvrir les ports privés 3000 et 9090. Les données resteront soumises à la rétention locale de Prometheus (sept jours et limite de stockage configurée).
+
+La CI exécute automatiquement le trafic API et le scénario Keycloak avant le contrôle Grafana. Le test Kafka et la vérification des cibles sont exécutés dans le job de runtime d'intégration. Ces données ne sont pas copiées vers ton Codespace : lance la commande ci-dessus une fois sur ton environnement pour obtenir les mêmes vues.

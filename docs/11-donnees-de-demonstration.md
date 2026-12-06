@@ -1,45 +1,38 @@
-# Données de démonstration
+# Catalogue initial et stocks des boutiques
 
-## Vue d'ensemble — préparation des données de démonstration
+## Objectif
 
-Le jeu de données est chargé après la création du schéma. La commande de seed prépare ensuite les produits, les magasins et les stocks nécessaires aux tests manuels et automatisés.
+Le premier chargement prépare un catalogue de six références éditoriales et deux boutiques. Il permet de parcourir les articles, de comparer les disponibilités, de tester le panier et de suivre les commandes sans saisie préalable.
 
-```mermaid
-flowchart LR
-    compose["🐳 Docker Compose"] --> db[("🗄️ PostgreSQL")]
-    migration["🧱 Migrations Alembic"] --> db
-    seed["🌱 app.seed_demo"] --> products["📕 Produits fictifs"]
-    seed --> stores["🏬 Magasins fictifs"]
-    seed --> stocks["📦 Stocks par magasin"]
-    products --> db
-    stores --> db
-    stocks --> db
-    db --> api["🛡️ API catalogue et disponibilité"]
-    api --> demo["🧪 Parcours de démonstration"]
-    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
-    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
-    classDef actor fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
-    class compose,migration,seed,api app;
-    class db,products,stores,stocks data;
-    class demo actor;
-```
+## Références du catalogue
 
-## 1. Objectif
+| SKU | Article | Prix |
+|---|---|---:|
+| PME-DEMO-001 | Le Grimoire des ombres | 19,90 € |
+| PME-DEMO-002 | La Nuit des corbeaux | 14,50 € |
+| PME-DEMO-003 | Les Archives interdites | 9,90 € |
+| PME-DEMO-004 | L'Atlas des passages oubliés | 24,90 € |
+| PME-DEMO-005 | L'Herbier des heures sombres | 18,50 € |
+| PME-DEMO-006 | Le Dernier train de minuit | 16,90 € |
 
-Le projet fournit un petit jeu de données fictives pour présenter le catalogue, les magasins et la disponibilité des produits sans devoir saisir manuellement chaque enregistrement.
+Chaque fiche dispose d'une description éditoriale détaillée, d'une couverture illustrée et d'un SKU stable. Les références couvrent des formats et usages distincts : enquête gothique, roman graphique, recueil d'archives, atlas illustré, carnet botanique et roman à suspense.
 
-Ces données servent uniquement au développement et à la démonstration. Elles ne représentent pas les véritables produits, magasins ou stocks de l'entreprise fictive.
+## Boutiques et disponibilités initiales
 
-## 2. Contenu
+Le seed initialise deux points de vente : **Boutique Paris Centre** et **Boutique Lyon Centre**. Il crée une ligne de stock pour chaque couple boutique/article, soit douze lignes.
 
-La commande crée au besoin :
-- deux magasins : Paris Centre et Lyon Centre ;
-- trois produits fictifs ;
-- six lignes de stock, avec des quantités positives et nulles.
+| Référence | Paris Centre | Lyon Centre |
+|---|---:|---:|
+| Le Grimoire des ombres | 8 | 3 |
+| La Nuit des corbeaux | 0 | 2 |
+| Les Archives interdites | 4 | 0 |
+| L'Atlas des passages oubliés | 5 | 1 |
+| L'Herbier des heures sombres | 2 | 4 |
+| Le Dernier train de minuit | 0 | 3 |
 
-Le jeu de données permet de montrer un produit disponible dans un magasin, un produit épuisé et une disponibilité différente selon le magasin.
+Les quantités nulles permettent de vérifier qu'un article épuisé dans une boutique peut rester disponible dans l'autre.
 
-## 3. Exécuter la commande
+## Initialisation
 
 Depuis la racine du dépôt, après le démarrage des services et l'application des migrations :
 
@@ -47,36 +40,36 @@ Depuis la racine du dépôt, après le démarrage des services et l'application 
 docker compose exec -T api python -m app.seed_demo
 ```
 
-La commande affiche le nombre de magasins, produits et lignes de stock créés. Elle n'est pas exécutée automatiquement au démarrage de l'API.
+La commande est aussi exécutée automatiquement par `scripts/dev-up.sh` lorsque l'API est saine et que les migrations sont appliquées.
 
-## 4. Idempotence et protection des données
+## Idempotence et protection des données
 
-La commande recherche les magasins par leur code, les produits par leur SKU et les stocks par le couple magasin/produit. Elle crée uniquement les enregistrements manquants.
+Le seed recherche les boutiques par leur code, les produits par leur SKU et les stocks par le couple boutique/article. Il crée uniquement les enregistrements manquants.
 
-Une seconde exécution ne crée pas de doublons. Les noms, prix et quantités déjà enregistrés ne sont pas écrasés. La commande ne supprime aucun enregistrement et ne réinitialise pas le volume PostgreSQL.
+- Une seconde exécution ne crée aucun doublon.
+- Les noms et les prix déjà enregistrés ne sont pas écrasés.
+- Les stocks déjà présents ne sont jamais remis aux quantités initiales.
+- Les descriptions personnalisées par l'administration sont conservées.
+- Seules les trois descriptions historiques exactes des premières fiches sont remplacées par leur texte détaillé. Une modification faite par un administrateur ne correspond plus à ces valeurs historiques et reste donc intacte.
+- Aucun volume PostgreSQL n'est supprimé ou réinitialisé.
 
-Ce comportement permet de conserver des données de démonstration ajustées pendant les essais. Pour repartir de zéro, il faut effectuer une opération de réinitialisation distincte et volontaire ; cette commande ne le fait pas.
+Cette protection est vérifiée par les tests unitaires du seed, notamment avec un stock volontairement modifié à 42 et une description éditoriale personnalisée.
 
-## 5. Vérifier les routes
+## Vérification des routes
 
-Lister les produits :
+Lister les produits et les boutiques :
 
 ```bash
-curl http://127.0.0.1:8000/products
+curl -fsS http://127.0.0.1:8000/products?limit=100
+curl -fsS http://127.0.0.1:8000/stores?limit=100
 ```
 
-Lister les magasins :
-
-```bash
-curl http://127.0.0.1:8000/stores
-```
-
-Pour consulter la disponibilité d'un produit, récupérer d'abord les identifiants `id` retournés par les routes `GET /stores` et `GET /products`, puis appeler :
+Récupérer les identifiants retournés puis consulter la disponibilité :
 
 ```text
 GET /stores/{store_id}/products/{product_id}/availability
 ```
 
-## 6. CI
+## Tests
 
-La CI utilise la même commande dans sa base PostgreSQL éphémère. Elle vérifie ensuite les routes HTTP du catalogue, des magasins et de disponibilité. Les tests unitaires vérifient également que le seed est idempotent et ne modifie pas une quantité de stock déjà présente.
+La CI vérifie les six produits, les deux boutiques, les douze lignes de stock, l'idempotence, la conservation des quantités existantes et la migration limitée des descriptions historiques. Les tests navigateur vérifient aussi que les six cartes sont affichées.
