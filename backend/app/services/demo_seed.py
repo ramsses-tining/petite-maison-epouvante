@@ -129,9 +129,7 @@ def seed_demo_data(db: Session) -> dict[str, int]:
         product = products[sku]
         stock = db.get(StoreStock, {"store_id": store.id, "product_id": product.id})
         if stock is None:
-            db.add(
-                StoreStock(store_id=store.id, product_id=product.id, quantity=quantity)
-            )
+            db.add(StoreStock(store_id=store.id, product_id=product.id, quantity=quantity))
             created["stocks"] += 1
 
     db.flush()

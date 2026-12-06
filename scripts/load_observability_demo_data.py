@@ -33,9 +33,7 @@ def expect_status(url: str, expected_status: int) -> None:
         raise RuntimeError(f"Route API injoignable ({url}): {error}") from error
 
     if status != expected_status:
-        raise RuntimeError(
-            f"{url} devait répondre HTTP {expected_status}, reçu HTTP {status}."
-        )
+        raise RuntimeError(f"{url} devait répondre HTTP {expected_status}, reçu HTTP {status}.")
 
 
 def metric_total(payload: dict) -> float:
@@ -44,11 +42,7 @@ def metric_total(payload: dict) -> float:
         raise RuntimeError("Prometheus n'a pas accepté la requête de métrique.")
 
     rows = payload.get("data", {}).get("result", [])
-    return sum(
-        float(row["value"][1])
-        for row in rows
-        if isinstance(row, dict) and row.get("value")
-    )
+    return sum(float(row["value"][1]) for row in rows if isinstance(row, dict) and row.get("value"))
 
 
 def read_metric(prometheus_url: str, expression: str) -> float:
@@ -104,17 +98,13 @@ def generate_demo_traffic(api_url: str, rounds: int) -> tuple[int, int]:
 def main() -> int:
     """Créer les requêtes et attendre leur apparition dans les métriques."""
     api_url = os.environ.get("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-    prometheus_url = os.environ.get(
-        "PROMETHEUS_URL", "http://127.0.0.1:9090"
-    ).rstrip("/")
+    prometheus_url = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
     rounds = int(os.environ.get("PME_OBSERVABILITY_DEMO_ROUNDS", "5"))
     wait_seconds = int(os.environ.get("PME_OBSERVABILITY_DEMO_WAIT_SECONDS", "75"))
     if rounds < 1 or rounds > 20:
         raise RuntimeError("PME_OBSERVABILITY_DEMO_ROUNDS doit être compris entre 1 et 20.")
 
-    success_query = (
-        'sum(http_requests_total{job="fastapi",status=~"2.."}) or vector(0)'
-    )
+    success_query = 'sum(http_requests_total{job="fastapi",status=~"2.."}) or vector(0)'
     denial_query = 'sum(http_requests_total{job="fastapi",status="401"}) or vector(0)'
     success_before = read_metric(prometheus_url, success_query)
     denials_before = read_metric(prometheus_url, denial_query)
