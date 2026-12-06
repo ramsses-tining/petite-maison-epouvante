@@ -67,9 +67,7 @@ def test_seed_demo_data_is_idempotent_and_preserves_existing_stock() -> None:
             seed_demo_data(session)
             session.commit()
             paris = session.scalar(select(Store).where(Store.code == "DEMO-PARIS"))
-            grimoire = session.scalar(
-                select(Product).where(Product.sku == "PME-DEMO-001")
-            )
+            grimoire = session.scalar(select(Product).where(Product.sku == "PME-DEMO-001"))
             assert paris is not None
             assert grimoire is not None
             stock = session.get(StoreStock, {"store_id": paris.id, "product_id": grimoire.id})
@@ -110,9 +108,7 @@ def test_seed_updates_only_known_legacy_descriptions() -> None:
 
             assert products["PME-DEMO-001"].description == "Texte rédigé par l'administrateur."
             expected_description = next(
-                item["description"]
-                for item in DEMO_PRODUCTS
-                if item["sku"] == "PME-DEMO-002"
+                item["description"] for item in DEMO_PRODUCTS if item["sku"] == "PME-DEMO-002"
             )
             assert products["PME-DEMO-002"].description == expected_description
     finally:
