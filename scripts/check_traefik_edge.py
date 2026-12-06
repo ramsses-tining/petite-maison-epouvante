@@ -58,6 +58,7 @@ def check_common(documents: list[dict[str, Any]], label: str) -> None:
     require(headers.get("contentTypeNosniff") is True, f"{label}: X-Content-Type-Options absent.")
     require(headers.get("frameDeny") is True, f"{label}: protection anti-framing absente.")
     require(headers.get("stsSeconds", 0) >= 15552000, f"{label}: HSTS trop court ou absent.")
+    require(headers.get("forceSTSHeader") is True, f"{label}: HSTS doit être propagé derrière la terminaison TLS Codespaces.")
     require(
         middlewares["pme-api-strip-prefix"].get("spec", {}).get("stripPrefix", {}).get("prefixes") == ["/api"],
         f"{label}: le préfixe /api doit être retiré avant FastAPI.",
