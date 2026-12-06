@@ -21,7 +21,7 @@
 | Expérience 3D et six produits | Amélioration en cours ; validation visuelle ensuite | [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) |
 | Observabilité, sécurité transport et alertes | Dashboards provisionnés ; scénario de données et contrôles automatisés ajoutés | [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
 | Protection de branches et tags | À configurer dans GitHub | [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) |
-| Tableau GitHub Projects V2 | Création native et automatisations à finaliser dans l'interface GitHub | [#151](https://github.com/ramsses-tining/petite-maison-epouvante/issues/151) |
+| Tableau GitHub Projects V2 | Board existant ; synchronisation des cartes, champs et automatisations à finaliser dans l'interface GitHub | [#151](https://github.com/ramsses-tining/petite-maison-epouvante/issues/151) |
 | Hébergement HA multi-hôtes et PRA | Perspective ultérieure, sous réserve de budget et choix d'hébergeur | [#150](https://github.com/ramsses-tining/petite-maison-epouvante/issues/150) |
 
 ## Flux de livraison
@@ -35,4 +35,4 @@ Issue → branche `feat/*` ou `fix/*` → Pull Request vers `develop` → CI + S
 - PostgreSQL, Keycloak et Kafka restent en singleton dans le profil de démonstration. La HA réelle des services stateful, le CSI indépendant, les sauvegardes hors cluster et le PRA sont suivis dans #150.
 - Le paiement bancaire réel reste hors du parcours actuel ; le site doit le dire clairement sans présenter les articles du catalogue comme des données fictives.
 - Les règles de protection GitHub doivent rester adaptées à un dépôt individuel : elles ne doivent pas empêcher le propriétaire de fusionner ses PR en imposant un deuxième reviewer.
-- Le document Kanban versionné dans le dépôt est un miroir de suivi. Il ne remplace pas le véritable GitHub Projects V2, suivi dans #151.
+- Le board GitHub Projects V2 est disponible à l'adresse https://github.com/users/ramsses-tining/projects/2. Le document Kanban versionné dans le dépôt est son miroir de suivi ; la synchronisation des cartes, champs et automatisations natives est suivie dans #151.
