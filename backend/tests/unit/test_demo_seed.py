@@ -1,4 +1,4 @@
-"""Tests du jeu de données de démonstration."""
+"""Tests du seed idempotent du catalogue et des stocks."""
 
 from decimal import Decimal
 
@@ -22,27 +22,26 @@ def make_test_engine():
     )
 
 
-def test_seed_demo_data_creates_products_stores_and_stock() -> None:
+def test_seed_demo_data_creates_six_products_two_stores_and_stock() -> None:
     engine = make_test_engine()
     Base.metadata.create_all(engine)
     try:
         with Session(engine) as session:
             created = seed_demo_data(session)
             session.commit()
-            assert created == {"stores": 2, "products": 3, "stocks": 6}
+            assert created == {"stores": 2, "products": 6, "stocks": 12}
             assert session.scalar(select(func.count()).select_from(Store)) == 2
-            assert session.scalar(select(func.count()).select_from(Product)) == 3
-            assert session.scalar(select(func.count()).select_from(StoreStock)) == 6
+            assert session.scalar(select(func.count()).select_from(Product)) == 6
+            assert session.scalar(select(func.count()).select_from(StoreStock)) == 12
 
             paris = session.scalar(select(Store).where(Store.code == "DEMO-PARIS"))
             grimoire = session.scalar(select(Product).where(Product.sku == "PME-DEMO-001"))
             assert paris is not None
             assert grimoire is not None
-            available_stock = session.get(
-                StoreStock, {"store_id": paris.id, "product_id": grimoire.id}
-            )
-            assert available_stock is not None
-            assert available_stock.quantity == 8
+            stock = session.get(StoreStock, {"store_id": paris.id, "product_id": grimoire.id})
+            assert stock is not None
+            assert stock.quantity == 8
+            assert "fictif" not in grimoire.description.lower()
 
             sold_out = session.scalar(select(Product).where(Product.sku == "PME-DEMO-002"))
             assert sold_out is not None
@@ -55,7 +54,7 @@ def test_seed_demo_data_creates_products_stores_and_stock() -> None:
         engine.dispose()
 
 
-def test_seed_demo_data_is_idempotent_and_preserves_existing_stock() -> None:
+def test_seed_demo_data_is_idempotent_and_preserves_existing_stock_and_edits() -> None:
     engine = make_test_engine()
     Base.metadata.create_all(engine)
     try:
@@ -64,24 +63,52 @@ def test_seed_demo_data_is_idempotent_and_preserves_existing_stock() -> None:
             session.commit()
             paris = session.scalar(select(Store).where(Store.code == "DEMO-PARIS"))
             grimoire = session.scalar(select(Product).where(Product.sku == "PME-DEMO-001"))
+            corbeaux = session.scalar(select(Product).where(Product.sku == "PME-DEMO-002"))
             assert paris is not None
             assert grimoire is not None
+            assert corbeaux is not None
             stock = session.get(StoreStock, {"store_id": paris.id, "product_id": grimoire.id})
             assert stock is not None
             stock.quantity = 42
+            corbeaux.description = "Description personnalisée par le responsable du catalogue."
             session.commit()
 
             second_run = seed_demo_data(session)
             session.commit()
             assert second_run == {"stores": 0, "products": 0, "stocks": 0}
             assert session.scalar(select(func.count()).select_from(Store)) == 2
-            assert session.scalar(select(func.count()).select_from(Product)) == 3
-            assert session.scalar(select(func.count()).select_from(StoreStock)) == 6
+            assert session.scalar(select(func.count()).select_from(Product)) == 6
+            assert session.scalar(select(func.count()).select_from(StoreStock)) == 12
             persisted_stock = session.get(
                 StoreStock, {"store_id": paris.id, "product_id": grimoire.id}
             )
             assert persisted_stock is not None
             assert persisted_stock.quantity == 42
             assert grimoire.price == Decimal("19.90")
+            assert corbeaux.description == "Description personnalisée par le responsable du catalogue."
+    finally:
+        engine.dispose()
+
+
+def test_seed_demo_data_only_replaces_known_legacy_descriptions() -> None:
+    engine = make_test_engine()
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            seed_demo_data(session)
+            session.commit()
+            grimoire = session.scalar(select(Product).where(Product.sku == "PME-DEMO-001"))
+            corbeaux = session.scalar(select(Product).where(Product.sku == "PME-DEMO-002"))
+            assert grimoire is not None
+            assert corbeaux is not None
+            grimoire.description = "Un livre fictif pour les démonstrations du catalogue."
+            corbeaux.description = "Texte éditorial rédigé par l'équipe."
+            session.commit()
+
+            seed_demo_data(session)
+            session.commit()
+
+            assert "Relié toile noire" in grimoire.description
+            assert corbeaux.description == "Texte éditorial rédigé par l'équipe."
     finally:
         engine.dispose()

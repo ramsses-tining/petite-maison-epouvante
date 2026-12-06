@@ -10,7 +10,7 @@ def main() -> None:
         created = seed_demo_data(db)
 
     print(
-        "Données de démonstration vérifiées : "
+        "Catalogue et stocks vérifiés : "
         f"{created['stores']} magasin(s), "
         f"{created['products']} produit(s), "
         f"{created['stocks']} ligne(s) de stock créée(s)."

@@ -1,43 +1,50 @@
-# Données de démonstration
+# Catalogue et stocks de référence
 
-## Vue d'ensemble — préparation des données de démonstration
+## Vue d'ensemble
 
-Le jeu de données est chargé après la création du schéma. La commande de seed prépare ensuite les produits, les magasins et les stocks nécessaires aux tests manuels et automatisés.
+Le seed prépare les produits, les magasins et les stocks nécessaires aux parcours de la boutique. Il est lancé après les migrations PostgreSQL et peut être exécuté plusieurs fois sans réinitialiser les données déjà gérées.
 
 ```mermaid
 flowchart LR
-    compose["🐳 Docker Compose"] --> db[("🗄️ PostgreSQL")]
-    migration["🧱 Migrations Alembic"] --> db
-    seed["🌱 app.seed_demo"] --> products["📕 Produits fictifs"]
-    seed --> stores["🏬 Magasins fictifs"]
-    seed --> stocks["📦 Stocks par magasin"]
+    compose["Docker Compose / K3d"] --> db[("PostgreSQL")]
+    migration["Migrations Alembic"] --> db
+    seed["app.seed_demo"] --> products["Six ouvrages"]
+    seed --> stores["Paris et Lyon"]
+    seed --> stocks["Stocks par boutique"]
     products --> db
     stores --> db
     stocks --> db
-    db --> api["🛡️ API catalogue et disponibilité"]
-    api --> demo["🧪 Parcours de démonstration"]
-    classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
-    classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
-    classDef actor fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
-    class compose,migration,seed,api app;
-    class db,products,stores,stocks data;
-    class demo actor;
+    db --> api["API catalogue et disponibilité"]
+    api --> shop["Boutique et administration"]
 ```
 
-## 1. Objectif
+## 1. Contenu du catalogue
 
-Le projet fournit un petit jeu de données fictives pour présenter le catalogue, les magasins et la disponibilité des produits sans devoir saisir manuellement chaque enregistrement.
+La commande crée au besoin deux magasins et six ouvrages :
 
-Ces données servent uniquement au développement et à la démonstration. Elles ne représentent pas les véritables produits, magasins ou stocks de l'entreprise fictive.
+| SKU | Ouvrage | Prix initial |
+|---|---|---:|
+| PME-DEMO-001 | Le Grimoire des ombres | 19,90 € |
+| PME-DEMO-002 | La Nuit des corbeaux | 14,50 € |
+| PME-DEMO-003 | Les Archives interdites | 9,90 € |
+| PME-DEMO-004 | Le Cabinet des heures perdues | 24,90 € |
+| PME-DEMO-005 | L'Herbier des lieux oubliés | 16,90 € |
+| PME-DEMO-006 | La Clef du dernier étage | 12,90 € |
 
-## 2. Contenu
+Chaque fiche dispose d'une description éditoriale détaillée. Les couvertures sont différenciées dans le catalogue et les fiches produit.
 
-La commande crée au besoin :
-- deux magasins : Paris Centre et Lyon Centre ;
-- trois produits fictifs ;
-- six lignes de stock, avec des quantités positives et nulles.
+## 2. Stocks initiaux
 
-Le jeu de données permet de montrer un produit disponible dans un magasin, un produit épuisé et une disponibilité différente selon le magasin.
+| Ouvrage | Paris Centre | Lyon Centre |
+|---|---:|---:|
+| Le Grimoire des ombres | 8 | 3 |
+| La Nuit des corbeaux | 0 | 2 |
+| Les Archives interdites | 4 | 0 |
+| Le Cabinet des heures perdues | 5 | 1 |
+| L'Herbier des lieux oubliés | 2 | 6 |
+| La Clef du dernier étage | 1 | 0 |
+
+Ce jeu de données couvre les cas d'un produit disponible, épuisé dans une boutique, et dont la disponibilité diffère selon le magasin.
 
 ## 3. Exécuter la commande
 
@@ -47,36 +54,29 @@ Depuis la racine du dépôt, après le démarrage des services et l'application 
 docker compose exec -T api python -m app.seed_demo
 ```
 
-La commande affiche le nombre de magasins, produits et lignes de stock créés. Elle n'est pas exécutée automatiquement au démarrage de l'API.
+Dans le laboratoire K3d, le script de déploiement exécute la même commande dans le Pod API.
 
 ## 4. Idempotence et protection des données
 
 La commande recherche les magasins par leur code, les produits par leur SKU et les stocks par le couple magasin/produit. Elle crée uniquement les enregistrements manquants.
 
-Une seconde exécution ne crée pas de doublons. Les noms, prix et quantités déjà enregistrés ne sont pas écrasés. La commande ne supprime aucun enregistrement et ne réinitialise pas le volume PostgreSQL.
+Une seconde exécution ne crée pas de doublons. Les prix, noms, stocks et descriptions personnalisées ne sont pas écrasés. Une exception de migration contrôlée remplace uniquement les trois anciennes descriptions connues du catalogue initial ; une description différente est considérée comme une modification éditoriale et reste intacte.
 
-Ce comportement permet de conserver des données de démonstration ajustées pendant les essais. Pour repartir de zéro, il faut effectuer une opération de réinitialisation distincte et volontaire ; cette commande ne le fait pas.
+La commande ne supprime aucun enregistrement et ne réinitialise pas le volume PostgreSQL. Pour repartir de zéro, il faut effectuer une opération de réinitialisation distincte et volontaire.
 
 ## 5. Vérifier les routes
 
-Lister les produits :
-
 ```bash
 curl http://127.0.0.1:8000/products
-```
-
-Lister les magasins :
-
-```bash
 curl http://127.0.0.1:8000/stores
 ```
 
-Pour consulter la disponibilité d'un produit, récupérer d'abord les identifiants `id` retournés par les routes `GET /stores` et `GET /products`, puis appeler :
+Pour consulter la disponibilité d'un produit, récupérer d'abord les identifiants retournés par les routes GET /stores et GET /products, puis appeler :
 
 ```text
 GET /stores/{store_id}/products/{product_id}/availability
 ```
 
-## 6. CI
+## 6. CI et recette
 
-La CI utilise la même commande dans sa base PostgreSQL éphémère. Elle vérifie ensuite les routes HTTP du catalogue, des magasins et de disponibilité. Les tests unitaires vérifient également que le seed est idempotent et ne modifie pas une quantité de stock déjà présente.
+La CI utilise le même seed dans sa base PostgreSQL éphémère. Les tests unitaires vérifient les six produits, les deux magasins, les douze lignes de stock, l'idempotence, la conservation des corrections d'administration et la mise à niveau ciblée des anciennes descriptions.
