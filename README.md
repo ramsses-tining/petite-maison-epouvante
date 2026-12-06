@@ -16,7 +16,8 @@ Le socle technique comprend FastAPI, PostgreSQL, Alembic, Keycloak, les tests au
 
 La CI vérifie les tests, le build et les contrôles de sécurité. La CD publie les cinq images de développement dans GHCR après validation de CI et Security sur le même commit ; la PR #99 est fusionnée et la première publication a réussi. Le workflow de release publie séparément les images stables sur tag versionné. Le déploiement hébergé n'est pas encore réalisé : le Compose actuel sert au développement et à la démonstration. Le laboratoire K3d multi-nœuds est livré dans Codespaces : trois serveurs K3s/etcd et trois agents par défaut, sur un seul hôte Docker. Il valide le quorum du control plane et l'ordonnancement ; il ne constitue pas un hébergement de production hautement disponible. Le déploiement sur plusieurs machines indépendantes, le stockage HA, les sauvegardes hors cluster et les exercices de reprise restent une perspective distincte dans l'issue #150.
 
-- [Roadmap et suivi Kanban](docs/26-roadmap-et-suivi-kanban.md)\n- [Tableau Kanban détaillé et état des issues](docs/37-tableau-kanban.md)
+- [Roadmap et suivi Kanban](docs/26-roadmap-et-suivi-kanban.md)
+- [Tableau Kanban détaillé et état des issues](docs/37-tableau-kanban.md)
 - [Tests E2E navigateur avec Playwright](docs/27-tests-e2e-playwright.md)
 - [Cadrage de la V1](docs/01-cadrage-v1.md)
 - [Backlog de départ](docs/02-backlog-initial.md)
