@@ -2,7 +2,7 @@
 
 État de suivi : 6 décembre 2026. Les issues GitHub sont la référence pour les critères d'acceptation et leur historique. Cette page versionnée fournit une vue synthétique des colonnes et des dépendances.
 
-> Cette vue Markdown n'est pas le véritable tableau GitHub Projects V2. La création du board natif, son association au dépôt et ses automatisations sont suivies dans [#151](https://github.com/ramsses-tining/petite-maison-epouvante/issues/151).
+> Le tableau GitHub Projects V2 existe déjà : [ouvrir le board](https://github.com/users/ramsses-tining/projects/2). Cette page Markdown est son miroir versionné. La synchronisation des cartes, champs et automatisations natives est suivie dans [#151](https://github.com/ramsses-tining/petite-maison-epouvante/issues/151).
 
 ## À faire
 
@@ -57,4 +57,4 @@ Le laboratoire #93 est terminé pour le périmètre local. Il tourne dans un seu
 
 À chaque livraison : synchroniser ce document avec les issues réelles, ajouter les PR en revue, ne fermer une issue qu'après vérification de ses critères et déplacer les recettes qui dépendent d'une action utilisateur dans « À valider manuellement ».
 
-Le board Projects V2 natif devra reprendre ces colonnes, avec les champs Priorité, Domaine, Itération et Dépendances. Les issues du dépôt devront être ajoutées automatiquement et les PR ouvertes apparaître dans « En revue ».
+Le board Projects V2 existant doit reprendre ces colonnes, avec les champs Priorité, Domaine, Itération et Dépendances. Les issues du dépôt doivent être ajoutées automatiquement et les PR ouvertes apparaître dans « En revue ». La connexion disponible ne permet pas de modifier les items ou les champs Projects V2 ; cette synchronisation native reste donc à faire dans l'interface GitHub.
