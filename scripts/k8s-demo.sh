@@ -432,7 +432,7 @@ if value < 5:
 
   if [[ -n "${CODESPACE_NAME-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
-    local keycloak_password grafana_password keycloak_url api_url
+    local keycloak_password grafana_password
     keycloak_password="$(python3 - "$ROOT_DIR/.local/k8s-demo-secrets.env" KEYCLOAK_ADMIN_PASSWORD <<'PY'
 import sys
 from pathlib import Path
@@ -448,13 +448,12 @@ print(values.get(sys.argv[2], ""))
 PY
 )"
     [[ -n "$keycloak_password" && -n "$grafana_password" ]] || die "Les secrets Keycloak/Grafana sont absents du fichier local."
-    keycloak_url="https://${CODESPACE_NAME}-8081.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
-    api_url="https://${CODESPACE_NAME}-8000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
 
+    # Les sondes OIDC sont prévues pour les URL locales HTTP, comme dans la CI.
     log "Simulation d'une authentification refusée et d'un accès API anonyme"
     KEYCLOAK_ADMIN_PASSWORD="$keycloak_password" \
-      KEYCLOAK_PUBLIC_URL="$keycloak_url" \
-      API_BASE_URL="$api_url" \
+      KEYCLOAK_PUBLIC_URL="http://localhost:8081" \
+      API_BASE_URL="http://127.0.0.1:8000" \
       PROMETHEUS_URL="http://127.0.0.1:9090" \
       uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
 
