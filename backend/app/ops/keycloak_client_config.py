@@ -75,10 +75,10 @@ def build_client_settings(frontend_url: str, api_url: str) -> dict[str, list[str
 def configure_admin_console_origin(
     internal_url: str,
     access_token: str,
-    keycloak_public_url: str,
+    keycloak_admin_url: str,
 ) -> list[str]:
-    """Autoriser l'origine exacte du Codespace sur le client de console Keycloak."""
-    origin = _origin(keycloak_public_url, "KEYCLOAK_PUBLIC_URL")
+    """Autoriser l'origine exacte du hostname privé de la console Keycloak."""
+    origin = _origin(keycloak_admin_url, "KEYCLOAK_ADMIN_URL")
     admin_base = f"{internal_url.rstrip('/')}/admin/realms/{ADMIN_REALM}"
     clients = _request_json(
         f"{admin_base}/clients?clientId={ADMIN_CONSOLE_CLIENT_ID}",
