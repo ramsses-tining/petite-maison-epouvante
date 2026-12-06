@@ -85,7 +85,9 @@ def test_seed_demo_data_is_idempotent_and_preserves_existing_stock_and_edits() -
             assert persisted_stock is not None
             assert persisted_stock.quantity == 42
             assert grimoire.price == Decimal("19.90")
-            assert corbeaux.description == "Description personnalisée par le responsable du catalogue."
+            assert corbeaux.description == (
+                "Description personnalisée par le responsable du catalogue."
+            )
     finally:
         engine.dispose()
 
