@@ -200,6 +200,18 @@ Ces résultats valident le comportement API de Grafana/Prometheus en réseau int
 
 ## Mise à jour du cluster K3s existant après fusion
 
+### Profil local Codespaces / K3d
+
+Pour actualiser un laboratoire K3d déjà créé, synchroniser d'abord la branche `develop`, puis exécuter depuis la racine du dépôt :
+
+```bash
+bash scripts/k8s-demo.sh
+```
+
+Le script reconstruit les images API et frontend depuis le code local, les importe dans le cluster, applique l'overlay de démonstration et redémarre explicitement les Deployments `api`, `frontend` et `prometheus`. Ce redémarrage est nécessaire parce que les images locales conservent leurs tags et que la configuration Prometheus utilise des montages `subPath`. Le script attend ensuite les rollouts, vérifie le catalogue à six références et alimente les métriques du scénario Codespaces. Il ne supprime pas les volumes.
+
+Cette procédure concerne le cluster local K3d. Elle ne remplace pas l'épinglage par digest des images GHCR décrit ci-dessous pour un déploiement fondé sur les manifests Kubernetes de base.
+
 Le bootstrap K3s crée le ConfigMap \`pme-grafana-dashboards\` depuis l'ensemble du dossier \`infra/observability/grafana/dashboards\`. Pour un cluster de démonstration déjà créé avant cette modification, il faudra actualiser uniquement ce ConfigMap après la fusion :
 
 \`\`\`bash
