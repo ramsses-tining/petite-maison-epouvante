@@ -391,7 +391,7 @@ verify_catalogue_and_stock() {
   paris_id="$(printf '%s' "$stores" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["code"]=="DEMO-PARIS"))')"
   product_id="$(printf '%s' "$products" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["sku"]=="PME-DEMO-001"))')"
   availability="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
-  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); q=a.get("quantity"); assert isinstance(q,int) and q>=0 and a.get("available") is (q>0), f"Disponibilité incohérente : {a!r}"; print(f"Disponibilité vérifiée (stock Paris : {q}, disponible={a[\"available\"]}).")'
+  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); q=a.get("quantity"); assert isinstance(q,int) and q>=0 and a.get("available") is (q>0), f"Disponibilité incohérente : {a!r}"; print("Disponibilité vérifiée (stock Paris : %s, disponible=%s)." % (q, a.get("available")))'
 
   curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
 }
