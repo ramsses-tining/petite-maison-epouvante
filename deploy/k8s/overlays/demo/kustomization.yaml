@@ -6,3 +6,10 @@ resources:
   - availability.yaml
 patches:
   - path: multinode-placement.yaml
+images:
+  - name: ghcr.io/ramsses-tining/petite-maison-epouvante-api
+    newName: petite-maison-epouvante-api
+    newTag: "0.1.0"
+  - name: ghcr.io/ramsses-tining/petite-maison-epouvante-frontend
+    newName: petite-maison-epouvante-frontend
+    newTag: "0.1.0"
