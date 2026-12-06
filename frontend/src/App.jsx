@@ -19,6 +19,9 @@ const PRODUCT_ART = {
   "PME-DEMO-001": "/images/grimoire.svg",
   "PME-DEMO-002": "/images/corbeaux.svg",
   "PME-DEMO-003": "/images/archives.svg",
+  "PME-DEMO-004": "/images/atlas-passages.svg",
+  "PME-DEMO-005": "/images/herbier-nocturne.svg",
+  "PME-DEMO-006": "/images/dernier-train.svg",
 };
 
 function formatMoney(value, currency = "EUR") {
@@ -236,7 +239,7 @@ function ProductDialog({ product, stock, store, cartQuantity, onClose, onAdd }) 
           <p>{product.description || "Une curiosité à découvrir."}</p>
           <strong className="dialog-price">{formatPrice(product)}</strong>
           <div className="dialog-stock">
-            <span className="detail-label">Disponibilité de démonstration</span>
+            <span className="detail-label">Disponibilité dans cette boutique</span>
             <StockStatus stock={stock} loading={!stock} />
             {store && <small>{store.name} · {store.city}</small>}
           </div>
@@ -251,7 +254,7 @@ function ProductDialog({ product, stock, store, cartQuantity, onClose, onAdd }) 
             Ajouter au panier <span aria-hidden="true">＋</span>
           </button>
           <p className="dialog-footnote">
-            Les stocks affichés proviennent des données fictives du prototype.
+            Le stock est consulté pour la boutique sélectionnée.
           </p>
         </div>
       </section>
@@ -467,7 +470,7 @@ function OrderHistory({ authenticated, profile, orders, loading, error }) {
         </div>
       )}
       <p className="history-note">
-        L'historique provient de l'API et est filtré côté serveur par ton identité Keycloak. Le prototype ne traite aucun paiement.
+        Les commandes et leur historique sont conservés par l'API et filtrés selon ton identité Keycloak. Le paiement bancaire n'est pas activé sur ce parcours.
       </p>
     </div>
   );
@@ -788,7 +791,7 @@ export default function App() {
 
           {selectedStore && (
             <p className="stock-caption">
-              Disponibilités de démonstration pour <strong>{selectedStore.name}</strong>.
+              Disponibilités du magasin : <strong>{selectedStore.name}</strong>.
               {cart.length > 0 && " Vide le panier pour changer de magasin."}
             </p>
           )}

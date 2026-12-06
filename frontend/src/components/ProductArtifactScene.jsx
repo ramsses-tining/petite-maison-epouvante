@@ -4,12 +4,14 @@ const PALETTES = [
   { cover: "#4b252d", deep: "#21141b", glow: "#bd815c", accent: "#d7b783" },
   { cover: "#33443b", deep: "#17221d", glow: "#a9a16d", accent: "#d0bd8a" },
   { cover: "#343247", deep: "#171624", glow: "#8177a8", accent: "#c5b28a" },
+  { cover: "#31434a", deep: "#151d24", glow: "#9b8a63", accent: "#d0b783" },
+  { cover: "#3b5848", deep: "#111b18", glow: "#8da77a", accent: "#d5c49a" },
+  { cover: "#303b4a", deep: "#11151d", glow: "#b47d59", accent: "#d8bc8a" },
 ];
 
 function paletteForSku(sku = "") {
-  if (sku.endsWith("002")) return PALETTES[1];
-  if (sku.endsWith("003")) return PALETTES[2];
-  return PALETTES[0];
+  const index = Number(sku.slice(-3)) - 1;
+  return PALETTES[index] || PALETTES[0];
 }
 
 function wrapText(context, text, maxWidth) {
