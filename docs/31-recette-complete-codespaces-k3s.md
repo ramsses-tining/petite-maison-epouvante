@@ -584,9 +584,9 @@ Conserver :
 
 ## 6. Point de vigilance sur les redémarrages et les données de démonstration
 
-Le script d'orchestration attend un catalogue de trois produits, deux magasins, et vérifie actuellement que le produit `PME-DEMO-001` possède exactement 8 unités disponibles à Paris.
+Le script d'orchestration attend six produits et deux magasins. Pour le stock, il vérifie la cohérence entre la quantité réellement enregistrée et le booléen de disponibilité, sans imposer une quantité initiale figée.
 
-En parallèle, le seed de démonstration est conçu pour ne pas remettre à zéro les stocks déjà modifiés. Une commande client ou un ajustement administrateur peut donc modifier durablement cette quantité dans le PVC PostgreSQL. Il existe ainsi un risque qu'un nouveau lancement complet de `bash scripts/k8s-demo.sh` échoue sur cette vérification fixe après notre recette métier.
+En parallèle, le seed de démonstration est conçu pour ne pas remettre à zéro les stocks déjà modifiés. Une commande client ou un ajustement administrateur peut donc modifier durablement les quantités dans le PVC PostgreSQL. La recette vérifie désormais l'invariant de disponibilité sans réinitialiser ni figer les stocks modifiés.
 
 **Consigne pour cette première recette :** après la commande de démonstration ou les ajustements de stock, ne pas relancer `bash scripts/k8s-demo.sh` sans avoir partagé le résultat avec l'équipe de suivi. Utiliser `bash scripts/k8s-demo.sh status` pour observer le cluster. Nous déciderons ensuite s'il faut corriger la vérification de démarrage afin qu'elle contrôle un invariant durable plutôt qu'une quantité initiale figée, sans réinitialiser les données utilisateur.
 
