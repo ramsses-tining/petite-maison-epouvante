@@ -105,6 +105,21 @@ spec:
       port: 9109
       targetPort: metrics
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-audit-consumer-headless
+  labels:
+    app.kubernetes.io/name: order-audit-consumer
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: order-audit-consumer
+  ports:
+    - name: metrics
+      port: 9109
+      targetPort: metrics
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

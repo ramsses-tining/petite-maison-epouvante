@@ -412,6 +412,25 @@ seed_observability_metrics() {
     kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke verify "$event_id"
   done
 
+  log "Vérification de la découverte de chaque Pod consommateur Kafka"
+  local targets_response
+  targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active")"
+  printf '%s' "$targets_response" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
+consumer_targets = [
+    target for target in targets
+    if target.get("labels", {}).get("job") == "kafka-order-audit-consumer"
+    and target.get("health") == "up"
+]
+addresses = {target.get("scrapeUrl") for target in consumer_targets}
+if len(addresses) < 2:
+    raise SystemExit(
+        f"Prometheus doit scrapper chaque Pod consommateur : {len(addresses)} cible(s) UP trouvée(s)."
+    )
+print(f"Prometheus scrappe {len(addresses)} Pods consommateurs Kafka séparément.")
+'
+
   log "Attente du scrape Prometheus des cinq événements Kafka"
   local observed="false"
   local metrics_response
@@ -420,7 +439,7 @@ seed_observability_metrics() {
     if printf '%s' "$metrics_response" | python3 -c '
 import json, sys
 rows = json.load(sys.stdin).get("data", {}).get("result", [])
-value = max((float(row["value"][1]) for row in rows), default=0.0)
+value = sum((float(row["value"][1]) for row in rows), 0.0)
 if value < 5:
     raise SystemExit(1)
 ' >/dev/null 2>&1; then
@@ -429,7 +448,7 @@ if value < 5:
     fi
     sleep 2
   done
-  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka."
+  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka sur l'ensemble des Pods."
 
   if [[ -n "${CODESPACE_NAME-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
@@ -551,6 +570,15 @@ run_up() {
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   kube apply -k deploy/k8s/overlays/demo
+
+  # Les images locales gardent des tags stables : forcer un nouveau PodTemplate
+  # garantit que les Pods réutilisent bien les images fraîchement importées.
+  # Tous les processus backend utilisent la même image API (API et workers).
+  # Prometheus monte sa configuration avec subPath et doit aussi redémarrer.
+  log "Redémarrage contrôlé de l'API, du frontend, des workers et de Prometheus"
+  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
+    kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
+  done
 
   log "Attente de PostgreSQL, Keycloak et Kafka"
   kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s

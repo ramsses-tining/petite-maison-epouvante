@@ -65,6 +65,14 @@ Le job \`postgres\` scrappe \`postgres_exporter\`, qui utilise le compte dédié
 | \`pg_stat_database_blks_hit\` | Blocs lus depuis le cache partagé |
 | \`pg_stat_database_blks_read\` | Blocs lus depuis le stockage |
 
+### Collecte Prometheus des consommateurs Kafka sous Kubernetes
+
+Le Deployment `order-audit-consumer` peut avoir plusieurs réplicas. Chaque processus possède ses propres compteurs Prometheus ; une collecte via le Service ClusterIP unique peut interroger un seul Pod à chaque scrape et masquer les événements traités par les autres réplicas.
+
+Dans Kubernetes, le Service headless `order-audit-consumer-headless` publie les adresses de tous les Pods prêts. La découverte DNS-SD Prometheus crée une cible distincte par Pod et actualise cette liste toutes les cinq secondes. Le dashboard et le scénario de validation agrègent ensuite les compteurs des différentes cibles avec `sum(...)`.
+
+Le Service ClusterIP `order-audit-consumer` reste disponible pour les usages applicatifs ; seule la collecte métrique utilise le Service headless. Le script de déploiement redémarre Prometheus après l'application des ConfigMaps montés via `subPath`, puis le contrôle runtime attend les cinq événements traités avant de continuer.
+
 ### Kafka / Outbox
 
 | Métrique | Usage |
@@ -199,6 +207,18 @@ Liens des exécutions :
 Ces résultats valident le comportement API de Grafana/Prometheus en réseau interne CI. Ils ne valident pas le rendu visuel via le tunnel navigateur GitHub Codespaces ; le HTTP 400 observé dans l'ancien Codespace reste un sujet distinct à réexaminer lors du prochain accès au cluster utilisateur.
 
 ## Mise à jour du cluster K3s existant après fusion
+
+### Profil local Codespaces / K3d
+
+Pour actualiser un laboratoire K3d déjà créé, synchroniser d'abord la branche `develop`, puis exécuter depuis la racine du dépôt :
+
+```bash
+bash scripts/k8s-demo.sh
+```
+
+Le script reconstruit les images API et frontend depuis le code local, les importe dans le cluster, applique l'overlay de démonstration et redémarre explicitement les Deployments `api`, `frontend` et `prometheus`. Ce redémarrage est nécessaire parce que les images locales conservent leurs tags et que la configuration Prometheus utilise des montages `subPath`. Le script attend ensuite les rollouts, vérifie le catalogue à six références et alimente les métriques du scénario Codespaces. Il ne supprime pas les volumes.
+
+Cette procédure concerne le cluster local K3d. Elle ne remplace pas l'épinglage par digest des images GHCR décrit ci-dessous pour un déploiement fondé sur les manifests Kubernetes de base.
 
 Le bootstrap K3s crée le ConfigMap \`pme-grafana-dashboards\` depuis l'ensemble du dossier \`infra/observability/grafana/dashboards\`. Pour un cluster de démonstration déjà créé avant cette modification, il faudra actualiser uniquement ce ConfigMap après la fusion :
 
