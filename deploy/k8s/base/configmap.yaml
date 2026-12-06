@@ -44,8 +44,15 @@ data:
           - targets: ["keycloak:9000"]
       - job_name: kafka-order-audit-consumer
         metrics_path: /metrics
-        static_configs:
-          - targets: ["order-audit-consumer:9109"]
+        # Un Service ClusterIP répartit les scrapes entre Pods et masque les
+        # compteurs locaux des autres consommateurs. Le Service headless publie
+        # chaque Pod prêt ; DNS-SD crée une cible Prometheus distincte par Pod.
+        dns_sd_configs:
+          - names:
+              - order-audit-consumer-headless.pme-demo.svc.cluster.local
+            type: A
+            port: 9109
+            refresh_interval: 5s
   alerts.yml: |
     groups:
       - name: pme-service-health
