@@ -581,10 +581,11 @@ run_up() {
   # garantit que les Pods réutilisent bien les images fraîchement importées.
   # Tous les processus backend utilisent la même image API (API et workers).
   # Prometheus monte sa configuration avec subPath et doit aussi redémarrer.
-  log "Redémarrage contrôlé de l'API, du frontend, des workers et de Prometheus"
+  log "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus"
   for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
     kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
   done
+  kube -n "$NAMESPACE" rollout restart statefulset/keycloak
 
   log "Attente de PostgreSQL, Keycloak et Kafka"
   kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
