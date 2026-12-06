@@ -109,7 +109,11 @@ def test_seed_updates_only_known_legacy_descriptions() -> None:
             session.commit()
 
             assert products["PME-DEMO-001"].description == "Texte rédigé par l'administrateur."
-            expected_description = next(item["description"] for item in DEMO_PRODUCTS if item["sku"] == "PME-DEMO-002")
+            expected_description = next(
+                item["description"]
+                for item in DEMO_PRODUCTS
+                if item["sku"] == "PME-DEMO-002"
+            )
             assert products["PME-DEMO-002"].description == expected_description
     finally:
         engine.dispose()
