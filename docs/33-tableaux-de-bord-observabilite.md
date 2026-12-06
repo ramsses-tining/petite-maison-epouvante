@@ -65,6 +65,14 @@ Le job \`postgres\` scrappe \`postgres_exporter\`, qui utilise le compte dédié
 | \`pg_stat_database_blks_hit\` | Blocs lus depuis le cache partagé |
 | \`pg_stat_database_blks_read\` | Blocs lus depuis le stockage |
 
+### Collecte Prometheus des consommateurs Kafka sous Kubernetes
+
+Le Deployment `order-audit-consumer` peut avoir plusieurs réplicas. Chaque processus possède ses propres compteurs Prometheus ; une collecte via le Service ClusterIP unique peut interroger un seul Pod à chaque scrape et masquer les événements traités par les autres réplicas.
+
+Dans Kubernetes, le Service headless `order-audit-consumer-headless` publie les adresses de tous les Pods prêts. La découverte DNS-SD Prometheus crée une cible distincte par Pod et actualise cette liste toutes les cinq secondes. Le dashboard et le scénario de validation agrègent ensuite les compteurs des différentes cibles avec `sum(...)`.
+
+Le Service ClusterIP `order-audit-consumer` reste disponible pour les usages applicatifs ; seule la collecte métrique utilise le Service headless. Le script de déploiement redémarre Prometheus après l'application des ConfigMaps montés via `subPath`, puis le contrôle runtime attend les cinq événements traités avant de continuer.
+
 ### Kafka / Outbox
 
 | Métrique | Usage |
