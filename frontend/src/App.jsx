@@ -19,6 +19,9 @@ const PRODUCT_ART = {
   "PME-DEMO-001": "/images/grimoire.svg",
   "PME-DEMO-002": "/images/corbeaux.svg",
   "PME-DEMO-003": "/images/archives.svg",
+  "PME-DEMO-004": "/images/atlas.svg",
+  "PME-DEMO-005": "/images/herbier.svg",
+  "PME-DEMO-006": "/images/clef.svg",
 };
 
 function formatMoney(value, currency = "EUR") {
@@ -95,35 +98,35 @@ function Hero() {
   return (
     <section className="hero" id="accueil">
       <div className="hero-copy">
-        <p className="eyebrow"><span /> Cabinet de curiosités · Depuis la nuit des temps</p>
-        <h1>Les histoires<br />ne meurent <em>jamais.</em></h1>
+        <p className="eyebrow"><span /> Le cabinet des curiosités · Collection nocturne</p>
+        <h1>Franchissez le seuil<br />de <em>l'inconnu.</em></h1>
         <p className="hero-description">
-          Livres, récits et objets singuliers pour celles et ceux qui aiment
-          regarder derrière la porte… même lorsqu'elle grince.
+          Grimoires reliés, atlas de lieux oubliés et archives à explorer :
+          chaque ouvrage révèle ses matières, ses détails et sa propre histoire.
         </p>
         <a className="button button-red" href="#catalogue">
-          Explorer la boutique <span aria-hidden="true">→</span>
+          Entrer dans le cabinet <span aria-hidden="true">→</span>
         </a>
         <div className="hero-note">
           <span className="note-line" />
-          <span>Des découvertes à chaque page.</span>
+          <span>Six ouvrages · Deux boutiques · Une collection nocturne.</span>
         </div>
       </div>
       <div
         className="hero-art"
         role="img"
-        aria-label="Cabinet de curiosités en trois dimensions, avec une porte ancienne entrouverte, des livres et une lueur mystérieuse."
+        aria-label="Grand cabinet de curiosités en trois dimensions, avec un portail lumineux, des livres anciens et des artefacts en suspension."
       >
         <img className="hero-static-art" src="/images/hero-night.svg" alt="" />
         <CuriosityScene />
         <div className="hero-stamp">
           <span>ÉDITION</span>
           <strong>NOCTURNE</strong>
-          <small>VOL. 01 — 2026</small>
+          <small>COLLECTION · 06 OUVRAGES</small>
         </div>
-        <span className="hero-scene-caption" aria-hidden="true">LA SALLE DES SECRETS · 01</span>
+        <span className="hero-scene-caption" aria-hidden="true">LE CABINET DES PASSAGES · 06</span>
       </div>
-      <div className="hero-index" aria-hidden="true">01 / 03</div>
+      <div className="hero-index" aria-hidden="true">01 / 06</div>
     </section>
   );
 }
@@ -236,7 +239,7 @@ function ProductDialog({ product, stock, store, cartQuantity, onClose, onAdd }) 
           <p>{product.description || "Une curiosité à découvrir."}</p>
           <strong className="dialog-price">{formatPrice(product)}</strong>
           <div className="dialog-stock">
-            <span className="detail-label">Disponibilité de démonstration</span>
+            <span className="detail-label">Stock dans cette boutique</span>
             <StockStatus stock={stock} loading={!stock} />
             {store && <small>{store.name} · {store.city}</small>}
           </div>
@@ -251,7 +254,7 @@ function ProductDialog({ product, stock, store, cartQuantity, onClose, onAdd }) 
             Ajouter au panier <span aria-hidden="true">＋</span>
           </button>
           <p className="dialog-footnote">
-            Les stocks affichés proviennent des données fictives du prototype.
+            Les quantités évoluent selon les commandes et les réapprovisionnements de chaque boutique.
           </p>
         </div>
       </section>
@@ -413,7 +416,7 @@ function CartSection({
               Vider le panier
             </button>
             <small className="no-payment-note">
-              Prototype de démonstration : aucun paiement réel.
+              Paiement en environnement de test : aucune transaction bancaire ne sera débitée.
             </small>
           </aside>
         </div>
@@ -788,7 +791,7 @@ export default function App() {
 
           {selectedStore && (
             <p className="stock-caption">
-              Disponibilités de démonstration pour <strong>{selectedStore.name}</strong>.
+              Stocks disponibles à <strong>{selectedStore.name}</strong>.
               {cart.length > 0 && " Vide le panier pour changer de magasin."}
             </p>
           )}
@@ -893,7 +896,7 @@ export default function App() {
             <small>de l'Épouvante</small>
           </span>
         </a>
-        <p>Prototype de boutique — Catalogue, stocks et commandes de démonstration. Aucun paiement réel.</p>
+        <p>Livres, récits et objets singuliers, sélectionnés pour les amateurs de curiosités. Paiement en environnement de test : aucune transaction bancaire ne sera débitée.</p>
         <a href="#accueil" className="back-top">Retour en haut ↑</a>
       </footer>
 

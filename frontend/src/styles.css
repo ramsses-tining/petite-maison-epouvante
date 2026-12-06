@@ -74,11 +74,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .button-red { color: #fff8f1; background: var(--red); }
 .button-red:hover { background: var(--red-light); }
 .hero {
-  position: relative; display: grid; grid-template-columns: minmax(0,1fr) minmax(360px,.85fr);
-  align-items: center; min-height: 560px; padding: 54px clamp(22px,8vw,120px) 68px;
+  position: relative; display: grid; grid-template-columns: minmax(0,.82fr) minmax(0,1.18fr);
+  align-items: center; min-height: 680px; padding: 34px clamp(22px,6.5vw,104px) 54px;
   overflow: hidden; border-bottom: 1px solid var(--line);
-  background: radial-gradient(ellipse at 75% 48%, rgba(108,38,44,.24), transparent 42%),
-    linear-gradient(110deg,#17141a 0%,#171319 52%,#20151a 100%);
+  background:
+    radial-gradient(ellipse at 73% 47%, rgba(150,65,57,.28), transparent 43%),
+    radial-gradient(ellipse at 92% 20%, rgba(185,154,102,.13), transparent 30%),
+    linear-gradient(110deg,#17141a 0%,#171319 48%,#20151a 100%);
 }
 .hero::before {
   position: absolute; top: 0; left: 0; width: 44%; height: 100%;
@@ -106,9 +108,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .note-line { width: 36px; height: 1px; background: rgba(185,154,102,.55); }
 .hero-art {
-  position: relative; isolation: isolate; justify-self: center;
-  width: min(100%,520px); height: min(470px,48vw); min-height: 370px;
-  perspective: 1200px;
+  position: relative; isolation: isolate; justify-self: center; align-self: center;
+  width: min(100%,760px); height: min(650px,54vw); min-height: 540px;
+  margin-right: -2vw; perspective: 1200px;
+}
+.hero-art::before {
+  position: absolute; inset: 9%; z-index: 0; border-radius: 50%;
+  background: radial-gradient(circle, rgba(226,147,83,.3), rgba(121,46,54,.2) 38%, transparent 72%);
+  filter: blur(28px); content: ""; pointer-events: none;
 }
 .hero-static-art {
   position: absolute; inset: 0; z-index: 0;
@@ -325,7 +332,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 900px) {
   .site-header { flex-wrap: wrap; row-gap: 18px; }
   .main-nav { order: 3; width: 100%; justify-content: center; padding-top: 12px; border-top: 1px solid var(--line); }
-  .hero { grid-template-columns: 1fr .75fr; padding-right: 28px; }
+  .hero { grid-template-columns: minmax(0,1fr) minmax(0,1fr); min-height: 610px; padding-right: 28px; }
+  .hero-art { width: min(100%,560px); height: min(520px,56vw); min-height: 440px; margin-right: -10px; }
   .product-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .header-account { min-width: auto; }
 }
@@ -336,14 +344,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .brand-name small { font-size: 10px; }
   .header-account { gap: 8px; }
   .account-name { display: none; }
-  .hero { display: flex; min-height: auto; padding: 52px 22px 66px; }
-  .hero-copy { padding: 15px 0; }
-  .hero h1 { font-size: clamp(48px,14vw,68px); }
+  .hero { display: grid; grid-template-columns: 1fr; min-height: auto; padding: 42px 22px 18px; }
+  .hero-copy { padding: 15px 0 0; }
+  .hero h1 { font-size: clamp(44px,12vw,64px); }
   .hero-art {
-    position: absolute; right: -72px; bottom: 0; width: 270px; height: 260px;
-    min-height: 0; opacity: .48; pointer-events: none;
+    position: relative; right: auto; bottom: auto; justify-self: center;
+    width: 100%; max-width: 440px; height: 370px; min-height: 0;
+    margin: -8px 0 -8px; opacity: 1; pointer-events: none;
   }
-  .hero-static-art { opacity: .55; }
+  .hero-static-art { opacity: .42; }
   .hero-scene-caption { display: none; }
   .hero-stamp, .hero-index { display: none; }
   .hero-description { max-width: 360px; font-size: 15px; }

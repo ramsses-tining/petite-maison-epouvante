@@ -4,12 +4,15 @@ const PALETTES = [
   { cover: "#4b252d", deep: "#21141b", glow: "#bd815c", accent: "#d7b783" },
   { cover: "#33443b", deep: "#17221d", glow: "#a9a16d", accent: "#d0bd8a" },
   { cover: "#343247", deep: "#171624", glow: "#8177a8", accent: "#c5b28a" },
+  { cover: "#4b3b2b", deep: "#221912", glow: "#d49a54", accent: "#e5c78e" },
+  { cover: "#354537", deep: "#17251f", glow: "#8da77a", accent: "#d3c59a" },
+  { cover: "#273b50", deep: "#111b2b", glow: "#719bb8", accent: "#d1ba8c" },
 ];
 
 function paletteForSku(sku = "") {
-  if (sku.endsWith("002")) return PALETTES[1];
-  if (sku.endsWith("003")) return PALETTES[2];
-  return PALETTES[0];
+  const match = String(sku).match(/([0-9]{3})$/);
+  const index = match ? Number(match[1]) - 1 : 0;
+  return PALETTES[Math.min(Math.max(index, 0), PALETTES.length - 1)];
 }
 
 function wrapText(context, text, maxWidth) {

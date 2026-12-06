@@ -101,20 +101,57 @@ function buildCabinet(THREE, scene, resources) {
   frame.position.z = 0.06;
   cabinet.add(frame);
 
+  const portalMaterial = makeMaterial(THREE, resources, 0xc28b52, {
+    emissive: 0x8b3b20,
+    emissiveIntensity: 1.55,
+    metalness: 0.7,
+    roughness: 0.3,
+  });
   const portal = new THREE.Mesh(
-    addTracked(resources, new THREE.TorusGeometry(1.02, 0.045, 10, 64)),
-    makeMaterial(THREE, resources, 0xc28b52, {
-      emissive: 0x8b3b20,
-      emissiveIntensity: 1.1,
-      metalness: 0.7,
-      roughness: 0.3,
-    }),
+    addTracked(resources, new THREE.TorusGeometry(1.02, 0.052, 12, 72)),
+    portalMaterial,
   );
   portal.position.set(0.13, 0.02, -0.2);
   cabinet.add(portal);
 
-  const innerLight = new THREE.PointLight(0xd38c4e, 2.6, 4.5, 1.8);
-  innerLight.position.set(0.1, 0.0, 0.2);
+  const innerPortal = new THREE.Mesh(
+    addTracked(resources, new THREE.TorusGeometry(0.78, 0.018, 8, 64)),
+    makeMaterial(THREE, resources, 0xe7bd7a, {
+      emissive: 0xd17a42,
+      emissiveIntensity: 1.8,
+      metalness: 0.82,
+      roughness: 0.22,
+    }),
+  );
+  innerPortal.position.set(0.13, 0.02, -0.12);
+  innerPortal.rotation.set(0.16, 0.08, 0.22);
+  cabinet.add(innerPortal);
+
+  const shardMaterial = makeMaterial(THREE, resources, 0x9a6849, {
+    metalness: 0.72,
+    roughness: 0.24,
+    emissive: 0x542514,
+    emissiveIntensity: 0.9,
+  });
+  const orbiters = Array.from({ length: 4 }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / 4;
+    const radius = 1.34;
+    const mesh = new THREE.Mesh(
+      addTracked(resources, new THREE.OctahedronGeometry(0.105, 0)),
+      shardMaterial,
+    );
+    mesh.position.set(
+      0.13 + Math.cos(angle) * radius,
+      0.02 + Math.sin(angle) * radius,
+      0.12 + (index % 2) * 0.12,
+    );
+    mesh.rotation.set(index * 0.6, index * 0.8, index * 0.4);
+    cabinet.add(mesh);
+    return { mesh, angle, radius, phase: index * 1.37 };
+  });
+
+  const innerLight = new THREE.PointLight(0xe9a45f, 3.6, 5.8, 1.7);
+  innerLight.position.set(0.1, 0.0, 0.24);
   cabinet.add(innerLight);
 
   const doorShape = new THREE.Shape();
@@ -235,7 +272,7 @@ function buildCabinet(THREE, scene, resources) {
   candleLight.position.set(-1.55, 1.38, 0.4);
   cabinet.add(candleLight);
 
-  return { crystal, portal, flame, candleLight, hinge };
+  return { crystal, portal, innerPortal, portalMaterial, orbiters, innerLight, flame, candleLight, hinge };
 }
 
 export default function CuriosityScene() {
@@ -275,7 +312,7 @@ export default function CuriosityScene() {
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 60);
-        camera.position.set(0, 0.05, 8.7);
+        camera.position.set(0, 0.05, 7.9);
         camera.lookAt(0, 0, 0);
 
         scene.add(new THREE.HemisphereLight(0xc9a8a0, 0x161019, 1.6));
@@ -286,7 +323,7 @@ export default function CuriosityScene() {
         rimLight.position.set(2.6, 0.8, 2.2);
         scene.add(rimLight);
 
-        const { crystal, portal, flame, candleLight, hinge } =
+        const { crystal, portal, innerPortal, portalMaterial, orbiters, innerLight, flame, candleLight, hinge } =
           buildCabinet(THREE, scene, resources);
 
         const dustCount = compact ? 34 : 78;
@@ -346,6 +383,23 @@ export default function CuriosityScene() {
           crystal.rotation.y = reducedMotion ? 0.25 : elapsed * 0.24;
           crystal.rotation.z = reducedMotion ? 0.08 : Math.sin(elapsed * 0.42) * 0.08;
           portal.rotation.z = reducedMotion ? 0 : Math.sin(elapsed * 0.16) * 0.06;
+          innerPortal.rotation.z = reducedMotion ? 0.22 : elapsed * 0.16;
+          innerPortal.rotation.y = reducedMotion ? 0.08 : 0.08 + Math.sin(elapsed * 0.3) * 0.09;
+          portalMaterial.emissiveIntensity =
+            1.35 + (reducedMotion ? 0 : (Math.sin(elapsed * 1.7) + 1) * 0.28);
+          innerLight.intensity = 3.1 + (reducedMotion ? 0 : Math.sin(elapsed * 1.4) * 0.55);
+          orbiters.forEach(({ mesh, angle, radius, phase }) => {
+            const turn = angle + (reducedMotion ? 0 : elapsed * 0.22);
+            mesh.position.set(
+              0.13 + Math.cos(turn) * radius,
+              0.02 + Math.sin(turn) * radius,
+              0.12 + Math.sin(elapsed * 0.8 + phase) * (reducedMotion ? 0 : 0.16),
+            );
+            if (!reducedMotion) {
+              mesh.rotation.x += 0.008;
+              mesh.rotation.y += 0.012;
+            }
+          });
           flame.scale.y = 1.8 + (reducedMotion ? 0 : Math.sin(elapsed * 7) * 0.12);
           candleLight.intensity = 1.3 + (reducedMotion ? 0 : Math.sin(elapsed * 8) * 0.18);
 
