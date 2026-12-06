@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Vérifier le contrat sécurité des routes Traefik PME à partir des rendus Kustomize."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+def read_documents(path: Path) -> list[dict[str, Any]]:
+    documents = [item for item in yaml.safe_load_all(path.read_text(encoding="utf-8")) if item]
+    if not documents:
+        raise ValueError(f"Aucune ressource Kubernetes dans {path}.")
+    return documents
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def middleware_map(documents: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {
+        item.get("metadata", {}).get("name"): item
+        for item in documents
+        if item.get("kind") == "Middleware"
+    }
+
+
+def ingress_map(documents: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {
+        item.get("metadata", {}).get("name"): item
+        for item in documents
+        if item.get("kind") == "Ingress"
+    }
+
+
+def paths(ingress: dict[str, Any]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for rule in ingress.get("spec", {}).get("rules", []):
+        http = rule.get("http", {})
+        for item in http.get("paths", []):
+            result[item["path"]] = item["backend"]["service"]["name"]
+    return result
+
+
+def check_common(documents: list[dict[str, Any]], label: str) -> None:
+    middlewares = middleware_map(documents)
+    require(
+        {"pme-security-headers", "pme-api-strip-prefix", "pme-api-rate-limit", "pme-redirect-to-https"}
+        <= set(middlewares),
+        f"{label}: middleware de sécurité manquant.",
+    )
+    headers = middlewares["pme-security-headers"].get("spec", {}).get("headers", {})
+    require(headers.get("contentTypeNosniff") is True, f"{label}: X-Content-Type-Options absent.")
+    require(headers.get("frameDeny") is True, f"{label}: protection anti-framing absente.")
+    require(headers.get("stsSeconds", 0) >= 15552000, f"{label}: HSTS trop court ou absent.")
+    require(
+        middlewares["pme-api-strip-prefix"].get("spec", {}).get("stripPrefix", {}).get("prefixes") == ["/api"],
+        f"{label}: le préfixe /api doit être retiré avant FastAPI.",
+    )
+    rate_limit = middlewares["pme-api-rate-limit"].get("spec", {}).get("rateLimit", {})
+    require(rate_limit.get("average") == 120 and rate_limit.get("burst") == 60, f"{label}: limite API inattendue.")
+
+
+def check_demo(path: Path) -> None:
+    documents = read_documents(path)
+    check_common(documents, "demo")
+    ingresses = ingress_map(documents)
+    require({"pme-public", "pme-public-api"} <= set(ingresses), "demo: les deux Ingress attendus sont absents.")
+    web = ingresses["pme-public"]
+    api = ingresses["pme-public-api"]
+    web_paths = paths(web)
+    api_paths = paths(api)
+    require(web.get("spec", {}).get("ingressClassName") == "traefik", "demo: ingressClassName doit être traefik.")
+    require(web_paths.get("/realms/pme") == "keycloak", "demo: le realm pme doit pointer vers Keycloak.")
+    require(web_paths.get("/resources") == "keycloak", "demo: les ressources Keycloak sont absentes.")
+    require(web_paths.get("/") == "frontend", "demo: la racine doit pointer vers le frontend.")
+    require(api_paths == {"/api": "api"}, "demo: l'Ingress API doit uniquement exposer /api vers FastAPI.")
+    for name, ingress in (("web", web), ("api", api)):
+        annotations = ingress.get("metadata", {}).get("annotations", {})
+        require(
+            "pme-demo-pme-security-headers@kubernetescrd" in annotations.get("traefik.ingress.kubernetes.io/router.middlewares", ""),
+            f"demo {name}: middleware d'en-têtes absent.",
+        )
+    api_annotations = api.get("metadata", {}).get("annotations", {})
+    refs = api_annotations.get("traefik.ingress.kubernetes.io/router.middlewares", "")
+    require("pme-demo-pme-api-strip-prefix@kubernetescrd" in refs, "demo: stripPrefix non attaché à l'Ingress API.")
+    require("pme-demo-pme-api-rate-limit@kubernetescrd" in refs, "demo: rate limit non attaché à l'Ingress API.")
+    require(
+        all("/admin" not in p for p in web_paths) and all("/realms/master" not in p for p in web_paths),
+        "demo: un chemin d'administration ne doit pas être publié vers Keycloak.",
+    )
+
+
+def check_production(path: Path) -> None:
+    documents = read_documents(path)
+    check_common(documents, "production")
+    ingresses = ingress_map(documents)
+    require({"pme-public", "pme-public-api", "pme-http-to-https"} <= set(ingresses), "production: Ingress HTTPS/API/redirection manquant.")
+    for name in ("pme-public", "pme-public-api"):
+        ingress = ingresses[name]
+        annotations = ingress.get("metadata", {}).get("annotations", {})
+        require(
+            annotations.get("traefik.ingress.kubernetes.io/router.entrypoints") == "websecure",
+            f"production {name}: la route doit utiliser websecure.",
+        )
+        tls = ingress.get("spec", {}).get("tls", [])
+        require(
+            len(tls) == 1 and tls[0].get("secretName") == "pme-edge-tls",
+            f"production {name}: le secret TLS pme-edge-tls est requis.",
+        )
+        hosts = tls[0].get("hosts", [])
+        require(hosts == ["shop.example.invalid"], f"production {name}: remplacer le domaine d'exemple dans le manifeste.")
+    redirect = ingresses["pme-http-to-https"]
+    redirect_annotations = redirect.get("metadata", {}).get("annotations", {})
+    require(
+        redirect_annotations.get("traefik.ingress.kubernetes.io/router.entrypoints") == "web",
+        "production: la redirection doit écouter sur web.",
+    )
+    require(
+        "pme-demo-pme-redirect-to-https@kubernetescrd"
+        in redirect_annotations.get("traefik.ingress.kubernetes.io/router.middlewares", ""),
+        "production: le middleware de redirection HTTPS n'est pas attaché.",
+    )
+    require(paths(ingresses["pme-public-api"]) == {"/api": "api"}, "production: l'API doit être seule sur le routeur /api.")
+    web_paths = paths(ingresses["pme-public"])
+    require(
+        web_paths.get("/realms/pme") == "keycloak"
+        and web_paths.get("/resources") == "keycloak"
+        and web_paths.get("/") == "frontend",
+        "production: routage frontend/OIDC incomplet.",
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--demo", required=True, type=Path)
+    parser.add_argument("--production", required=True, type=Path)
+    args = parser.parse_args()
+    check_demo(args.demo)
+    check_production(args.production)
+    print("Contrat Traefik vérifié : routes publiques limitées, API stripPrefix/rate-limit, en-têtes, TLS et redirection HTTPS.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
+        raise SystemExit(f"Échec du contrôle Traefik : {error}") from error
