@@ -1,58 +1,52 @@
 # Roadmap et suivi Kanban
 
-État du dépôt au 4 décembre 2026. Les issues GitHub restent la référence pour les critères d'acceptation et les échanges ; cette page donne une vue synthétique des priorités.
+État du dépôt au 6 décembre 2026.
 
-## Vue du tableau
+La vue de pilotage maintenue à jour est [docs/kanban.md](kanban.md). Cette page conserve les décisions de périmètre et explique comment lire les étapes restantes. Les issues GitHub sont la référence pour les critères, validations et échanges.
 
-| Terminé | En revue | À tester | Prochaines tâches | Bloqué / à décider |
-|---|---|---|---|---|
-| Dépendances reproductibles [#90](https://github.com/ramsses-tining/petite-maison-epouvante/issues/90), tests E2E Playwright [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101), Outbox + Kafka KRaft local [PR #107](https://github.com/ramsses-tining/petite-maison-epouvante/pull/107), consommateur idempotent et DLQ [PR #109](https://github.com/ramsses-tining/petite-maison-epouvante/pull/109) |  | Recette de l'administration [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) | Cadrage K3s HA et PRA [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) | Cible, budget et stockage K3s [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) |
-| API d'administration et journal des stocks [PR #81](https://github.com/ramsses-tining/petite-maison-epouvante/pull/81) |  | Recette visuelle de la 3D [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) | Déploiement K3s HA et PRA [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) | TLS et alertes sur K3s [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
-| Interface React d'administration [PR #84](https://github.com/ramsses-tining/petite-maison-epouvante/pull/84) |  |  | Protection des branches [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) |  |
-| Scène d'accueil 3D [PR #82](https://github.com/ramsses-tining/petite-maison-epouvante/pull/82) |  |  |  |  |
-| Fiches produit 3D [PR #85](https://github.com/ramsses-tining/petite-maison-epouvante/pull/85) |  |  |  |  |
-| Publication images release GHCR [PR #92](https://github.com/ramsses-tining/petite-maison-epouvante/pull/92) et CD develop [PR #99](https://github.com/ramsses-tining/petite-maison-epouvante/pull/99) |  |  |  |  |
-| Démonstration mTLS optionnelle API/PostgreSQL [PR #96](https://github.com/ramsses-tining/petite-maison-epouvante/pull/96) |  |  |  |  |
-| Dépendances verrouillées intégrées [PR #98](https://github.com/ramsses-tining/petite-maison-epouvante/pull/98) |  |  |  |  |
+## État des grands chantiers
 
-## Priorités dans l'ordre
+| Chantier | État | Suivi |
+|---|---|---|
+| Transactional Outbox, Kafka et consommateur idempotent | Livré : relais, retries, DLQ, audit idempotent, métriques et tests d'intégration | [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) — clôturée |
+| Cadrage de l'architecture K3s, PostgreSQL, Kafka et PRA | Cadrage et fondations documentés, manifests et contrôles CI présents | [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) — clôturée |
+| Laboratoire Kubernetes multi-nœuds | K3d avec trois serveurs etcd et trois agents par défaut dans Codespaces ; contrôle de topologie et test de quorum en CI | [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) — clôturée |
+| Boutique immersive et catalogue de six ouvrages | Renforcement de l'accueil 3D, six références, couvertures dédiées et recette responsive | [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) — en cours, [PR #148](https://github.com/ramsses-tining/petite-maison-epouvante/pull/148) |
+| Supervision et sécurité des flux | Métriques API, Keycloak, PostgreSQL et Kafka ; vérifications automatisées, alertes et recette des dashboards à poursuivre | [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) — en cours |
+| Administration catalogue et stocks | Parcours automatisés présents ; recette avec un compte admin réel à terminer | [#78](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) |
+| Protection des branches et tags | Rulesets à vérifier/configurer depuis les paramètres du dépôt | [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) |
+| Recette manuelle du cluster Codespaces | Démarrage local en trois serveurs + trois agents et vérification de bout en bout | [#147](https://github.com/ramsses-tining/petite-maison-epouvante/issues/147) |
+| Hébergement K3s réellement indépendant | Perspective ultérieure : fournisseur, budget, machines distinctes, stockage, sauvegardes et PRA | [#146](https://github.com/ramsses-tining/petite-maison-epouvante/issues/146) |
 
-### 1. Valider les tests navigateur
+## Décisions d'architecture à conserver
 
-La [PR #101](https://github.com/ramsses-tining/petite-maison-epouvante/pull/101) est fusionnée dans `develop`. Six scénarios Chromium couvrent le login OIDC client, les droits 401/403, le panier et la commande, la gestion admin/stock, le mobile/clavier et le fallback WebGL. Les rapports Playwright sont conservés comme artefacts GitHub Actions.
+### Compose, K3d et hébergement
 
-### 2. Préparer l'architecture K3s HA et les sauvegardes
+- Docker Compose reste le profil de développement local et d'intégration.
+- K3d est le laboratoire Kubernetes de référence pour le projet. Il utilise un cluster unique avec trois serveurs K3s/etcd et trois agents par défaut dans Codespaces.
+- Les conteneurs K3d partagent un même hôte Docker/Codespaces. Les labels de zones du laboratoire ne représentent pas des machines ou domaines de panne indépendants.
+- La CI utilise une topologie réduite à trois serveurs et un agent pour tenir dans les ressources du runner, tout en testant le quorum etcd et la reprise d'un serveur.
+- Les manifests CloudNativePG et Strimzi préparent l'architecture cible ; leur présence ne signifie pas que PostgreSQL ou Kafka sont déjà répliqués dans le profil de démonstration.
 
-Le cadrage initial est documenté dans [29 — Architecture K3s HA, PostgreSQL, Kafka et PRA](29-k3s-ha-architecture.md). Les versions candidates sont K3s 1.36.7, Strimzi 1.3.1/Kafka 4.3.2, CloudNativePG 1.30.2/PostgreSQL 18.7 et Barman Cloud Plugin 0.15.1. Elles restent à confirmer par la validation d'intégration et le choix de l'hébergeur. L'issue [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) précède l'implémentation [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : il faut encore choisir les trois domaines de panne indépendants, les ressources, le stockage, le bucket S3, le budget et les objectifs RPO/RTO. Aucun cluster ne doit être provisionné avant ces décisions.
+### Hébergement réel : perspective séparée
 
-### 3. Ajouter le flux Kafka de commande
+L'hébergement sur plusieurs machines indépendantes n'est pas nécessaire pour terminer le laboratoire du projet. Il constitue un chantier futur suivi dans [#146](https://github.com/ramsses-tining/petite-maison-epouvante/issues/146). Aucun fournisseur, domaine, stockage payant ni cluster distant ne doit être provisionné avant d'avoir décidé le budget et les domaines de panne. Les objectifs RPO/RTO, les sauvegardes externes, les restaurations PostgreSQL/etcd et les essais de panne seront évalués dans ce chantier.
 
-L'issue [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) a été livrée en deux lots : la PR #107 a intégré le broker KRaft local optionnel et le relais Outbox ; la PR #109 a ajouté le consommateur d'audit idempotent, la table `order_event_audit`, les retries, la DLQ et les tests d'intégration. La PR #111 a ensuite ajouté le scrape Prometheus du consommateur, les alertes et les panneaux Grafana. CI et Security sont verts sur les commits de fusion. La CD du commit de fusion de #111 (`ce96dc9`) est en cours de publication des cinq images. La prochaine étape Kafka concerne la cible hébergée Strimzi/K3s : multi-brokers, TLS, ACL, stockage persistant, lag et exercices de panne/reprise.
+La recette de la topologie K3d actuelle dans le Codespace utilisateur est suivie séparément dans [#147](https://github.com/ramsses-tining/petite-maison-epouvante/issues/147).
 
-### 4. Faire la recette fonctionnelle dans Codespaces
+## Parcours de livraison
 
-- [ ] Avec un compte Keycloak réellement muni du rôle admin, créer, modifier et désactiver un produit.
-- [ ] Ajuster un stock, consulter le journal et vérifier qu'un compte client ne peut pas accéder à l'administration.
-- [ ] Contrôler la scène 3D d'accueil et une fiche produit sur desktop.
-- [ ] Vérifier le fallback WebGL, le rendu mobile et la réduction des animations.
+Issue → branche feature/fix → PR vers develop → CI, tests, sécurité et runtime K3d → revue → fusion manuelle → CD des images de développement → PR de promotion vers main → release stable.
 
-Suivi : [#78 — Administration](https://github.com/ramsses-tining/petite-maison-epouvante/issues/78) et [#80 — 3D](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80).
+Aucune PR ne doit être fusionnée automatiquement. La PR [#148](https://github.com/ramsses-tining/petite-maison-epouvante/pull/148) porte actuellement la refonte de la boutique, le catalogue de six références et le préchargement des métriques du laboratoire.
 
-### 5. Protéger les branches et les releases
+## Kanban et GitHub Projects
 
-L'issue [#91](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) suit les rulesets pour main, develop et les tags v*. La configuration doit rester adaptée à un dépôt individuel : pas d'approbation d'un second contributeur imposée artificiellement.
+[docs/kanban.md](kanban.md) est une vue Kanban versionnée dans le dépôt et maintenue avec les changements de périmètre. Elle n'est pas le tableau natif GitHub Projects V2 : l'intégration disponible dans cette session permet la gestion des issues et des fichiers, mais ne donne pas les opérations nécessaires pour créer ou déplacer des cartes Projects V2. Ne pas présenter le fichier comme une synchronisation automatique d'un tableau GitHub.
 
-### 6. Préparer sécurité et observabilité du cluster
+## Limites fonctionnelles connues
 
-L'issue [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) suit le TLS public, le cloisonnement réseau, RBAC, les politiques de sécurité, les alertes et la rétention. La démonstration mTLS optionnelle API/PostgreSQL est intégrée via [PR #96](https://github.com/ramsses-tining/petite-maison-epouvante/pull/96) ; elle ne signifie pas qu'un mTLS universel est requis.
-
-## Flux de livraison
-
-Issue → branche feat/* ou fix/* → Pull Request vers develop → CI + Security → fusion dans develop → CD de développement vers GHCR → Pull Request develop vers main → tag stable vX.Y.Z → CD de release vers GHCR → déploiement K3s HA (après cadrage de l'issue #102) → sauvegardes et tests de restauration.
-
-## Décisions de périmètre
-
-- Docker Compose reste le profil de développement local et d'intégration CI. La cible hébergée est K3s HA, conformément aux issues #102 et #93.
-- Le paiement bancaire réel reste hors V1.
-- Les images GHCR sont une livraison d'artefacts ; elles ne rendent pas le site publiquement accessible.
-- Aucun déploiement hébergé ni niveau de haute disponibilité ne doit être annoncé avant le choix des machines indépendantes, du stockage, des secrets, des sauvegardes et la réalisation d'un test de restauration.
+- Le paiement bancaire réel n'est pas activé ; les parcours de commande restent dans l'environnement de test.
+- Les images SVG du catalogue sont des couvertures éditoriales et non des photographies de produits physiques.
+- Le laboratoire K3d ne doit pas être décrit comme une haute disponibilité physique.
+- La validation visuelle finale desktop/mobile et la recette manuelle du cluster Codespaces restent nécessaires avant de déclarer les issues associées terminées.

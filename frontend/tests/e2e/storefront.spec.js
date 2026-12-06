@@ -222,7 +222,7 @@ test.describe("Parcours réels de la boutique", () => {
     await expect(
       page.getByRole("heading", { name: /À découvrir/ }),
     ).toBeVisible();
-    await expect(page.locator(".product-card")).toHaveCount(3);
+    await expect(page.locator(".product-card")).toHaveCount(6);
 
     await page.keyboard.press("Tab");
     await expect(page.locator(".site-header .brand")).toBeFocused();

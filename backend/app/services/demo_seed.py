@@ -119,7 +119,10 @@ def seed_demo_data(db: Session) -> dict[str, int]:
             product = Product(**values)
             db.add(product)
             created["products"] += 1
-        elif product.description == LEGACY_DESCRIPTIONS.get(values["sku"]):
+        elif (
+            values["sku"] in LEGACY_DESCRIPTIONS
+            and product.description == LEGACY_DESCRIPTIONS[values["sku"]]
+        ):
             product.description = values["description"]
         products[values["sku"]] = product
 
