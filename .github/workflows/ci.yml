@@ -235,13 +235,15 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Vérifier le code avec Ruff
-        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py ../scripts/check_k3d_lab_topology.py ../scripts/test_check_k3d_lab_topology.py
+        run: uv run --locked --extra dev ruff check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py ../scripts/load_observability_demo_data.py ../scripts/test_load_observability_demo_data.py ../scripts/check_k3d_lab_topology.py ../scripts/test_check_k3d_lab_topology.py
 
       - name: Vérifier le formatage
-        run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py ../scripts/check_k3d_lab_topology.py ../scripts/test_check_k3d_lab_topology.py
+        run: uv run --locked --extra dev ruff format --check app tests ../scripts/test_keycloak_auth_flow.py ../scripts/diagnose_keycloak_origin.py ../scripts/test_diagnose_keycloak_origin.py ../scripts/test_kafka_order_flow.py ../scripts/simulate_keycloak_failed_login.py ../scripts/check_observability_stack.py ../scripts/load_observability_demo_data.py ../scripts/test_load_observability_demo_data.py ../scripts/check_k3d_lab_topology.py ../scripts/test_check_k3d_lab_topology.py
 
       - name: Tester l'authentification des ports Codespaces privés
-        run: uv run --locked --extra dev python -m unittest discover -s ../scripts -p "test_diagnose_keycloak_origin.py" -v
+        run: |
+          uv run --locked --extra dev python -m unittest discover -s ../scripts -p "test_diagnose_keycloak_origin.py" -v
+          uv run --locked --extra dev python -m unittest discover -s ../scripts -p "test_load_observability_demo_data.py" -v
 
       - name: Lancer les tests unitaires et API
         run: |
@@ -934,6 +936,7 @@ jobs:
           PROMETHEUS_URL: http://127.0.0.1:9090
           GRAFANA_URL: http://127.0.0.1:3000
         run: |
+          python scripts/load_observability_demo_data.py
           uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
           python scripts/check_observability_stack.py
 
