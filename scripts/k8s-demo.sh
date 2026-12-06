@@ -559,6 +559,9 @@ run_up() {
   fi
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
+  log "Vérification du Traefik fourni par K3s et de ses CRD"
+  kube -n kube-system rollout status deployment/traefik --timeout=300s
+  kube wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
   build_local_application_images
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
