@@ -1,4 +1,4 @@
-"""Point d'entrée de la commande de création des données de démonstration."""
+"""Point d'entrée de la commande de préparation du catalogue et des stocks."""
 
 from app.db.session import SessionLocal
 from app.services.demo_seed import seed_demo_data

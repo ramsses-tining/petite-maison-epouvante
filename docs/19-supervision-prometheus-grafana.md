@@ -108,6 +108,6 @@ Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par un
 - Les tableaux de bord sont destinés à la démonstration et au développement, pas à l'exploitation d'une production.
 - Une fois le profil démarré, Prometheus et Grafana consomment des ressources jusqu'à leur arrêt.
 
-Pour rendre une modification d'un dashboard durable, mettre à jour le JSON correspondant sous `infra/observability/grafana/dashboards/` dans une PR. Les quatre dashboards sont versionnés et le fournisseur recharge les fichiers toutes les 30 secondes ; Grafana peut écraser les changements faits uniquement dans l'interface. Pour la liste des panneaux, les requêtes et la sonde de refus d'authentification, consulter `docs/33-tableaux-de-bord-observabilite.md`.
+Pour rendre une modification d'un dashboard durable, mettre à jour le JSON correspondant sous `infra/observability/grafana/dashboards/` dans une PR. Les cinq dashboards sont versionnés et le fournisseur recharge les fichiers toutes les 30 secondes ; Grafana peut écraser les changements faits uniquement dans l'interface. Pour la liste des panneaux, les requêtes et la sonde de refus d'authentification, consulter `docs/33-tableaux-de-bord-observabilite.md`.
 
 Pour les commandes de démarrage, d'accès et d'arrêt, consulter [le guide Codespaces](15-demarrage-codespaces-et-authentification.md).

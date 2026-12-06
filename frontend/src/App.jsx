@@ -470,7 +470,7 @@ function OrderHistory({ authenticated, profile, orders, loading, error }) {
         </div>
       )}
       <p className="history-note">
-        L'historique provient de l'API et est filtré côté serveur par ton identité Keycloak. Le prototype ne traite aucun paiement.
+        L'historique provient de l'API et est filtré côté serveur par ton identité Keycloak. Le paiement en ligne n'est pas activé dans cette version.
       </p>
     </div>
   );
