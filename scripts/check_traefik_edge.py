@@ -115,8 +115,25 @@ def check_production(path: Path) -> None:
             f"production {name}: le secret TLS pme-edge-tls est requis.",
         )
         hosts = tls[0].get("hosts", [])
-        require(hosts == ["shop.example.invalid"], f"production {name}: remplacer le domaine d'exemple dans le manifeste.")
+        rule_hosts = [rule.get("host") for rule in ingress.get("spec", {}).get("rules", [])]
+        require(
+            len(hosts) == 1 and hosts[0] and rule_hosts == hosts,
+            f"production {name}: le host TLS doit correspondre exactement au host Ingress.",
+        )
+    production_hosts = {
+        rule.get("host")
+        for name in ("pme-public", "pme-public-api")
+        for rule in ingresses[name].get("spec", {}).get("rules", [])
+    }
     redirect = ingresses["pme-http-to-https"]
+    redirect_hosts = {
+        rule.get("host")
+        for rule in redirect.get("spec", {}).get("rules", [])
+    }
+    require(
+        len(production_hosts) == 1 and redirect_hosts == production_hosts,
+        "production: les routeurs HTTP et HTTPS doivent utiliser le même domaine.",
+    )
     redirect_annotations = redirect.get("metadata", {}).get("annotations", {})
     require(
         redirect_annotations.get("traefik.ingress.kubernetes.io/router.entrypoints") == "web",
@@ -128,6 +145,15 @@ def check_production(path: Path) -> None:
         "production: le middleware de redirection HTTPS n'est pas attaché.",
     )
     require(paths(ingresses["pme-public-api"]) == {"/api": "api"}, "production: l'API doit être seule sur le routeur /api.")
+    api_refs = ingresses["pme-public-api"].get("metadata", {}).get("annotations", {}).get(
+        "traefik.ingress.kubernetes.io/router.middlewares", ""
+    )
+    require(
+        "pme-demo-pme-api-strip-prefix@kubernetescrd" in api_refs
+        and "pme-demo-pme-api-rate-limit@kubernetescrd" in api_refs
+        and "pme-demo-pme-security-headers@kubernetescrd" in api_refs,
+        "production: les trois middlewares doivent être attachés au routeur API.",
+    )
     web_paths = paths(ingresses["pme-public"])
     require(
         web_paths.get("/realms/pme") == "keycloak"
