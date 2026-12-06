@@ -93,7 +93,7 @@ La supervision sera activable via un profil Compose dédié. Prometheus et Grafa
 
 ### 2.1 Accès navigateur dans Codespaces
 
-Les ports 5173 (React), 8000 (FastAPI) et 8081 (Keycloak) sont transférés automatiquement par le Dev Container et configurés en visibilité private. Les ports 3000 (Grafana) et 9090 (Prometheus) sont également déclarés privés ; les services correspondants ne démarrent que lorsque le profil Compose `observability` est activé.
+Les ports 5173 (React), 8000 (FastAPI), 8081 (Keycloak), 3000 (Grafana) et 9090 (Prometheus) sont configurés en visibilité private pour les usages de diagnostic. Pour le laboratoire K3d, le port 8443 est également privé et sert de point d'entrée via Traefik ; la boutique et l'OIDC utilisent cet hôte commun. Les services Compose de supervision correspondants restent optionnels via le profil `observability`.
 
 Lorsque l'utilisateur ouvre l'URL HTTPS fournie par Codespaces, la connexion publique entre son navigateur et l'infrastructure de transfert GitHub est protégée par TLS. Le certificat présenté au navigateur est celui du service de transfert GitHub, et non un certificat autosigné créé par le dépôt.
 
@@ -112,7 +112,7 @@ Les services partagent actuellement le réseau par défaut de Compose. La segmen
 
 ### 2.3 Certificats et supervision
 
-Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. En revanche, le dépôt ne fournit toujours pas de PKI interne, de certificats clients pour mTLS ni de reverse proxy TLS géré par le projet.
+Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. Le profil K3d n'émet pas son propre certificat dans Codespaces : le TLS public est terminé par GitHub avant Traefik. La variante auto-hébergée `edge-production` configure l'entrypoint Traefik `websecure` et attend un Secret TLS fourni par l'exploitant ; elle ne provisionne pas le certificat ni son renouvellement. Le dépôt ne fournit toujours pas de PKI interne ni de certificats clients pour mTLS.
 
 Keycloak fonctionne avec start-dev et une base H2 locale. Dans Codespaces, le script de démarrage calcule le hostname HTTPS du port 8081 à partir des variables officielles de l'environnement ; un service ponctuel met ensuite à jour les redirections exactes du client pme-web pour les ports 5173 et 8000, y compris si le realm existait déjà dans le volume H2. Le frontend reste servi par le serveur de développement Vite. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
 
