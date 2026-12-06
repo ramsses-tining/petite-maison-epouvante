@@ -4,7 +4,7 @@ metadata:
   name: pme-public
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: pme-demo-pme-security-headers@kubernetescrd,pme-demo-pme-api-strip-prefix@kubernetescrd,pme-demo-pme-api-rate-limit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: pme-demo-pme-security-headers@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
@@ -15,13 +15,6 @@ spec:
     - host: shop.example.invalid
       http:
         paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: api
-                port:
-                  number: 8000
           - path: /realms/pme
             pathType: Prefix
             backend:
@@ -43,3 +36,28 @@ spec:
                 name: frontend
                 port:
                   number: 5173
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pme-public-api
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: pme-demo-pme-security-headers@kubernetescrd,pme-demo-pme-api-strip-prefix@kubernetescrd,pme-demo-pme-api-rate-limit@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - shop.example.invalid
+      secretName: pme-edge-tls
+  rules:
+    - host: shop.example.invalid
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8000
