@@ -356,15 +356,15 @@ verify_catalogue_and_stock() {
   products="$(curl --fail --silent --show-error "http://127.0.0.1:8000/products")"
   stores="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores")"
 
-  printf '%s' "$products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==3 and any(x.get("sku")=="PME-DEMO-001" for x in p), f"Catalogue inattendu : {p!r}"; print("Catalogue API : 3 produits vérifiés.")'
+  printf '%s' "$products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==6 and any(x.get("sku")=="PME-DEMO-001" for x in p), f"Catalogue inattendu : {p!r}"; print("Catalogue API : 6 produits vérifiés.")'
   printf '%s' "$stores" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert len(s)==2 and any(x.get("code")=="DEMO-PARIS" for x in s), f"Magasins inattendus : {s!r}"; print("Magasins : Paris et Lyon vérifiés.")'
 
   paris_id="$(printf '%s' "$stores" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["code"]=="DEMO-PARIS"))')"
   product_id="$(printf '%s' "$products" | python3 -c 'import json,sys; print(next(x["id"] for x in json.load(sys.stdin) if x["sku"]=="PME-DEMO-001"))')"
   availability="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
-  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); assert a.get("quantity")==8 and a.get("available") is True, f"Stock inattendu : {a!r}"; print("Disponibilité du produit de démonstration vérifiée (stock Paris : 8).")'
+  printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); assert a.get("quantity")==8 and a.get("available") is True, f"Stock inattendu : {a!r}"; print("Disponibilité du Grimoire des ombres vérifiée (stock Paris : 8).")'
 
-  curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==3, f"Proxy frontend inattendu : {p!r}"; print("Proxy du frontend vers le catalogue API vérifié.")'
+  curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert len(p)==6, f"Proxy frontend inattendu : {p!r}"; print("Proxy du frontend vers le catalogue API vérifié.")'
 }
 
 print_urls() {
