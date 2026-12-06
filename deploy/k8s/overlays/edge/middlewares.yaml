@@ -9,6 +9,7 @@ spec:
     referrerPolicy: strict-origin-when-cross-origin
     permissionsPolicy: "camera=(), microphone=(), geolocation=()"
     stsSeconds: 15552000
+    forceSTSHeader: true
     stsIncludeSubdomains: false
     stsPreload: false
 ---
