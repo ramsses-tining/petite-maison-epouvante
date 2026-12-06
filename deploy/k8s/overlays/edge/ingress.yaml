@@ -10,15 +10,6 @@ spec:
   rules:
     - http:
         paths:
-          # Le préfixe public est retiré avant que la requête atteigne FastAPI.
-          # Les contrôles OIDC et le rôle admin restent appliqués par l'API.
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: api
-                port:
-                  number: 8000
           # Seul le realm applicatif est routé vers Keycloak.
           # /admin, /realms/master et le port management 9000 ne sont pas publiés.
           - path: /realms/pme
@@ -42,3 +33,23 @@ spec:
                 name: frontend
                 port:
                   number: 5173
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pme-public-api
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: pme-demo-pme-security-headers@kubernetescrd,pme-demo-pme-api-strip-prefix@kubernetescrd,pme-demo-pme-api-rate-limit@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8000
