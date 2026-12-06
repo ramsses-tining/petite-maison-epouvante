@@ -193,14 +193,15 @@ KEYCLOAK_HOSTNAME_DEBUG=false docker compose --profile observability up -d --for
 
 ## 7. Ce que la supervision observe réellement
 
-La pile est démarrée avec le profil `observability`. Prometheus interroge ses cinq cibles toutes les 15 secondes :
+La pile est démarrée avec le profil `observability`. Prometheus interroge les quatre cibles communes toutes les 15 secondes. Lorsque le profil Kafka est démarré, une cinquième cible collecte le consommateur d'audit :
 
 | Cible | Données collectées |
 |---|---|
 | `fastapi` | Nombre de requêtes HTTP, méthode, route normalisée, codes de statut, durée des requêtes et requêtes en cours |
 | `postgres` | Disponibilité PostgreSQL et statistiques exposées par `postgres_exporter`, dont les connexions et statistiques des bases |
 | `keycloak` | Métriques natives publiées par Keycloak sur le port de management 9000, plus les compteurs agrégés de connexions |
-| `prometheus` | État du collecteur lui-même |\n| `kafka-order-audit-consumer` | Événements Kafka traités, doublons, retries, DLQ et lag du consommateur |
+| `prometheus` | État du collecteur lui-même |
+| `kafka-order-audit-consumer` | Événements Kafka traités, doublons, retries, DLQ et lag du consommateur |
 
 Le tableau Grafana **PME - Vue générale** affiche actuellement :
 - le nombre de cibles disponibles ;
@@ -218,7 +219,7 @@ Deux règles Prometheus sont configurées : cible indisponible pendant une minut
 
 Cette première version ne mesure pas les connexions réussies/échouées par compte, les actions détaillées d'un utilisateur, les paniers, les ventes, les logs centralisés, les traces distribuées, ni le CPU/RAM de chaque conteneur ou de l'hôte. Le frontend React n'expose pas encore de métriques propres. Les labels de l'API n'incluent ni identifiant utilisateur, ni e-mail, ni jeton.
 
-Pour vérifier les cibles, ouvrir Prometheus → **Status → Targets**. Les cinq cibles attendues doivent être `UP` : `fastapi`, `postgres`, `keycloak`, `prometheus` et `kafka-order-audit-consumer`.
+Pour vérifier les cibles, ouvrir Prometheus → **Status → Targets**. Les quatre cibles communes doivent être `UP` : `fastapi`, `postgres`, `keycloak` et `prometheus`. Après avoir lancé `bash scripts/observability-demo.sh`, la cible `kafka-order-audit-consumer` doit également être `UP`.
 
 ## 8. Commandes courantes
 
