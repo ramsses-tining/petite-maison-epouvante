@@ -141,7 +141,7 @@ Aucun utilisateur ni mot de passe client n'est fourni en dur dans le dépôt. Le
 ## 6. Tester la connexion sur la boutique
 
 1. Ouvrir le port **5173**.
-2. Vérifier que les trois produits de démonstration apparaissent.
+2. Vérifier que les six ouvrages de la collection apparaissent.
 3. Cliquer sur **Se connecter**.
 4. La page Keycloak doit s'ouvrir sur le domaine HTTPS du port 8081.
 5. Saisir le nom d'utilisateur et le mot de passe du compte créé dans le realm `pme`.
