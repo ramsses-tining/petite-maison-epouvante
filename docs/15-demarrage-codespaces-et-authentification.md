@@ -141,7 +141,7 @@ Aucun utilisateur ni mot de passe client n'est fourni en dur dans le dépôt. Le
 ## 6. Tester la connexion sur la boutique
 
 1. Ouvrir le port **5173**.
-2. Vérifier que les trois produits de démonstration apparaissent.
+2. Vérifier que les six références du catalogue apparaissent.
 3. Cliquer sur **Se connecter**.
 4. La page Keycloak doit s'ouvrir sur le domaine HTTPS du port 8081.
 5. Saisir le nom d'utilisateur et le mot de passe du compte créé dans le realm `pme`.
@@ -193,14 +193,14 @@ KEYCLOAK_HOSTNAME_DEBUG=false docker compose --profile observability up -d --for
 
 ## 7. Ce que la supervision observe réellement
 
-La pile est démarrée avec le profil `observability`. Prometheus interroge ses quatre cibles toutes les 15 secondes :
+La pile est démarrée avec le profil `observability`. Prometheus interroge ses cinq cibles toutes les 15 secondes :
 
 | Cible | Données collectées |
 |---|---|
 | `fastapi` | Nombre de requêtes HTTP, méthode, route normalisée, codes de statut, durée des requêtes et requêtes en cours |
 | `postgres` | Disponibilité PostgreSQL et statistiques exposées par `postgres_exporter`, dont les connexions et statistiques des bases |
 | `keycloak` | Métriques natives publiées par Keycloak sur le port de management 9000, plus les compteurs agrégés de connexions |
-| `prometheus` | État du collecteur lui-même |
+| `prometheus` | État du collecteur lui-même |\n| `kafka-order-audit-consumer` | Événements Kafka traités, doublons, retries, DLQ et lag du consommateur |
 
 Le tableau Grafana **PME - Vue générale** affiche actuellement :
 - le nombre de cibles disponibles ;
@@ -218,7 +218,7 @@ Deux règles Prometheus sont configurées : cible indisponible pendant une minut
 
 Cette première version ne mesure pas les connexions réussies/échouées par compte, les actions détaillées d'un utilisateur, les paniers, les ventes, les logs centralisés, les traces distribuées, ni le CPU/RAM de chaque conteneur ou de l'hôte. Le frontend React n'expose pas encore de métriques propres. Les labels de l'API n'incluent ni identifiant utilisateur, ni e-mail, ni jeton.
 
-Pour vérifier les cibles, ouvrir Prometheus → **Status → Targets**. Les quatre cibles attendues doivent être `UP`.
+Pour vérifier les cibles, ouvrir Prometheus → **Status → Targets**. Les cinq cibles attendues doivent être `UP` : `fastapi`, `postgres`, `keycloak`, `prometheus` et `kafka-order-audit-consumer`.
 
 ## 8. Commandes courantes
 
@@ -264,3 +264,25 @@ bash scripts/dev-up.sh
 ```
 
 Ne pas supprimer les volumes PostgreSQL ou Keycloak pour résoudre une erreur de construction du Dev Container.
+
+
+## 10. Précharger les dashboards avec un scénario complet
+
+Pour ne pas ouvrir Grafana avec des panneaux vides, lancer depuis la racine du dépôt :
+
+```bash
+bash scripts/observability-demo.sh
+```
+
+Ce scénario démarre les profils Kafka et observabilité sans supprimer les volumes, attend FastAPI, Prometheus et Grafana, puis effectue quatre familles de vérifications :
+
+1. **Trafic API réel** : lectures du catalogue, des boutiques et de chaque disponibilité de stock, plus des appels anonymes aux routes protégées qui doivent répondre HTTP 401. Le script attend que les compteurs correspondants montent réellement dans Prometheus.
+2. **Kafka et Outbox** : publication d'un événement technique, écriture d'audit, rejeu d'un doublon et vérification de la DLQ.
+3. **Keycloak** : création temporaire d'un compte de sonde, authentification avec un mauvais mot de passe, vérification de l'événement `LOGIN_ERROR`, puis suppression du compte temporaire.
+4. **Grafana** : vérification des dashboards provisionnés et exécution de leurs requêtes PromQL par le script de contrôle existant.
+
+Le scénario ne modifie aucun stock ni commande client. Il ne crée pas de faux points directement dans Prometheus : les métriques sont issues des appels API, de l'événement Kafka et du refus Keycloak réellement exécutés. Aucun nom d'utilisateur, adresse e-mail, mot de passe ou jeton n'est placé dans les labels Prometheus.
+
+Les services restent démarrés à la fin pour permettre d'ouvrir Grafana sur le port 3000 et Prometheus sur le port 9090. Aucun volume n'est supprimé. Le script suppose que `.env` a été initialisé par `scripts/dev-up.sh`, que Docker Compose et `uv` sont disponibles et que les ports locaux sont accessibles.
+
+La CI exécute également le générateur de trafic API avant la sonde de refus Keycloak et le contrôle des dashboards. Les métriques produites par la pipeline restent dans son environnement éphémère ; pour alimenter ton Codespace, exécute la commande ci-dessus.
