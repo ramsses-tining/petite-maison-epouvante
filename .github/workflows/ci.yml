@@ -540,7 +540,7 @@ jobs:
           actual = {product.get("sku") for product in products}
           if len(products) != 6 or actual != expected:
               raise SystemExit(f"Les six ouvrages attendus sont absents : {products!r}")
-          print("Les six ouvrages du catalogue sont disponibles via l'API.")
+          print("Les six ouvrages du catalogue sont disponibles via le proxy API.")
           '
 
           stores_response="$(curl --fail --silent --show-error http://127.0.0.1:8000/stores)"
