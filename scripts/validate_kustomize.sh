@@ -24,6 +24,7 @@ test -x "$TEMP_DIR/kustomize"
 "$TEMP_DIR/kustomize" version
 
 "$TEMP_DIR/kustomize" build deploy/k8s/overlays/demo > "$TEMP_DIR/rendered.yaml"
+"$TEMP_DIR/kustomize" build deploy/k8s/overlays/edge-production > "$TEMP_DIR/rendered-edge-production.yaml"
 
 for expected_kind in Namespace ConfigMap StatefulSet Deployment Job Service; do
   if ! grep -Fq "kind: $expected_kind" "$TEMP_DIR/rendered.yaml"; then
@@ -43,7 +44,11 @@ printf '%s  %s\n' "$KUBECONFORM_SHA256" "$TEMP_DIR/$KUBECONFORM_ARCHIVE" | sha25
 tar -xzf "$TEMP_DIR/$KUBECONFORM_ARCHIVE" -C "$TEMP_DIR"
 
 test -x "$TEMP_DIR/kubeconform"
-"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
+# Traefik ajoute des Middleware CRD : kubeconform valide les ressources natives
+# et le contrôle dédié vérifie ensuite le contrat exact des objets Traefik.
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-edge-production.yaml"
+python3 scripts/check_traefik_edge.py --demo "$TEMP_DIR/rendered.yaml" --production "$TEMP_DIR/rendered-edge-production.yaml"
 
 # La cible CNPG est validée séparément du StatefulSet PostgreSQL mono-instance du laboratoire.
 "$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha > "$TEMP_DIR/rendered-postgres-ha.yaml"
@@ -84,4 +89,4 @@ bash -n scripts/sync_k3s_postgres_client_secret.sh
 bash -n scripts/apply_k3s_app_runtime.sh
 python3 -c 'from pathlib import Path; p=Path("deploy/k8s/base/provision-demo-users.py"); compile(p.read_text(encoding="utf-8"), str(p), "exec")'
 
-echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas Kubernetes, digests et PVC validés."
+echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas, routes Traefik, digests et PVC validés."
