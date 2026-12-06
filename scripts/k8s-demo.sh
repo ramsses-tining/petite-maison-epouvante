@@ -430,7 +430,7 @@ if value < 5:
   done
   [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka."
 
-  if [[ -n "${CODESPACE_NAME-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN-}" ]]; then
+  if [[ -n "${CODESPACE_NAME-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
     local keycloak_password grafana_password
     keycloak_password="$(python3 - "$ROOT_DIR/.local/k8s-demo-secrets.env" KEYCLOAK_ADMIN_PASSWORD <<'PY'
