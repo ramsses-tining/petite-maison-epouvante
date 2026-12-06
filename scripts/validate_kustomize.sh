@@ -88,5 +88,6 @@ bash -n scripts/sync_k3s_kafka_client_secrets.sh
 bash -n scripts/sync_k3s_postgres_client_secret.sh
 bash -n scripts/apply_k3s_app_runtime.sh
 python3 -c 'from pathlib import Path; p=Path("deploy/k8s/base/provision-demo-users.py"); compile(p.read_text(encoding="utf-8"), str(p), "exec")'
+python3 -m py_compile scripts/check_traefik_edge.py scripts/simulate_keycloak_failed_login.py
 
 echo "Kustomize ${KUSTOMIZE_VERSION} et Kubeconform ${KUBECONFORM_VERSION} : rendu, schémas, routes Traefik, digests et PVC validés."
