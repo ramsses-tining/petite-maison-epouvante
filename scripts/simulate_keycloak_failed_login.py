@@ -53,9 +53,12 @@ def build_public_keycloak_auth(public_url: str) -> httpx.Auth | None:
     if not headers:
         return None
 
-    host = urlsplit(public_url).hostname
-    if not host:
-        raise RuntimeError("L'URL publique Keycloak ne contient pas de nom d'hôte.")
+    parsed = urlsplit(public_url)
+    host = parsed.hostname
+    if parsed.scheme != "https" or not host:
+        raise RuntimeError(
+            "L'URL publique Keycloak de Codespaces doit être une URL HTTPS valide."
+        )
     return ExactHostForwardedPortAuth(host, headers)
 
 
@@ -207,6 +210,14 @@ def main() -> int:
     authorization_endpoint = discovery.get("authorization_endpoint")
     if not isinstance(authorization_endpoint, str):
         raise RuntimeError("Endpoint authorization_endpoint absent de la découverte OIDC.")
+    if public_auth is not None:
+        authorization_host = (urlsplit(authorization_endpoint).hostname or "").lower()
+        if authorization_host != public_auth.host:
+            raise RuntimeError(
+                "L'endpoint authorization_endpoint ne pointe pas vers le port privé "
+                "Traefik de ce Codespace. Aucun jeton de transfert ne sera envoyé "
+                "à un autre hôte."
+            )
 
     failed_login_metric = (
         'sum(keycloak_user_events_total{job="keycloak",realm="pme",'
