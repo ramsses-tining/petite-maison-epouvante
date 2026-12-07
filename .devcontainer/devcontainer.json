@@ -26,7 +26,8 @@
     8081,
     5173,
     3000,
-    9090
+    9090,
+    8443
   ],
   "portsAttributes": {
     "3000": {
@@ -51,6 +52,11 @@
     },
     "9090": {
       "label": "Prometheus - métriques",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    },
+    "8443": {
+      "label": "Traefik - entrée boutique et API",
       "onAutoForward": "notify",
       "visibility": "private"
     }

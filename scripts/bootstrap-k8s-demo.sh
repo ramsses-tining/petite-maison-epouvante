@@ -40,13 +40,15 @@ if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
     echo "Le domaine de transfert Codespaces a un format inattendu." >&2
     exit 1
   fi
-  KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-8081.${domain}"
-  FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-5173.${domain}"
+  KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-8443.${domain}"
+  KEYCLOAK_ADMIN_URL="https://${CODESPACE_NAME}-8081.${domain}"
+  FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-8443.${domain}"
   API_PUBLIC_URL="https://${CODESPACE_NAME}-8000.${domain}"
   CODESPACES_VALUE="true"
 else
-  KEYCLOAK_PUBLIC_URL="http://localhost:8081"
-  FRONTEND_PUBLIC_URL="http://localhost:5173"
+  KEYCLOAK_PUBLIC_URL="http://localhost:8443"
+  KEYCLOAK_ADMIN_URL="http://localhost:8081"
+  FRONTEND_PUBLIC_URL="http://localhost:8443"
   API_PUBLIC_URL="http://localhost:8000"
   CODESPACES_VALUE="false"
 fi
@@ -100,6 +102,7 @@ kubectl "${kubectl_context_args[@]}" create secret generic pme-demo-secrets \
 kubectl "${kubectl_context_args[@]}" create configmap pme-public-urls \
   --namespace "$NAMESPACE" \
   --from-literal="KEYCLOAK_PUBLIC_URL=$KEYCLOAK_PUBLIC_URL" \
+  --from-literal="KEYCLOAK_ADMIN_URL=$KEYCLOAK_ADMIN_URL" \
   --from-literal="FRONTEND_PUBLIC_URL=$FRONTEND_PUBLIC_URL" \
   --from-literal="API_PUBLIC_URL=$API_PUBLIC_URL" \
   --from-literal="CODESPACES=$CODESPACES_VALUE" \
@@ -121,7 +124,8 @@ kubectl "${kubectl_context_args[@]}" create configmap pme-grafana-dashboards \
 echo "Configuration de démonstration préparée sur le contexte local : $context"
 echo "Namespace : $NAMESPACE"
 echo "Boutique : $FRONTEND_PUBLIC_URL"
-echo "Keycloak : $KEYCLOAK_PUBLIC_URL"
+echo "OIDC public : $KEYCLOAK_PUBLIC_URL (realm pme uniquement via Traefik)"
+echo "Console Keycloak privée : $KEYCLOAK_ADMIN_URL (port 8081, aucune route publique Traefik)."
 echo "Grafana : http://localhost:3000 (après port-forward)"
 echo "Secrets conservés localement dans .local/k8s-demo-secrets.env (chmod 600)."
 echo "Aucun déploiement, serveur ou cluster distant n'a été créé par ce script."

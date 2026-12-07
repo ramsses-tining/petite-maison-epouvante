@@ -4,6 +4,7 @@ namespace: pme-demo
 resources:
   - ../../base
   - availability.yaml
+  - ../edge
 patches:
   - path: multinode-placement.yaml
 images:

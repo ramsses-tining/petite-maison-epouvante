@@ -17,6 +17,7 @@
 |---|---|---|
 | P1 | Scène d'accueil 3D, six références éditoriales et visuels dédiés | [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) |
 | P1 | Trafic API, refus d'accès, événements Kafka/Keycloak et validation Grafana ; alertes d'exploitation à compléter | [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
+| P1 | Entrée Traefik, routage OIDC/API, limitation de débit et console Keycloak non publiée | [PR #157](https://github.com/ramsses-tining/petite-maison-epouvante/pull/157) |
 
 ## À valider manuellement
 
@@ -54,6 +55,7 @@ Le laboratoire #93 est terminé pour le périmètre local. Il tourne dans un seu
 | [#152 — portail 3D, six ouvrages et dashboards alimentés](https://github.com/ramsses-tining/petite-maison-epouvante/pull/152) | Fusionnée dans `develop` le 6 décembre 2026 |
 | [#153 — correction du rafraîchissement K3d et du scrape Kafka par Pod](https://github.com/ramsses-tining/petite-maison-epouvante/pull/153) | Fusionnée dans `develop` le 6 décembre 2026 ; CI, Security, K3d runtime et publication des images post-fusion réussis |
 | [#154 — synchronisation develop vers main](https://github.com/ramsses-tining/petite-maison-epouvante/pull/154) | Fusionnée dans `main` le 6 décembre 2026 ; CI et Security post-fusion réussis |
+| [#157 — entrée Traefik, règles de routage, middlewares de sécurité et profil HTTPS auto-hébergé](https://github.com/ramsses-tining/petite-maison-epouvante/pull/157) | Ouverte ; contrôles CI, Security et K3d en cours |
 
 ## Routine de mise à jour
 

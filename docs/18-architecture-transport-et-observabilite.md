@@ -15,30 +15,34 @@ Cette architecture ne transforme pas le prototype en plateforme prête pour des 
 
 ## Schémas d'architecture — actuel et cible
 
-Les vues ci-dessous séparent les flux actuellement observés dans Codespaces de l'architecture cible. Pour une démonstration hébergée, la piste privilégiée est une VM mono-hôte avec Docker Compose et un reverse proxy. Caddy/Traefik et la configuration TLS publique restent à décider après choix de l'hébergeur. La PKI interne et le mTLS sont facultatifs et ne seront ajoutés que si un besoin précis le justifie. La première pile Prometheus/Grafana est désormais implémentée dans un profil Compose optionnel `observability`.
+Les vues ci-dessous séparent les flux actuellement observés dans Codespaces de l'architecture cible. Le laboratoire K3d réutilise désormais le Traefik fourni par K3s comme point de routage unique pour la boutique, l'API et le realm OIDC applicatif. Dans Codespaces, GitHub termine TLS avant le port-forward HTTP vers Traefik ; le profil `deploy/k8s/overlays/edge-production` décrit la terminaison TLS directe Traefik pour une cible auto-hébergée avec domaine et certificat réels. Cette configuration edge ne rend pas à elle seule les services de développement prêts pour la production. La PKI interne et le mTLS restent facultatifs et ne seront ajoutés que si un besoin précis le justifie. La première pile Prometheus/Grafana est également disponible via le profil Compose optionnel `observability`.
 
 ### 1. État actuel dans Codespaces
 
 ```mermaid
 flowchart LR
-    browser["🌐 Navigateur"] -->|"HTTPS public · TLS GitHub"| forward["☁️ Transfert de ports Codespaces"]
-    forward -->|"Port 5173"| react["🛍️ React / Vite"]
-    forward -->|"Port 8081"| keycloak["🪪 Keycloak"]
-    react -->|"/api · HTTP interne"| api["🛡️ FastAPI"]
+    browser["🌐 Navigateur"] -->|"HTTPS public · TLS GitHub"| forward["☁️ Codespaces · port privé 8443"]
+    forward -->|"HTTP local · port 80"| traefik["🔐 Traefik K3s · entrypoint web"]
+    traefik -->|"/"| react["🛍️ React / Vite"]
+    traefik -->|"/api · stripPrefix"| api["🛡️ FastAPI"]
+    traefik -->|"/realms/pme et /resources"| keycloak["🪪 Keycloak · realm pme"]
     api -->|"JWKS · HTTP interne"| keycloak
     api -->|"PostgreSQL · pas de TLS explicite"| db[("🗄️ PostgreSQL")]
-    api -.->|"Profil optionnel : /metrics"| prometheus["📈 Prometheus"]
+    api -.->|"Métriques · réseau interne"| prometheus["📈 Prometheus"]
     db -.->|"postgres_exporter"| prometheus
     keycloak -.->|"Management /metrics · réseau interne"| prometheus
     prometheus --> grafana["📊 Grafana · port privé 3000"]
+    private["Ports 5173 · 8000 · 8081 · 9090 · privés"] -.-> keycloak
     classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
+    classDef edge fill:#FFF7E6,stroke:#D97706,color:#78350F;
     classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
     classDef data fill:#F4EEFF,stroke:#8B5CF6,color:#4C1D95;
     classDef monitoring fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     class browser client;
+    class traefik edge;
     class forward,react,keycloak,api app;
     class db data;
-    class prometheus,grafana monitoring;
+    class prometheus,grafana,private monitoring;
 ```
 
 ### 2. Cible HTTPS public et réseau interne Compose
@@ -85,11 +89,11 @@ flowchart LR
 
 La supervision sera activable via un profil Compose dédié. Prometheus et Grafana resteront privés ; aucun port de tableau de bord ne sera exposé publiquement par défaut.
 
-## 2. État constaté dans le dépôt au 3 décembre 2026
+## 2. État constaté dans le dépôt au 6 décembre 2026
 
 ### 2.1 Accès navigateur dans Codespaces
 
-Les ports 5173 (React), 8000 (FastAPI) et 8081 (Keycloak) sont transférés automatiquement par le Dev Container et configurés en visibilité private. Les ports 3000 (Grafana) et 9090 (Prometheus) sont également déclarés privés ; les services correspondants ne démarrent que lorsque le profil Compose `observability` est activé.
+Les ports 5173 (React), 8000 (FastAPI), 8081 (Keycloak), 3000 (Grafana) et 9090 (Prometheus) sont configurés en visibilité private pour les usages de diagnostic. Pour le laboratoire K3d, le port 8443 est également privé et sert de point d'entrée via Traefik ; la boutique et l'OIDC utilisent cet hôte commun. Les services Compose de supervision correspondants restent optionnels via le profil `observability`.
 
 Lorsque l'utilisateur ouvre l'URL HTTPS fournie par Codespaces, la connexion publique entre son navigateur et l'infrastructure de transfert GitHub est protégée par TLS. Le certificat présenté au navigateur est celui du service de transfert GitHub, et non un certificat autosigné créé par le dépôt.
 
@@ -108,9 +112,16 @@ Les services partagent actuellement le réseau par défaut de Compose. La segmen
 
 ### 2.3 Certificats et supervision
 
-Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. En revanche, le dépôt ne fournit toujours pas de PKI interne, de certificats clients pour mTLS ni de reverse proxy TLS géré par le projet.
+Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. Le profil K3d n'émet pas son propre certificat dans Codespaces : le TLS public est terminé par GitHub avant Traefik. La variante auto-hébergée `edge-production` configure l'entrypoint Traefik `websecure` et attend un Secret TLS fourni par l'exploitant ; elle ne provisionne pas le certificat ni son renouvellement. Le dépôt ne fournit toujours pas de PKI interne ni de certificats clients pour mTLS.
 
 Keycloak fonctionne avec start-dev et une base H2 locale. Dans Codespaces, le script de démarrage calcule le hostname HTTPS du port 8081 à partir des variables officielles de l'environnement ; un service ponctuel met ensuite à jour les redirections exactes du client pme-web pour les ports 5173 et 8000, y compris si le realm existait déjà dans le volume H2. Le frontend reste servi par le serveur de développement Vite. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
+
+
+### 2.4 Entrée publique Traefik dans le laboratoire K3d
+
+Le cluster K3d s'appuie sur le contrôleur Traefik empaqueté avec K3s. Le port local 8443 transfère le Service Traefik ; Codespaces termine le TLS public puis transmet le trafic à l'entrypoint HTTP `web`. L'Ingress route `/` vers le frontend, `/api` vers FastAPI (avec retrait du préfixe) et `/realms/pme` ainsi que `/resources` vers Keycloak. La console Keycloak et ses routes `/admin` ne sont pas déclarées dans l'Ingress public. Les ports de diagnostic et de supervision demeurent privés.
+
+Le profil `deploy/k8s/overlays/edge-production` présente la variante auto-hébergée : entrypoint `websecure`, Secret TLS `pme-edge-tls` et redirection HTTP vers HTTPS. Il exige un DNS et un certificat adaptés ; il ne modifie pas à lui seul les autres composants encore configurés pour le laboratoire. Voir [docs/38-traefik-entree-publique.md](38-traefik-entree-publique.md) pour les prérequis, les règles de routage et la recette de sécurité.
 
 ## 3. Modèle de confiance HTTPS
 

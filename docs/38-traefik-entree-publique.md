@@ -1,0 +1,123 @@
+# Entrée HTTP(S) Traefik et protection des routes publiques
+
+## 1. Objectif et périmètre
+
+Le laboratoire K3d réutilise le contrôleur Traefik installé et géré par K3s. Il n'installe pas un second contrôleur et ne publie pas directement les Services applicatifs comme point d'entrée principal.
+
+Le point d'entrée applicatif est le port local 8443, transféré vers le Service Traefik du namespace `kube-system`. Les URLs principales de la boutique et du fournisseur OIDC sont donc portées par le même hôte. Les autres port-forwards (5173, 8000, 8081, 3000 et 9090) restent réservés au diagnostic et à l'administration ; Codespaces les conserve en visibilité privée.
+
+**Limite importante de Codespaces :** le navigateur accède à une URL HTTPS `*.app.github.dev` et GitHub termine TLS sur son infrastructure de transfert avant de transmettre le trafic au port local. Dans le laboratoire, Traefik reçoit donc le trafic sur son entrypoint HTTP `web` et applique le routage, la limitation de débit et les en-têtes de sécurité. Le certificat présenté au navigateur est celui de Codespaces, pas un certificat provisionné par Traefik. La configuration `edge-production` décrit le chemin HTTPS direct Traefik pour un hébergement autonome ; elle nécessite un vrai nom DNS et un Secret TLS correspondant. Elle ne rend pas à elle seule toute l'application prête pour la production.
+
+## 2. Flux du laboratoire Codespaces
+
+```mermaid
+flowchart TD
+    browser["Navigateur"] -->|"HTTPS public · TLS GitHub"| codespaces["Transfert privé Codespaces · port 8443"]
+    codespaces -->|"HTTP local · port 80"| traefik["Traefik fourni par K3s"]
+    traefik -->|"/"| frontend["React / Vite"]
+    traefik -->|"/api · stripPrefix"| api["FastAPI"]
+    traefik -->|"/realms/pme et /resources"| keycloak["Keycloak · realm pme"]
+    browser -. "Ports privés de diagnostic" .-> debug["5173 · 8000 · 8081 · 3000 · 9090"]
+    debug -.-> admin["Console Keycloak / API diagnostic / Grafana / Prometheus"]
+```
+
+| Route publique | Service cible | Protection |
+|---|---|---|
+| `/` | `frontend:5173` | En-têtes HTTP de sécurité |
+| `/api` | `api:8000` | `stripPrefix /api`, en-têtes et rate limit |
+| `/realms/pme` | `keycloak:8080` | En-têtes ; seul le realm applicatif est routé |
+| `/resources` | `keycloak:8080` | Ressources statiques nécessaires au parcours OIDC |
+
+Il n'existe pas de route Traefik vers `/admin`, `/realms/master`, le port management Keycloak 9000, PostgreSQL, Kafka, Prometheus ou Grafana. Les URL Keycloak d'administration restent accessibles uniquement via le port 8081 privé du Codespace.
+
+## 3. Middlewares et contrôle d'accès
+
+Les ressources sont définies dans `deploy/k8s/overlays/edge` :
+
+- `pme-security-headers` : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy et HSTS (15552000 secondes, sans `includeSubDomains` ni preload). `forceSTSHeader` est nécessaire dans le laboratoire car TLS est terminé par le proxy Codespaces en amont de Traefik.
+- `pme-api-strip-prefix` : enlève uniquement le préfixe `/api` avant d'envoyer la requête à FastAPI.
+- `pme-api-rate-limit` : 120 requêtes par période d'une minute, avec un burst de 60. Il s'agit d'une limite globale par adresse source telle que vue par Traefik ; derrière un proxy partagé, plusieurs utilisateurs peuvent être vus sous une adresse amont commune. La stratégie d'adresse client et les proxies de confiance devront être réglés pour chaque hébergeur avant une exposition de production.
+- `pme-redirect-to-https` : utilisé uniquement par le profil auto-hébergé pour rediriger l'entrypoint `web` vers HTTPS.
+
+Les Ingress sont scindés :
+- `pme-public` porte la boutique et les chemins OIDC ;
+- `pme-public-api` porte uniquement `/api` et reçoit les middlewares API.
+
+Cette séparation évite de retirer `/api` aux URLs Keycloak ou à la boutique.
+
+La configuration `KC_HOSTNAME_ADMIN` ne constitue pas un contrôle d'accès : Keycloak précise que les endpoints REST d'administration peuvent toujours répondre sur le hostname frontend si le reverse proxy les laisse passer. La restriction est donc réalisée par les règles de routage elles-mêmes : aucune route vers Keycloak n'existe pour `/admin` ni pour `/realms/master`. La console du laboratoire utilise le port 8081 privé ; dans une cible auto-hébergée, l'administration devra passer par un port-forward Kubernetes authentifié, un VPN ou un bastion privé, jamais par un Ingress public générique. Voir la [documentation Keycloak sur les hostnames et l'administration](https://www.keycloak.org/server/hostname).
+
+La limitation Traefik n'est pas une authentification. Les routes API métier sous `/api/admin` restent protégées par la validation Bearer/OIDC et le rôle `admin` dans FastAPI. Une requête anonyme sur `/api/auth/me` et sur une route administrative doit être refusée (HTTP 401). Les vérifications de rôle pour un utilisateur connecté restent assurées par l'API ; Traefik ne remplace pas l'autorisation applicative.
+
+## 4. Configuration HTTPS auto-hébergée
+
+Le rendu `deploy/k8s/overlays/edge-production` est un exemple de terminaison TLS directe dans Traefik. Il réutilise les mêmes Services applicatifs du namespace `pme-demo` et suppose donc que ceux-ci existent déjà.
+
+Avant de l'appliquer :
+
+1. Remplacer `shop.example.invalid` dans `ingress-production.yaml` et `ingress-http-redirect.yaml` par le vrai nom DNS.
+2. Obtenir un certificat valide pour ce nom DNS depuis l'autorité de certification choisie.
+3. Créer le Secret TLS dans le namespace des Ingress :
+   ```bash
+   kubectl -n pme-demo create secret tls pme-edge-tls \
+     --cert=/chemin/vers/fullchain.pem \
+     --key=/chemin/vers/privkey.pem \
+     --dry-run=client -o yaml | kubectl apply -f -
+   ```
+4. Vérifier le DNS, le firewall et l'exposition des ports 80/443 du nœud Traefik.
+5. Rendre disponibles les services de l'application avec une configuration compatible production avant d'activer ce profil. Le frontend actuel du laboratoire est encore le serveur Vite de développement et Keycloak utilise `start-dev` ; ce manifeste ne doit pas être interprété comme une certification de production.
+6. Appliquer le profil edge après validation :
+   ```bash
+   kubectl apply -k deploy/k8s/overlays/edge-production
+   kubectl -n pme-demo get ingress
+   kubectl -n pme-demo describe ingress pme-public
+   ```
+
+Les routes HTTPS utilisent l'entrypoint Traefik `websecure` et le Secret `pme-edge-tls`. L'Ingress `pme-http-to-https` écoute sur `web` et applique `redirectScheme`. Les clés privées et certificats ne doivent jamais être commités.
+
+## 5. Vérifications automatiques
+
+La validation est intégrée à `scripts/validate_kustomize.sh` :
+
+- rendu Kustomize de l'overlay K3d et du profil edge auto-hébergé ;
+- validation Kubeconform des ressources Kubernetes natives ;
+- contrôle Python dédié des ressources Middleware, des routes, des services cibles, des middlewares appliqués, du TLS et de la redirection ;
+- compilation des scripts de contrôle.
+
+Le démarrage du laboratoire exécute aussi une recette HTTP via Traefik :
+- disponibilité de la boutique et de la découverte OIDC ;
+- issuer OIDC attendu ;
+- présence des en-têtes de sécurité ;
+- HTTP 401 sur les routes API protégées sans jeton ;
+- vérification que `/admin/realms/master` ne rejoint pas la console Keycloak depuis le point d'entrée public.
+
+La CI K3d exécute cette recette dans un cluster temporaire. Elle ne remplace pas la vérification visuelle de l'URL HTTPS privée du Codespace réel.
+
+## 6. Commandes de diagnostic
+
+Depuis la racine du dépôt :
+
+```bash
+# État du contrôleur et des routes
+.local/bin/kubectl --context k3d-pme-demo -n kube-system get deploy,svc traefik
+.local/bin/kubectl --context k3d-pme-demo -n pme-demo get ingress,middleware
+
+# Vérifier la découverte OIDC et les en-têtes par le point d'entrée local
+curl -fsS http://127.0.0.1:8443/realms/pme/.well-known/openid-configuration
+curl -sSI http://127.0.0.1:8443/
+
+# Refus attendu sans Bearer
+curl -i http://127.0.0.1:8443/api/auth/me
+curl -i 'http://127.0.0.1:8443/api/admin/products?limit=100'
+
+# Journaux Traefik
+.local/bin/kubectl --context k3d-pme-demo -n kube-system logs deploy/traefik --tail=100
+```
+
+Pour arrêter les port-forwards et mettre le cluster K3d en pause sans supprimer ses données :
+
+```bash
+bash scripts/k8s-demo.sh stop
+```
+
+Ne pas rendre les ports de diagnostic publics pour contourner l'Ingress. Les URLs 5173, 8000 et 8081 doivent rester privées dans Codespaces.
