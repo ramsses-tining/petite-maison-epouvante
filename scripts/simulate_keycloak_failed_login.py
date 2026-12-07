@@ -16,7 +16,7 @@ import os
 import secrets
 import time
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 import httpx
@@ -32,31 +32,94 @@ from test_keycloak_auth_flow import (
 )
 
 
-class ExactHostForwardedPortAuth(httpx.Auth):
-    """Attach the private-port token only to the exact Codespaces host."""
+class ExactHostForwardedPortAuth:
+    """Hold private-port credentials and expose them only to the exact HTTPS host."""
 
     def __init__(self, host: str, headers: dict[str, str]) -> None:
         self.host = host.lower()
         self.headers = dict(headers)
 
-    def auth_flow(self, request: httpx.Request):
-        if request.url.host.lower() == self.host:
-            request.headers.update(self.headers)
-        # httpx re-enters auth_flow for redirects. A different host never receives
-        # X-Github-Token, so the private-port credential cannot leak off Codespaces.
-        yield request
+    def headers_for(self, url: str) -> dict[str, str]:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme == "https"
+            and (parsed.hostname or "").lower() == self.host
+            and parsed.port in {None, 443}
+        ):
+            return dict(self.headers)
+        return {}
 
 
-def build_public_keycloak_auth(public_url: str) -> httpx.Auth | None:
+def build_public_keycloak_auth(public_url: str) -> ExactHostForwardedPortAuth | None:
     """Use Codespaces' private-port authentication only for the public Traefik host."""
     headers = forwarded_port_headers(public_url, expected_port=8443)
     if not headers:
         return None
 
-    host = urlsplit(public_url).hostname
-    if not host:
-        raise RuntimeError("L'URL publique Keycloak ne contient pas de nom d'hôte.")
+    parsed = urlsplit(public_url)
+    host = parsed.hostname
+    if parsed.scheme != "https" or not host or parsed.port not in {None, 443}:
+        raise RuntimeError(
+            "L'URL publique Keycloak de Codespaces doit être une URL HTTPS standard valide."
+        )
     return ExactHostForwardedPortAuth(host, headers)
+
+
+def request_with_public_port_auth(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    *,
+    public_auth: ExactHostForwardedPortAuth | None = None,
+    data: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+    max_redirects: int = 10,
+) -> httpx.Response:
+    """Follow redirects manually and re-add the private token only on its exact host."""
+    current_method = method.upper()
+    current_url = url
+    current_data = data
+    base_headers = dict(headers or {})
+
+    for _ in range(max_redirects + 1):
+        request_headers = dict(base_headers)
+        if public_auth is not None:
+            request_headers.update(public_auth.headers_for(current_url))
+
+        response = client.request(
+            current_method,
+            current_url,
+            data=current_data,
+            headers=request_headers,
+            follow_redirects=False,
+        )
+        if response.status_code not in {301, 302, 303, 307, 308}:
+            return response
+
+        location = response.headers.get("Location")
+        if not location:
+            raise RuntimeError(
+                f"Redirection HTTP {response.status_code} sans en-tête Location."
+            )
+
+        current_url = urljoin(current_url, location)
+        if response.status_code == 303 or (
+            response.status_code in {301, 302} and current_method == "POST"
+        ):
+            current_method = "GET"
+            current_data = None
+            for header_name in (
+                "Content-Type",
+                "content-type",
+                "Content-Length",
+                "content-length",
+            ):
+                base_headers.pop(header_name, None)
+
+    raise RuntimeError(
+        f"Trop de redirections lors de la requête OIDC (maximum {max_redirects})."
+    )
+
 
 
 def prometheus_query(prometheus_url: str, expression: str) -> float:
@@ -76,7 +139,7 @@ def authorize_with_invalid_password(
     authorization_endpoint: str,
     username: str,
     invalid_password: str,
-    public_auth: httpx.Auth | None = None,
+    public_auth: ExactHostForwardedPortAuth | None = None,
 ) -> None:
     """Effectuer une tentative de formulaire réelle et confirmer le refus OAuth."""
     verifier = secrets.token_urlsafe(64)
@@ -100,11 +163,15 @@ def authorize_with_invalid_password(
 
     with httpx.Client(
         timeout=20,
-        follow_redirects=True,
+        follow_redirects=False,
         trust_env=False,
-        auth=public_auth,
     ) as browser:
-        authorization_response = browser.get(f"{authorization_endpoint}?{query}")
+        authorization_response = request_with_public_port_auth(
+            browser,
+            "GET",
+            f"{authorization_endpoint}?{query}",
+            public_auth=public_auth,
+        )
         if authorization_response.status_code != 200:
             raise RuntimeError(
                 "Keycloak n'a pas affiché le formulaire de connexion "
@@ -124,11 +191,13 @@ def authorize_with_invalid_password(
 
         parts = urlsplit(login_url)
         origin = f"{parts.scheme}://{parts.netloc}"
-        response = browser.post(
+        response = request_with_public_port_auth(
+            browser,
+            "POST",
             action,
+            public_auth=public_auth,
             data=fields,
             headers={"Origin": origin, "Referer": login_url},
-            follow_redirects=True,
         )
 
         callback_query = parse_qs(urlsplit(str(response.url)).query)
@@ -183,11 +252,15 @@ def main() -> int:
     discovery_url = f"{keycloak_url}/realms/{REALM}/.well-known/openid-configuration"
     with httpx.Client(
         timeout=15,
-        follow_redirects=True,
+        follow_redirects=False,
         trust_env=False,
-        auth=public_auth,
     ) as public_client:
-        discovery_response = public_client.get(discovery_url)
+        discovery_response = request_with_public_port_auth(
+            public_client,
+            "GET",
+            discovery_url,
+            public_auth=public_auth,
+        )
         if discovery_response.status_code != 200:
             hint = (
                 " Vérifie l'authentification X-Github-Token du port privé 8443."
@@ -207,6 +280,14 @@ def main() -> int:
     authorization_endpoint = discovery.get("authorization_endpoint")
     if not isinstance(authorization_endpoint, str):
         raise RuntimeError("Endpoint authorization_endpoint absent de la découverte OIDC.")
+    if public_auth is not None:
+        authorization_host = (urlsplit(authorization_endpoint).hostname or "").lower()
+        if authorization_host != public_auth.host:
+            raise RuntimeError(
+                "L'endpoint authorization_endpoint ne pointe pas vers le port privé "
+                "Traefik de ce Codespace. Aucun jeton de transfert ne sera envoyé "
+                "à un autre hôte."
+            )
 
     failed_login_metric = (
         'sum(keycloak_user_events_total{job="keycloak",realm="pme",'
