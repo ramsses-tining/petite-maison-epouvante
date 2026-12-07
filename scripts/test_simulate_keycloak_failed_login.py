@@ -44,6 +44,41 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
 
         self.assertNotIn("X-Github-Token", redirected.headers)
 
+    def test_does_not_forward_token_across_an_httpx_redirect(self) -> None:
+        expected_host = "test-codespace-8443.app.github.dev"
+        seen_headers: list[tuple[str, str | None]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen_headers.append(
+                (request.url.host, request.headers.get("X-Github-Token"))
+            )
+            if request.url.host == expected_host:
+                return httpx.Response(
+                    302,
+                    headers={"Location": "https://login.example.net/continue"},
+                )
+            return httpx.Response(200, json={"ok": True})
+
+        auth = ExactHostForwardedPortAuth(
+            expected_host,
+            {"X-Github-Token": "never-print-this-token"},
+        )
+        with httpx.Client(
+            transport=httpx.MockTransport(handler),
+            follow_redirects=True,
+            auth=auth,
+        ) as client:
+            response = client.get(f"https://{expected_host}/start")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            seen_headers,
+            [
+                (expected_host, "never-print-this-token"),
+                ("login.example.net", None),
+            ],
+        )
+
     def test_builds_auth_for_the_codespaces_traefik_port(self) -> None:
         environment = {
             "CODESPACES": "true",
