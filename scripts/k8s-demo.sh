@@ -473,7 +473,7 @@ if value < 5:
 
   if [[ -n "${CODESPACE_NAME-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
-    local keycloak_password grafana_password
+    local keycloak_password grafana_password keycloak_public_url
     keycloak_password="$(python3 - "$ROOT_DIR/.local/k8s-demo-secrets.env" KEYCLOAK_ADMIN_PASSWORD <<'PY'
 import sys
 from pathlib import Path
@@ -490,10 +490,20 @@ PY
 )"
     [[ -n "$keycloak_password" && -n "$grafana_password" ]] || die "Les secrets Keycloak/Grafana sont absents du fichier local."
 
-    # Les sondes OIDC sont prévues pour les URL locales HTTP, comme dans la CI.
+    # L'émetteur OIDC doit être l'URL publique réellement publiée par le ConfigMap :
+    # HTTPS via le domaine de transfert Codespaces, HTTP localhost en exécution locale.
+    # Les opérations d'administration restent sur le port-forward interne.
+    keycloak_public_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
+      -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+    case "$keycloak_public_url" in
+      http://*|https://*) ;;
+      *) die "URL OIDC publique absente ou invalide dans le ConfigMap pme-public-urls." ;;
+    esac
+
+    log "URL OIDC publique détectée pour la sonde : $keycloak_public_url"
     log "Simulation d'une authentification refusée et d'un accès API anonyme"
     KEYCLOAK_ADMIN_PASSWORD="$keycloak_password" \
-      KEYCLOAK_PUBLIC_URL="http://localhost:8443" \
+      KEYCLOAK_PUBLIC_URL="$keycloak_public_url" \
       KEYCLOAK_INTERNAL_URL="http://127.0.0.1:8081" \
       API_BASE_URL="http://127.0.0.1:8000" \
       PROMETHEUS_URL="http://127.0.0.1:9090" \
