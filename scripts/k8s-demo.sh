@@ -374,6 +374,91 @@ wait_http() {
   die "Le service ne répond pas sur $url."
 }
 
+k3d_expected_nodes() {
+  local index
+  for ((index = 0; index < K3D_SERVERS; index++)); do
+    printf 'k3d-%s-server-%s\\n' "$CLUSTER_NAME" "$index"
+  done
+  for ((index = 0; index < K3D_AGENTS; index++)); do
+    printf 'k3d-%s-agent-%s\\n' "$CLUSTER_NAME" "$index"
+  done
+}
+
+wait_for_k3d_containerd() {
+  local attempt node all_ready
+  log "Vérification de containerd sur les $((K3D_SERVERS + K3D_AGENTS)) nœuds K3d"
+  for attempt in {1..30}; do
+    all_ready="true"
+    while IFS= read -r node; do
+      if ! docker exec "$node" /bin/ctr \\
+        --address /run/k3s/containerd/containerd.sock version >/dev/null 2>&1; then
+        all_ready="false"
+        break
+      fi
+    done < <(k3d_expected_nodes)
+
+    if [[ "$all_ready" == "true" ]]; then
+      log "Containerd répond sur tous les nœuds K3d."
+      return 0
+    fi
+    sleep 2
+  done
+
+  echo "ERREUR : containerd ne répond pas sur tous les nœuds après 60 secondes." >&2
+  while IFS= read -r node; do
+    if docker inspect "$node" >/dev/null 2>&1; then
+      docker exec "$node" sh -c 'ps | grep "[c]ontainerd" || true' >&2 || true
+    else
+      echo "Nœud Docker absent : $node" >&2
+    fi
+  done < <(k3d_expected_nodes)
+  return 1
+}
+
+verify_k3d_images_on_all_nodes() {
+  local node images image
+  while IFS= read -r node; do
+    images="$(docker exec "$node" /bin/ctr \\
+      --address /run/k3s/containerd/containerd.sock \\
+      --namespace k8s.io images ls 2>&1)" || {
+      echo "ERREUR : impossible de lire les images sur $node : $images" >&2
+      return 1
+    }
+
+    for image in "$API_IMAGE" "$FRONTEND_IMAGE"; do
+      if ! grep -Fq "$image" <<< "$images"; then
+        echo "ERREUR : image absente sur $node : $image" >&2
+        return 1
+      fi
+    done
+    echo "Images API et frontend présentes sur $node."
+  done < <(k3d_expected_nodes)
+}
+
+import_k3d_images_with_retry() {
+  local attempt
+  for attempt in 1 2 3; do
+    log "Import des images dans K3d (tentative $attempt/3)"
+    if "$K3D_BIN" image import --cluster "$CLUSTER_NAME" "$API_IMAGE" "$FRONTEND_IMAGE"; then
+      if verify_k3d_images_on_all_nodes; then
+        log "Les deux images sont vérifiées sur tous les nœuds K3d."
+        return 0
+      fi
+    else
+      echo "L'import K3d a échoué à la tentative $attempt/3." >&2
+    fi
+
+    if [[ "$attempt" -lt 3 ]]; then
+      log "Attente du runtime containerd avant une nouvelle tentative d'import"
+      wait_for_k3d_containerd || true
+      sleep "$((attempt * 3))"
+    fi
+  done
+
+  echo "ERREUR : les images API/frontend n'ont pas pu être importées et vérifiées sur les six nœuds." >&2
+  return 1
+}
+
 build_local_application_images() {
   command -v docker >/dev/null 2>&1 || die "Docker est requis pour construire les images locales du projet."
   # Le laboratoire doit tester les images du commit courant, jamais une image distante potentiellement obsolète.
@@ -384,7 +469,12 @@ build_local_application_images() {
   case "$TARGET_CONTEXT" in
     k3d-*)
       [[ -x "$K3D_BIN" ]] || die "Le binaire k3d local est introuvable pour importer les images."
-      "$K3D_BIN" image import --cluster "${TARGET_CONTEXT#k3d-}" "$API_IMAGE" "$FRONTEND_IMAGE"
+      if [[ "${TARGET_CONTEXT#k3d-}" == "$CLUSTER_NAME" ]]; then
+        wait_for_k3d_containerd || die "Containerd n'est pas prêt sur tous les nœuds K3d."
+        import_k3d_images_with_retry || die "Échec de l'import vérifié des images K3d."
+      else
+        "$K3D_BIN" image import --cluster "${TARGET_CONTEXT#k3d-}" "$API_IMAGE" "$FRONTEND_IMAGE"
+      fi
       ;;
     kind-*)
       command -v kind >/dev/null 2>&1 || die "kind est requis pour importer les images dans $TARGET_CONTEXT."
