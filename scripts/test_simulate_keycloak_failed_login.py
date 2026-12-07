@@ -8,7 +8,6 @@ import unittest
 from unittest.mock import patch
 
 import httpx
-
 from simulate_keycloak_failed_login import (
     ExactHostForwardedPortAuth,
     build_public_keycloak_auth,
