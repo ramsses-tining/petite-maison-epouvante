@@ -421,10 +421,10 @@ wait_http() {
 k3d_expected_nodes() {
   local index
   for ((index = 0; index < K3D_SERVERS; index++)); do
-    printf 'k3d-%s-server-%s\\n' "$CLUSTER_NAME" "$index"
+    printf 'k3d-%s-server-%s\n' "$CLUSTER_NAME" "$index"
   done
   for ((index = 0; index < K3D_AGENTS; index++)); do
-    printf 'k3d-%s-agent-%s\\n' "$CLUSTER_NAME" "$index"
+    printf 'k3d-%s-agent-%s\n' "$CLUSTER_NAME" "$index"
   done
 }
 
@@ -499,7 +499,7 @@ import_k3d_images_with_retry() {
     fi
   done
 
-  echo "ERREUR : les images API/frontend n'ont pas pu être importées et vérifiées sur les six nœuds." >&2
+  echo "ERREUR : les images API/frontend n'ont pas pu être importées et vérifiées sur les $((K3D_SERVERS + K3D_AGENTS)) nœuds." >&2
   return 1
 }
 
