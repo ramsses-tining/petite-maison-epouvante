@@ -98,9 +98,7 @@ def request_with_public_port_auth(
 
         location = response.headers.get("Location")
         if not location:
-            raise RuntimeError(
-                f"Redirection HTTP {response.status_code} sans en-tête Location."
-            )
+            raise RuntimeError(f"Redirection HTTP {response.status_code} sans en-tête Location.")
 
         current_url = urljoin(current_url, location)
         if response.status_code == 303 or (
@@ -116,9 +114,7 @@ def request_with_public_port_auth(
             ):
                 base_headers.pop(header_name, None)
 
-    raise RuntimeError(
-        f"Trop de redirections lors de la requête OIDC (maximum {max_redirects})."
-    )
+    raise RuntimeError(f"Trop de redirections lors de la requête OIDC (maximum {max_redirects}).")
 
 
 
