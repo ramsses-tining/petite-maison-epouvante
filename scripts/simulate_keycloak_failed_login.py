@@ -131,7 +131,6 @@ def request_with_public_port_auth(
     raise RuntimeError(f"Trop de redirections lors de la requête OIDC (maximum {max_redirects}).")
 
 
-
 def prometheus_query(prometheus_url: str, expression: str) -> float:
     """Lire la somme d'une expression instantanée depuis l'API Prometheus."""
     url = f"{prometheus_url}/api/v1/query?{urlencode({'query': expression})}"
