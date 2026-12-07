@@ -1,6 +1,6 @@
 # Tableau Kanban — La Petite Maison de l'Épouvante
 
-État de suivi : 6 décembre 2026. Les issues GitHub sont la référence pour les critères d'acceptation et leur historique. Cette page versionnée fournit une vue synthétique des colonnes et des dépendances.
+État de suivi : 7 décembre 2026. Les issues GitHub sont la référence pour les critères d'acceptation et leur historique. Cette page versionnée fournit une vue synthétique des colonnes et des dépendances.
 
 > Le tableau GitHub Projects V2 existe déjà : [ouvrir le board](https://github.com/users/ramsses-tining/projects/2). Cette page Markdown est son miroir versionné. La synchronisation des cartes, champs et automatisations natives est suivie dans [#151](https://github.com/ramsses-tining/petite-maison-epouvante/issues/151).
 
@@ -17,7 +17,8 @@
 |---|---|---|
 | P1 | Scène d'accueil 3D, six références éditoriales et visuels dédiés | [#80](https://github.com/ramsses-tining/petite-maison-epouvante/issues/80) |
 | P1 | Trafic API, refus d'accès, événements Kafka/Keycloak et validation Grafana ; alertes d'exploitation à compléter | [#57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57) |
-| P1 | Entrée Traefik, routage OIDC/API, limitation de débit et console Keycloak non publiée | [PR #157](https://github.com/ramsses-tining/petite-maison-epouvante/pull/157) |
+| P1 | Corriger la course de démarrage de l'add-on Traefik K3s détectée par la CI post-fusion ; attendre Deployment et CRD avant le déploiement | [PR #159](https://github.com/ramsses-tining/petite-maison-epouvante/pull/159) |
+
 
 ## À valider manuellement
 
@@ -43,6 +44,7 @@ Aucune infrastructure payante ne doit être provisionnée avant validation expli
 | Cluster K3d du projet : trois serveurs K3s/etcd, agents dédiés, réplication applicative stateless, PDB et test automatisé de quorum/failover dans la CI | [#93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93), [PR #144](https://github.com/ramsses-tining/petite-maison-epouvante/pull/144) |
 | Cadrage de l'architecture et fondations déclaratives K3s, CloudNativePG, Strimzi et documents d'exploitation | [#102](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) |
 | Kafka Outbox, relay, consumer d'audit idempotent, retries, DLQ, métriques et tests d'intégration | [#104](https://github.com/ramsses-tining/petite-maison-epouvante/issues/104) |
+| Routage HTTP(S) Traefik : boutique/API/OIDC, limitation de débit, en-têtes, console Keycloak non publiée et profil HTTPS auto-hébergé ; contrôles PR réussis, correctif de readiness K3d suivi séparément | [PR #157](https://github.com/ramsses-tining/petite-maison-epouvante/pull/157), [docs/38](38-traefik-entree-publique.md), [K3d PR CI](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47696241653) |
 
 Le laboratoire #93 est terminé pour le périmètre local. Il tourne dans un seul hôte Docker/Codespaces et ne prouve ni la HA du stockage, ni la tolérance à la perte d'une machine physique. La perspective correspondante est isolée dans #150.
 
@@ -55,7 +57,10 @@ Le laboratoire #93 est terminé pour le périmètre local. Il tourne dans un seu
 | [#152 — portail 3D, six ouvrages et dashboards alimentés](https://github.com/ramsses-tining/petite-maison-epouvante/pull/152) | Fusionnée dans `develop` le 6 décembre 2026 |
 | [#153 — correction du rafraîchissement K3d et du scrape Kafka par Pod](https://github.com/ramsses-tining/petite-maison-epouvante/pull/153) | Fusionnée dans `develop` le 6 décembre 2026 ; CI, Security, K3d runtime et publication des images post-fusion réussis |
 | [#154 — synchronisation develop vers main](https://github.com/ramsses-tining/petite-maison-epouvante/pull/154) | Fusionnée dans `main` le 6 décembre 2026 ; CI et Security post-fusion réussis |
-| [#157 — entrée Traefik, règles de routage, middlewares de sécurité et profil HTTPS auto-hébergé](https://github.com/ramsses-tining/petite-maison-epouvante/pull/157) | Ouverte ; contrôles CI, Security et K3d en cours |
+| [#157 — entrée Traefik, règles de routage, middlewares de sécurité et profil HTTPS auto-hébergé](https://github.com/ramsses-tining/petite-maison-epouvante/pull/157) | Fusionnée dans `develop` le 7 décembre 2026 ; CI, Security et K3d runtime réussis |
+| [#159 — attente de l'installation asynchrone de Traefik au démarrage K3d](https://github.com/ramsses-tining/petite-maison-epouvante/pull/159) | Ouverte ; CI et K3d en cours |
+| [#158 — synchronisation du Kanban après la livraison Traefik](https://github.com/ramsses-tining/petite-maison-epouvante/pull/158) | Ouverte ; mise à jour documentaire |
+
 
 ## Routine de mise à jour
 
