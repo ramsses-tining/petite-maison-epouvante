@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import httpx
+from diagnose_keycloak_origin import forwarded_port_headers
 from test_keycloak_auth_flow import (
     CLIENT_ID,
     REALM,
@@ -29,6 +30,33 @@ from test_keycloak_auth_flow import (
     create_test_user,
     extract_login_form,
 )
+
+
+class ExactHostForwardedPortAuth(httpx.Auth):
+    """Attach the private-port token only to the exact Codespaces host."""
+
+    def __init__(self, host: str, headers: dict[str, str]) -> None:
+        self.host = host.lower()
+        self.headers = dict(headers)
+
+    def auth_flow(self, request: httpx.Request):
+        if request.url.host.lower() == self.host:
+            request.headers.update(self.headers)
+        # httpx re-enters auth_flow for redirects. A different host never receives
+        # X-Github-Token, so the private-port credential cannot leak off Codespaces.
+        yield request
+
+
+def build_public_keycloak_auth(public_url: str) -> httpx.Auth | None:
+    """Use Codespaces' private-port authentication only for the public Traefik host."""
+    headers = forwarded_port_headers(public_url, expected_port=8443)
+    if not headers:
+        return None
+
+    host = urlsplit(public_url).hostname
+    if not host:
+        raise RuntimeError("L'URL publique Keycloak ne contient pas de nom d'hôte.")
+    return ExactHostForwardedPortAuth(host, headers)
 
 
 def prometheus_query(prometheus_url: str, expression: str) -> float:
@@ -48,6 +76,7 @@ def authorize_with_invalid_password(
     authorization_endpoint: str,
     username: str,
     invalid_password: str,
+    public_auth: httpx.Auth | None = None,
 ) -> None:
     """Effectuer une tentative de formulaire réelle et confirmer le refus OAuth."""
     verifier = secrets.token_urlsafe(64)
@@ -73,6 +102,7 @@ def authorize_with_invalid_password(
         timeout=20,
         follow_redirects=True,
         trust_env=False,
+        auth=public_auth,
     ) as browser:
         authorization_response = browser.get(f"{authorization_endpoint}?{query}")
         if authorization_response.status_code != 200:
@@ -149,9 +179,26 @@ def main() -> int:
     if not admin_password:
         raise RuntimeError("KEYCLOAK_ADMIN_PASSWORD est obligatoire pour créer le compte jetable.")
 
+    public_auth = build_public_keycloak_auth(keycloak_url)
     discovery_url = f"{keycloak_url}/realms/{REALM}/.well-known/openid-configuration"
-    with urlopen(discovery_url, timeout=15) as response:
-        discovery = json.loads(response.read().decode("utf-8"))
+    with httpx.Client(
+        timeout=15,
+        follow_redirects=True,
+        trust_env=False,
+        auth=public_auth,
+    ) as public_client:
+        discovery_response = public_client.get(discovery_url)
+        if discovery_response.status_code != 200:
+            hint = (
+                " Vérifie l'authentification X-Github-Token du port privé 8443."
+                if public_auth is not None
+                else ""
+            )
+            raise RuntimeError(
+                "Découverte OIDC publique inaccessible "
+                f"(HTTP {discovery_response.status_code}).{hint}"
+            )
+        discovery = discovery_response.json()
 
     expected_issuer = f"{keycloak_url}/realms/{REALM}"
     if discovery.get("issuer") != expected_issuer:
@@ -182,6 +229,7 @@ def main() -> int:
             authorization_endpoint,
             username,
             secrets.token_urlsafe(32),
+            public_auth=public_auth,
         )
         print("Keycloak a refusé la tentative de connexion au compte éphémère (aucun code OAuth).")
 
