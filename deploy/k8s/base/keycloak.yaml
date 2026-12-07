@@ -96,6 +96,11 @@ spec:
                   key: KEYCLOAK_PUBLIC_URL
             - name: KC_PROXY_HEADERS
               value: xforwarded
+            - name: KC_HOSTNAME_ADMIN
+              valueFrom:
+                configMapKeyRef:
+                  name: pme-public-urls
+                  key: KEYCLOAK_ADMIN_URL
             - name: KC_HOSTNAME_DEBUG
               value: "false"
             - name: KC_HTTP_ENABLED

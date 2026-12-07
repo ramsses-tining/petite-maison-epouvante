@@ -281,7 +281,7 @@ stop_one_forward() {
 }
 
 stop_forwards() {
-  for name in frontend keycloak api grafana prometheus; do
+  for name in edge frontend keycloak api grafana prometheus; do
     stop_one_forward "$name"
   done
 }
@@ -295,7 +295,7 @@ show_diagnostics() {
 }
 
 start_port_forward() {
-  local name="$1" service="$2" local_port="$3" target_port="$4" pid_file log_file bind_address pid command_line
+  local name="$1" service="$2" local_port="$3" target_port="$4" namespace="${5:-$NAMESPACE}" pid_file log_file bind_address pid command_line
   pid_file="$PID_DIR/$name.pid"
   log_file="$LOG_DIR/$name.log"
 
@@ -317,7 +317,7 @@ PY
   fi
 
   log "Ouverture du port-forward $service : $local_port -> $target_port"
-  nohup "$KUBECTL_BIN" --context "$TARGET_CONTEXT" -n "$NAMESPACE" port-forward --address "$bind_address" "svc/$service" "$local_port:$target_port" > "$log_file" 2>&1 < /dev/null &
+  nohup "$KUBECTL_BIN" --context "$TARGET_CONTEXT" -n "$namespace" port-forward --address "$bind_address" "svc/$service" "$local_port:$target_port" > "$log_file" 2>&1 < /dev/null &
   pid="$!"
   printf '%s\n' "$pid" > "$pid_file"
 
@@ -340,6 +340,27 @@ PY
 
   cat "$log_file" >&2 || true
   die "Le port $local_port n'est pas devenu disponible pour $service."
+}
+
+wait_for_traefik_addon() {
+  local attempt found="false"
+  log "Attente de l'installation de l'add-on Traefik par K3s (maximum 5 minutes)"
+  for attempt in {1..100}; do
+    if kube -n kube-system get deployment traefik >/dev/null 2>&1; then
+      found="true"
+      break
+    fi
+    sleep 3
+  done
+
+  [[ "$found" == "true" ]] || {
+    kube -n kube-system get pods -o wide >&2 || true
+    die "Le Deployment Traefik fourni par K3s n'est pas apparu dans kube-system après 5 minutes."
+  }
+
+  kube -n kube-system rollout status deployment/traefik --timeout=300s
+  kube wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
+  log "Traefik est prêt et ses CRD Middleware sont établies."
 }
 
 wait_http() {
@@ -472,7 +493,8 @@ PY
     # Les sondes OIDC sont prévues pour les URL locales HTTP, comme dans la CI.
     log "Simulation d'une authentification refusée et d'un accès API anonyme"
     KEYCLOAK_ADMIN_PASSWORD="$keycloak_password" \
-      KEYCLOAK_PUBLIC_URL="http://localhost:8081" \
+      KEYCLOAK_PUBLIC_URL="http://localhost:8443" \
+      KEYCLOAK_INTERNAL_URL="http://127.0.0.1:8081" \
       API_BASE_URL="http://127.0.0.1:8000" \
       PROMETHEUS_URL="http://127.0.0.1:9090" \
       uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
@@ -491,13 +513,13 @@ print_urls() {
   local frontend keycloak api grafana prometheus
   if [[ -n "${CODESPACE_NAME-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN-}" ]]; then
     local domain="$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
-    frontend="https://$CODESPACE_NAME-5173.$domain"
+    frontend="https://$CODESPACE_NAME-8443.$domain"
     keycloak="https://$CODESPACE_NAME-8081.$domain"
     api="https://$CODESPACE_NAME-8000.$domain"
     grafana="https://$CODESPACE_NAME-3000.$domain"
     prometheus="https://$CODESPACE_NAME-9090.$domain"
   else
-    frontend="http://localhost:5173"
+    frontend="http://localhost:8443"
     keycloak="http://localhost:8081"
     api="http://localhost:8000"
     grafana="http://localhost:3000"
@@ -505,9 +527,11 @@ print_urls() {
   fi
 
   printf '\n=== La Petite Maison de l’Épouvante — laboratoire Kubernetes ===\n'
-  printf 'Boutique    : %s\n' "$frontend"
-  printf 'Keycloak    : %s (compte admin)\n' "$keycloak"
-  printf 'API         : %s/health\n' "$api"
+  printf 'Boutique / entrée Traefik : %s\n' "$frontend"
+  printf 'OIDC public (realm pme)   : %s/realms/pme\n' "$frontend"
+  printf 'Console Keycloak (privée) : %s/admin/\n' "$keycloak"
+  printf 'API publique              : %s/api\n' "$frontend"
+  printf 'API directe (privée)      : %s/health\n' "$api"
   printf 'Grafana     : %s (compte admin)\n' "$grafana"
   printf 'Prometheus  : %s\n' "$prometheus"
   printf 'Secrets     : %s/.local/k8s-demo-secrets.env\n' "$ROOT_DIR"
@@ -556,6 +580,7 @@ run_up() {
   fi
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
+  wait_for_traefik_addon
   build_local_application_images
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
@@ -575,10 +600,11 @@ run_up() {
   # garantit que les Pods réutilisent bien les images fraîchement importées.
   # Tous les processus backend utilisent la même image API (API et workers).
   # Prometheus monte sa configuration avec subPath et doit aussi redémarrer.
-  log "Redémarrage contrôlé de l'API, du frontend, des workers et de Prometheus"
+  log "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus"
   for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
     kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
   done
+  kube -n "$NAMESPACE" rollout restart statefulset/keycloak
 
   log "Attente de PostgreSQL, Keycloak et Kafka"
   kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
@@ -608,6 +634,7 @@ run_up() {
     bind_notice="0.0.0.0 (port-forward Codespaces)"
   fi
   log "Démarrage des port-forward sur $bind_notice"
+  start_port_forward edge traefik 8443 80 kube-system
   start_port_forward frontend frontend 5173 5173
   start_port_forward keycloak keycloak 8081 8080
   start_port_forward api api 8000 8000
@@ -617,8 +644,26 @@ run_up() {
   log "Contrôles HTTP et vérification du catalogue"
   wait_http "http://127.0.0.1:8000/ready"
   wait_http "http://127.0.0.1:5173/"
+  wait_http "http://127.0.0.1:8443/"
+  wait_http "http://127.0.0.1:8443/realms/pme/.well-known/openid-configuration"
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
+
+  log "Vérification de l'entrée Traefik, des en-têtes et des refus d'accès"
+  public_oidc_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+  edge_discovery="$(curl --fail --silent --show-error "http://127.0.0.1:8443/realms/pme/.well-known/openid-configuration")"
+  printf '%s' "$edge_discovery" | python3 -c 'import json,sys; d=json.load(sys.stdin); expected=sys.argv[1]+"/realms/pme"; assert d.get("issuer")==expected, f"Issuer OIDC inattendu : {d.get(chr(105)+chr(115)+chr(115)+chr(117)+chr(101)+chr(114))!r}, attendu {expected!r}"; print("Issuer OIDC public confirmé derrière Traefik.")' "$public_oidc_url"
+  edge_headers="$(curl --silent --show-error --head "http://127.0.0.1:8443/")"
+  for header in "Strict-Transport-Security:" "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin"; do
+    printf '%s' "$edge_headers" | grep -iq "$header" || die "En-tête de sécurité absent de la réponse Traefik : $header"
+  done
+  api_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8443/api/auth/me" || true)"
+  [[ "$api_denial" == "401" ]] || die "La route API via Traefik devait refuser l'accès anonyme avec HTTP 401, reçu $api_denial."
+  admin_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8443/api/admin/products?limit=100" || true)"
+  [[ "$admin_denial" == "401" ]] || die "La route administrative API devait refuser l'accès anonyme avec HTTP 401, reçu $admin_denial."
+  admin_probe_body="$(curl --fail --silent --show-error "http://127.0.0.1:8443/admin/realms/master" || true)"
+  printf '%s' "$admin_probe_body" | grep -Fq 'id="root"' || die "Le chemin Keycloak /admin ne doit pas être routé vers la console publique."
+  log "Traefik : OIDC public, API protégée (401), console Keycloak non routée et en-têtes de sécurité confirmés."
 
   log "Vérification des cibles Prometheus, de PostgreSQL et des alertes"
   local targets_json query_json rules_json

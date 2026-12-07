@@ -66,15 +66,15 @@ bash scripts/k8s-demo.sh
 ```
 
 Le script :
-
+ 
 1. télécharge K3d et kubectl dans `.local/bin` et vérifie leurs empreintes SHA-256 ;
 2. crée ou redémarre le cluster unique `pme-demo` ;
-3. vérifie les trois serveurs et les agents attendus ;
+3. vérifie les trois serveurs et les agents attendus, puis attend que l'add-on Traefik fourni par K3s et ses CRD soient effectivement prêts (jusqu'à cinq minutes, car l'installation de l'add-on est asynchrone) ;
 4. applique les labels de rôles et les trois zones de laboratoire ;
-5. vérifie la version Kubernetes 1.36.x et le contrôle etcd `/readyz` ;
-6. déploie tous les composants de démonstration ;
-7. contrôle les métriques Prometheus, le catalogue et le placement des Pods sur les workers ;
-8. ouvre les ports Codespaces en privé et affiche les URL d'accès.
+5. vérifie la version Kubernetes 1.36.x, le contrôle etcd `/readyz` et les CRD Traefik ;
+6. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ;
+7. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les métriques, le catalogue et le placement des Pods ;
+8. ouvre le point d'entrée Traefik sur le port 8443 ainsi que les ports de diagnostic Codespaces en visibilité privée.
 
 Vérifier la topologie :
 
@@ -104,6 +104,15 @@ python3 scripts/check_k3d_lab_topology.py \
   --expected-agents 3 \
   --namespace pme-demo
 ```
+
+
+## Point d'entrée Traefik et accès administratifs
+
+Le laboratoire réutilise le Traefik déjà installé par K3s. Le contrôleur et ses CRD sont créés de manière asynchrone après le démarrage du serveur K3s ; le script attend leur disponibilité (jusqu'à cinq minutes) avant d'appliquer les Ingress et les middlewares. La boutique et OIDC utilisent le même hôte du port 8443 : `/` vers React, `/api` vers FastAPI avec `stripPrefix`, et `/realms/pme` + `/resources` vers Keycloak. Le port 8081 garde la console Keycloak en accès privé ; Grafana et Prometheus restent également privés. Le chemin Keycloak `/admin` n'est pas routé par l'Ingress public.
+
+Dans Codespaces, le TLS navigateur est terminé par l'infrastructure GitHub avant le port-forward HTTP vers l'entrypoint `web` de Traefik. La variante auto-hébergée avec certificat présenté par Traefik est décrite dans [docs/38-traefik-entree-publique.md](38-traefik-entree-publique.md) et son overlay `deploy/k8s/overlays/edge-production`.
+
+Après le démarrage, l'URL de la boutique affichée par le script est celle du port 8443. Les URLs 5173, 8000, 8081, 3000 et 9090 servent uniquement au diagnostic et doivent rester privées.
 
 ## Ancien cluster mono-serveur
 

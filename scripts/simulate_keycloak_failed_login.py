@@ -140,6 +140,7 @@ def trigger_anonymous_api_denial(api_url: str) -> None:
 def main() -> int:
     api_url = os.environ.get("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
     keycloak_url = os.environ.get("KEYCLOAK_PUBLIC_URL", "http://127.0.0.1:8081").rstrip("/")
+    keycloak_admin_url = os.environ.get("KEYCLOAK_INTERNAL_URL", keycloak_url).rstrip("/")
     prometheus_url = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
     admin_username = os.environ.get("KEYCLOAK_ADMIN_USERNAME", "admin")
     admin_password = os.environ.get("KEYCLOAK_ADMIN_PASSWORD")
@@ -166,13 +167,13 @@ def main() -> int:
     )
     http_denials_metric = 'sum(http_requests_total{job="fastapi",status="401"}) or vector(0)'
 
-    admin_token = create_admin_token(keycloak_url, admin_username, admin_password)
+    admin_token = create_admin_token(keycloak_admin_url, admin_username, admin_password)
     username = f"pme-metrics-probe-{secrets.token_hex(8)}"
     valid_password = secrets.token_urlsafe(32)
     user_id: str | None = None
 
     try:
-        user_id = create_test_user(keycloak_url, admin_token, username, valid_password)
+        user_id = create_test_user(keycloak_admin_url, admin_token, username, valid_password)
         failed_login_before = prometheus_query(prometheus_url, failed_login_metric)
         denied_requests_before = prometheus_query(prometheus_url, http_denials_metric)
 
@@ -215,7 +216,7 @@ def main() -> int:
     finally:
         if user_id:
             result = admin_request(
-                keycloak_url,
+                keycloak_admin_url,
                 admin_token,
                 f"users/{user_id}",
                 method="DELETE",

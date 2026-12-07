@@ -75,10 +75,10 @@ def build_client_settings(frontend_url: str, api_url: str) -> dict[str, list[str
 def configure_admin_console_origin(
     internal_url: str,
     access_token: str,
-    keycloak_public_url: str,
+    keycloak_admin_url: str,
 ) -> list[str]:
-    """Autoriser l'origine exacte du Codespace sur le client de console Keycloak."""
-    origin = _origin(keycloak_public_url, "KEYCLOAK_PUBLIC_URL")
+    """Autoriser l'origine exacte du hostname privé de la console Keycloak."""
+    origin = _origin(keycloak_admin_url, "KEYCLOAK_ADMIN_URL")
     admin_base = f"{internal_url.rstrip('/')}/admin/realms/{ADMIN_REALM}"
     clients = _request_json(
         f"{admin_base}/clients?clientId={ADMIN_CONSOLE_CLIENT_ID}",
@@ -250,6 +250,7 @@ def configure_client(
     frontend_url: str,
     api_url: str,
     keycloak_public_url: str,
+    keycloak_admin_url: str | None = None,
 ) -> dict[str, list[str]]:
     """Mettre à jour les origines OIDC de la boutique et de la console admin."""
     settings = build_client_settings(frontend_url, api_url)
@@ -297,7 +298,7 @@ def configure_client(
     for redirect_uri in settings["redirectUris"]:
         print(f"  - {redirect_uri}")
     print("Origines CORS explicites configurées ; PKCE S256 conservé.")
-    configure_admin_console_origin(internal_url, token, keycloak_public_url)
+    configure_admin_console_origin(internal_url, token, keycloak_admin_url or keycloak_public_url)
     return settings
 
 
@@ -312,6 +313,7 @@ def main() -> int:
             frontend_url=os.environ.get("FRONTEND_PUBLIC_URL", "http://localhost:5173"),
             api_url=os.environ.get("API_PUBLIC_URL", "http://localhost:8000"),
             keycloak_public_url=os.environ.get("KEYCLOAK_PUBLIC_URL", "http://localhost:8081"),
+            keycloak_admin_url=os.environ.get("KEYCLOAK_ADMIN_URL"),
         )
     except KeyError as error:
         print(f"Variable d'environnement obligatoire absente : {error.args[0]}.", file=sys.stderr)
