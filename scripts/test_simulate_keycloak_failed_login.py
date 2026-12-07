@@ -38,10 +38,17 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
         self.assertEqual(self.auth.headers_for(f"https://{self.host}:444/"), {})
 
     def test_manual_redirect_does_not_forward_token_to_another_host(self) -> None:
-        seen_headers: list[tuple[str, str | None]] = []
+        seen_headers: list[tuple[str, str | None, str | None, str | None]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            seen_headers.append((request.url.host, request.headers.get("X-Github-Token")))
+            seen_headers.append(
+                (
+                    request.url.host,
+                    request.headers.get("X-Github-Token"),
+                    request.headers.get("Origin"),
+                    request.headers.get("Referer"),
+                )
+            )
             if request.url.host == self.host:
                 return httpx.Response(
                     302,
@@ -55,14 +62,23 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
                 "GET",
                 f"https://{self.host}/start",
                 public_auth=self.auth,
+                headers={
+                    "Origin": f"https://{self.host}",
+                    "Referer": f"https://{self.host}/login",
+                },
             )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             seen_headers,
             [
-                (self.host, "never-print-this-token"),
-                ("login.example.net", None),
+                (
+                    self.host,
+                    "never-print-this-token",
+                    f"https://{self.host}",
+                    f"https://{self.host}/login",
+                ),
+                ("login.example.net", None, None, None),
             ],
         )
 
