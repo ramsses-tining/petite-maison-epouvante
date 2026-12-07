@@ -91,10 +91,7 @@ def forwarded_port_headers(base_url: str, *, expected_port: int = 8081) -> dict[
             "Exécute bash scripts/dev-up.sh puis relance le diagnostic."
         )
 
-    token = (
-        os.environ.get("GITHUB_TOKEN", "").strip()
-        or os.environ.get("GH_TOKEN", "").strip()
-    )
+    token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
     if not token:
         gh = shutil.which("gh")
         if gh:
