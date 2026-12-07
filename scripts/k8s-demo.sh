@@ -462,8 +462,8 @@ wait_for_k3d_containerd() {
 verify_k3d_images_on_all_nodes() {
   local node images image
   while IFS= read -r node; do
-    images="$(docker exec "$node" /bin/ctr \\
-      --address /run/k3s/containerd/containerd.sock \\
+    images="$(docker exec "$node" /bin/ctr \
+      --address /run/k3s/containerd/containerd.sock \
       --namespace k8s.io images ls 2>&1)" || {
       echo "ERREUR : impossible de lire les images sur $node : $images" >&2
       return 1
