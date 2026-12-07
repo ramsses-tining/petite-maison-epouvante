@@ -41,9 +41,7 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
         seen_headers: list[tuple[str, str | None]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            seen_headers.append(
-                (request.url.host, request.headers.get("X-Github-Token"))
-            )
+            seen_headers.append((request.url.host, request.headers.get("X-Github-Token")))
             if request.url.host == self.host:
                 return httpx.Response(
                     302,
@@ -76,9 +74,7 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
             "GITHUB_TOKEN": "test-token",
         }
         with patch.dict(os.environ, environment, clear=True):
-            auth = build_public_keycloak_auth(
-                f"https://{self.host}"
-            )
+            auth = build_public_keycloak_auth(f"https://{self.host}")
 
         self.assertIsInstance(auth, ExactHostForwardedPortAuth)
         assert isinstance(auth, ExactHostForwardedPortAuth)
