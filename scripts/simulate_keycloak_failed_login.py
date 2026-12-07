@@ -100,7 +100,21 @@ def request_with_public_port_auth(
         if not location:
             raise RuntimeError(f"Redirection HTTP {response.status_code} sans en-tête Location.")
 
-        current_url = urljoin(current_url, location)
+        previous_host = (urlsplit(current_url).hostname or "").lower()
+        next_url = urljoin(current_url, location)
+        next_host = (urlsplit(next_url).hostname or "").lower()
+        if next_host != previous_host:
+            for header_name in (
+                "Authorization",
+                "Cookie",
+                "Origin",
+                "Referer",
+                "X-Github-Token",
+            ):
+                base_headers.pop(header_name, None)
+                base_headers.pop(header_name.lower(), None)
+        current_url = next_url
+
         if response.status_code == 303 or (
             response.status_code in {301, 302} and current_method == "POST"
         ):
