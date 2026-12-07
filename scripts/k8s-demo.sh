@@ -288,10 +288,54 @@ stop_forwards() {
 
 show_diagnostics() {
   echo
+  echo "État des nœuds :"
+  kube get nodes -o wide 2>/dev/null || true
+
+  echo
+  echo "URL OIDC publique configurée (aucun secret affiché) :"
+  kube -n "$NAMESPACE" get configmap pme-public-urls \
+    -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}' 2>/dev/null || true
+  echo
+
+  echo
   echo "État des Pods et des Jobs dans $NAMESPACE :"
   kube -n "$NAMESPACE" get pods -o wide 2>/dev/null || true
   kube -n "$NAMESPACE" get jobs 2>/dev/null || true
+
+  echo
+  echo "Derniers événements Kubernetes :"
   kube -n "$NAMESPACE" get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 30 || true
+
+  echo
+  echo "Journaux ciblés (Keycloak, API, Prometheus, Traefik) :"
+  kube -n "$NAMESPACE" logs statefulset/keycloak --all-containers=true --tail=40 2>/dev/null || true
+  kube -n "$NAMESPACE" logs deployment/api --all-containers=true --tail=40 2>/dev/null || true
+  kube -n "$NAMESPACE" logs deployment/prometheus --all-containers=true --tail=40 2>/dev/null || true
+  kube -n kube-system logs deployment/traefik --all-containers=true --tail=40 2>/dev/null || true
+
+  echo
+  echo "Journaux des port-forward locaux :"
+  local forward_log
+  for forward_log in edge keycloak api prometheus grafana; do
+    if [[ -f "$LOG_DIR/$forward_log.log" ]]; then
+      echo "--- $forward_log ---"
+      tail -n 20 "$LOG_DIR/$forward_log.log" 2>/dev/null || true
+    fi
+  done
+
+  if [[ "$TARGET_CONTEXT" == "$DEFAULT_CONTEXT" ]] && command -v docker >/dev/null 2>&1; then
+    echo
+    echo "Vérification containerd sur les nœuds K3d :"
+    local node
+    while IFS= read -r node; do
+      if docker exec "$node" /bin/ctr \
+        --address /run/k3s/containerd/containerd.sock version 2>&1; then
+        echo "containerd OK : $node"
+      else
+        echo "containerd indisponible : $node"
+      fi
+    done < <(k3d_expected_nodes)
+  fi
 }
 
 start_port_forward() {
