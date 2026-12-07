@@ -107,6 +107,16 @@ Le script \`scripts/simulate_keycloak_failed_login.py\` est une sonde d'intégra
 
 La sonde ne se connecte pas avec \`client-demo\` ou \`admin-demo\`, ne change aucun mot de passe métier et ne publie aucune identité personnelle dans les métriques. Elle n'exécute qu'une seule tentative erronée afin de ne pas provoquer de verrouillage de compte.
 
+
+### Détection de l'URL dans Kubernetes et Codespaces
+
+Le déploiement ne doit pas imposer \`localhost\` au contrôle OIDC : l'émetteur publié par Keycloak dépend de l'environnement. Le script \`scripts/k8s-demo.sh\` lit donc \`KEYCLOAK_PUBLIC_URL\` dans le ConfigMap \`pme-public-urls\`, créé par \`scripts/bootstrap-k8s-demo.sh\` :
+
+- dans GitHub Codespaces, l'URL publique utilise HTTPS et le domaine de transfert du Codespace ;
+- en exécution locale, l'URL utilise l'adresse HTTP locale configurée par le bootstrap.
+
+La sonde utilise cette URL publique pour la découverte OIDC et le formulaire de connexion, afin que l'émetteur attendu corresponde exactement à celui annoncé par Keycloak. Les opérations d'administration Keycloak restent sur le port-forward interne \`http://127.0.0.1:8081\`. Il n'est donc pas nécessaire de définir manuellement \`KEYCLOAK_PUBLIC_URL\` avant de lancer \`bash scripts/k8s-demo.sh\`.
+
 ### Exécution locale dans un environnement de test
 
 Le script nécessite :
