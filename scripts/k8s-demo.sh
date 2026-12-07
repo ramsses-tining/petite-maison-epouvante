@@ -342,6 +342,27 @@ PY
   die "Le port $local_port n'est pas devenu disponible pour $service."
 }
 
+wait_for_traefik_addon() {
+  local attempt found="false"
+  log "Attente de l'installation de l'add-on Traefik par K3s (maximum 5 minutes)"
+  for attempt in {1..100}; do
+    if kube -n kube-system get deployment traefik >/dev/null 2>&1; then
+      found="true"
+      break
+    fi
+    sleep 3
+  done
+
+  [[ "$found" == "true" ]] || {
+    kube -n kube-system get pods -o wide >&2 || true
+    die "Le Deployment Traefik fourni par K3s n'est pas apparu dans kube-system après 5 minutes."
+  }
+
+  kube -n kube-system rollout status deployment/traefik --timeout=300s
+  kube wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
+  log "Traefik est prêt et ses CRD Middleware sont établies."
+}
+
 wait_http() {
   local url="$1"
   for _ in {1..40}; do
@@ -559,9 +580,7 @@ run_up() {
   fi
 
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
-  log "Vérification du Traefik fourni par K3s et de ses CRD"
-  kube -n kube-system rollout status deployment/traefik --timeout=300s
-  kube wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
+  wait_for_traefik_addon
   build_local_application_images
   PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
