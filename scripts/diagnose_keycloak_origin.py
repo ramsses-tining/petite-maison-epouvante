@@ -97,7 +97,7 @@ def forwarded_port_headers(base_url: str, *, expected_port: int = 8081) -> dict[
         raise RuntimeError(
             "GITHUB_TOKEN est absent. Le port transféré privé exige le jeton "
             "éphémère de cette session Codespaces. Vérifie que tu exécutes ce "
-            "script dans le terminal du Codespace et que le port 8443 est bien "
+            "script dans le terminal du Codespace et que le port 8081 est bien "
             "transféré. GH_TOKEN et gh auth token ne remplacent pas ce jeton. "
             "Ne rends pas le port public et ne colle jamais le jeton dans le terminal."
         )
