@@ -636,6 +636,10 @@ PY
     # Les opérations d'administration restent sur le port-forward interne.
     keycloak_public_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
       -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+    public_frontend_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
+      -o jsonpath='{.data.FRONTEND_PUBLIC_URL}')"
+    public_api_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
+      -o jsonpath='{.data.API_PUBLIC_URL}')"
     case "$keycloak_public_url" in
       http://*|https://*) ;;
       *) die "URL OIDC publique absente ou invalide dans le ConfigMap pme-public-urls." ;;
@@ -645,6 +649,8 @@ PY
     log "Simulation d'une authentification refusée et d'un accès API anonyme"
     KEYCLOAK_ADMIN_PASSWORD="$keycloak_password" \
       PME_EDGE_PORT="$EDGE_LOCAL_PORT" \
+      FRONTEND_PUBLIC_URL="$public_frontend_url" \
+      API_PUBLIC_URL="$public_api_url" \
       KEYCLOAK_PUBLIC_URL="$keycloak_public_url" \
       KEYCLOAK_INTERNAL_URL="http://127.0.0.1:8081" \
       API_BASE_URL="http://127.0.0.1:8000" \
