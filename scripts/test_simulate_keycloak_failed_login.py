@@ -88,7 +88,7 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
             "CODESPACES": "true",
             "CODESPACE_NAME": "test-codespace",
             "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev",
-            "GITHUB_TOKEN": "ghu-test-session-token",
+            "GITHUB_TOKEN": "ghu_test-session-token",
         }
         with patch.dict(os.environ, environment, clear=True):
             auth = build_public_keycloak_auth(f"https://{self.host}")
