@@ -131,6 +131,28 @@ def request_with_public_port_auth(
     raise RuntimeError(f"Trop de redirections lors de la requête OIDC (maximum {max_redirects}).")
 
 
+def describe_discovery_failure(response: httpx.Response) -> str:
+    """Describe the source of a failed OIDC discovery without exposing response bodies."""
+    details = [f"HTTP {response.status_code}"]
+    for header_name in ("content-type", "server", "x-served-by", "via"):
+        value = response.headers.get(header_name)
+        if value:
+            details.append(f"{header_name}={value}")
+
+    served_by = response.headers.get("x-served-by")
+    server = response.headers.get("server", "")
+    if served_by:
+        details.append(
+            "diagnostic=réponse identifiée par la passerelle de ports Codespaces; "
+            "vérifier le GITHUB_TOKEN de session et le transfert du port 8443"
+        )
+    elif "traefik" in server.lower():
+        details.append(
+            "diagnostic=réponse Traefik; vérifier l'Ingress /realms/pme"
+        )
+    return "; ".join(details)
+
+
 def prometheus_query(prometheus_url: str, expression: str) -> float:
     """Lire la somme d'une expression instantanée depuis l'API Prometheus."""
     url = f"{prometheus_url}/api/v1/query?{urlencode({'query': expression})}"
@@ -271,14 +293,9 @@ def main() -> int:
             public_auth=public_auth,
         )
         if discovery_response.status_code != 200:
-            hint = (
-                " Vérifie l'authentification X-Github-Token du port privé 8443."
-                if public_auth is not None
-                else ""
-            )
             raise RuntimeError(
                 "Découverte OIDC publique inaccessible "
-                f"(HTTP {discovery_response.status_code}).{hint}"
+                f"({describe_discovery_failure(discovery_response)})."
             )
         discovery = discovery_response.json()
 
