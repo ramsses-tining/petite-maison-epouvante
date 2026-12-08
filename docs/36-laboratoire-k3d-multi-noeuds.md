@@ -74,7 +74,7 @@ Le script :
 5. vérifie la version Kubernetes 1.36.x, le contrôle etcd `/readyz` et les CRD Traefik ;
 6. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ;
 7. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les métriques, le catalogue et le placement des Pods ;
-8. ouvre le point d'entrée Traefik sur le port 8443 ainsi que les ports de diagnostic Codespaces en visibilité privée.
+8. ouvre le point d'entrée Traefik sur le port privé 18765 (configurable avec `PME_EDGE_PORT`) ainsi que les ports de diagnostic Codespaces en visibilité privée.
 
 Vérifier la topologie :
 
@@ -108,11 +108,27 @@ python3 scripts/check_k3d_lab_topology.py \
 
 ## Point d'entrée Traefik et accès administratifs
 
-Le laboratoire réutilise le Traefik déjà installé par K3s. Le contrôleur et ses CRD sont créés de manière asynchrone après le démarrage du serveur K3s ; le script attend leur disponibilité (jusqu'à cinq minutes) avant d'appliquer les Ingress et les middlewares. La boutique et OIDC utilisent le même hôte du port 8443 : `/` vers React, `/api` vers FastAPI avec `stripPrefix`, et `/realms/pme` + `/resources` vers Keycloak. Le port 8081 garde la console Keycloak en accès privé ; Grafana et Prometheus restent également privés. Le chemin Keycloak `/admin` n'est pas routé par l'Ingress public.
+Le laboratoire réutilise le Traefik déjà installé par K3s. Le contrôleur et ses CRD sont créés de manière asynchrone après le démarrage du serveur K3s ; le script attend leur disponibilité (jusqu'à cinq minutes) avant d'appliquer les Ingress et les middlewares. La boutique et OIDC utilisent le même hôte du port 18765 : `/` vers React, `/api` vers FastAPI avec `stripPrefix`, et `/realms/pme` + `/resources` vers Keycloak. Le port 8081 garde la console Keycloak en accès privé ; Grafana et Prometheus restent également privés. Le chemin Keycloak `/admin` n'est pas routé par l'Ingress public.
 
 Dans Codespaces, le TLS navigateur est terminé par l'infrastructure GitHub avant le port-forward HTTP vers l'entrypoint `web` de Traefik. La variante auto-hébergée avec certificat présenté par Traefik est décrite dans [docs/38-traefik-entree-publique.md](38-traefik-entree-publique.md) et son overlay `deploy/k8s/overlays/edge-production`.
 
-Après le démarrage, l'URL de la boutique affichée par le script est celle du port 8443. Les URLs 5173, 8000, 8081, 3000 et 9090 servent uniquement au diagnostic et doivent rester privées.
+Après le démarrage, l'URL de la boutique affichée par le script est celle du port 18765 par défaut. Le port `5173` reste réservé au mode Compose/Vite direct : le laboratoire K3d ne démarre pas de port-forward direct vers ce port. La boutique, l'API et OIDC doivent tous être ouverts depuis l'hôte Traefik `18765`. Les ports `8000`, `8081`, `3000` et `9090` restent des accès privés de diagnostic et d'administration.
+
+
+
+### Reprise après arrêt ou fermeture du Codespace
+
+L'arrêt du Codespace interrompt les processus du terminal, notamment les `kubectl port-forward`. À la réouverture, synchroniser d'abord la branche de travail, puis relancer le laboratoire depuis la racine du dépôt :
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+bash scripts/k8s-demo.sh
+```
+
+Le script redémarre le cluster K3d existant lorsqu'il est encore présent dans le moteur Docker ; sinon, il crée le cluster local prévu. Il reconstruit les images depuis la branche courante, réapplique les ressources de manière déclarative et recrée les port-forwards, dont l'entrée Traefik sur `18765` par défaut. Il ne supprime pas volontairement le cluster ni ses volumes. Ne pas exécuter `k3d cluster delete` pour une simple reprise.
+
+Le transfert navigateur du port Traefik est configuré en visibilité `Private`. Le Dev Container annonce ce port via `forwardPorts`, mais le processus d'écoute n'existe qu'après le lancement réussi du script. Le port `5173` peut apparaître dans les outils Codespaces pour le workflow Compose ; ne pas l'utiliser comme URL de la boutique K3d, car il ne représente pas l'origine publique configurée pour OIDC.
 
 ## Ancien cluster mono-serveur
 
