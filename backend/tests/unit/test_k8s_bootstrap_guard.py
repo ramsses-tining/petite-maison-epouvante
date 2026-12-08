@@ -312,3 +312,32 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     assert '--configLoader", "native' in application
     assert "--cacheDir" not in application
     assert 'cacheDir: "/tmp/vite"' in vite_config
+
+def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -> None:
+    """Le navigateur K3d doit passer par Traefik, jamais par le Vite direct."""
+    root = REPOSITORY_ROOT
+    devcontainer = json.loads((root / ".devcontainer/devcontainer.json").read_text(encoding="utf-8"))
+    k8s_script = (root / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    bootstrap = BOOTSTRAP_SCRIPT.read_text(encoding="utf-8")
+    application = (root / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
+    compose = (root / "compose.yaml").read_text(encoding="utf-8")
+    auth_provider = (root / "frontend/src/auth/AuthProvider.jsx").read_text(encoding="utf-8")
+    silent_callback = root / "frontend/public/silent-check-sso.html"
+
+    assert 18765 in devcontainer["forwardPorts"]
+    assert 8443 not in devcontainer["forwardPorts"]
+    assert devcontainer["portsAttributes"]["18765"]["visibility"] == "private"
+    assert devcontainer["portsAttributes"]["5173"]["label"] == "Vite direct - Compose uniquement"
+    assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in k8s_script
+    assert 'start_port_forward edge traefik "$EDGE_LOCAL_PORT" 80 kube-system' in k8s_script
+    assert "start_port_forward frontend frontend 5173 5173" not in k8s_script
+    assert 'PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT"' in k8s_script
+    assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in bootstrap
+    assert "VITE_FRONTEND_PUBLIC_URL" in application
+    assert "key: FRONTEND_PUBLIC_URL" in application
+    assert "VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}" in compose
+    assert "silentCheckSsoRedirectUri:" in auth_provider
+    assert "silentCheckSsoFallback: false" in auth_provider
+    assert "frontendRedirectUri()" in auth_provider
+    assert silent_callback.is_file()
+    assert "parent.postMessage(location.href, location.origin)" in silent_callback.read_text(encoding="utf-8")
