@@ -8,6 +8,11 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 NAMESPACE="pme-demo"
+EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"
+if [[ ! "$EDGE_LOCAL_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( EDGE_LOCAL_PORT < 1024 || EDGE_LOCAL_PORT > 65535 )); then
+  echo "PME_EDGE_PORT doit être un port TCP entre 1024 et 65535 (valeur reçue : $EDGE_LOCAL_PORT)." >&2
+  exit 2
+fi
 SECRET_FILE="$ROOT_DIR/.local/k8s-demo-secrets.env"
 
 for command_name in kubectl openssl python3; do
@@ -40,15 +45,15 @@ if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
     echo "Le domaine de transfert Codespaces a un format inattendu." >&2
     exit 1
   fi
-  KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-8443.${domain}"
+  KEYCLOAK_PUBLIC_URL="https://${CODESPACE_NAME}-${EDGE_LOCAL_PORT}.${domain}"
   KEYCLOAK_ADMIN_URL="https://${CODESPACE_NAME}-8081.${domain}"
-  FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-8443.${domain}"
+  FRONTEND_PUBLIC_URL="https://${CODESPACE_NAME}-${EDGE_LOCAL_PORT}.${domain}"
   API_PUBLIC_URL="https://${CODESPACE_NAME}-8000.${domain}"
   CODESPACES_VALUE="true"
 else
-  KEYCLOAK_PUBLIC_URL="http://localhost:8443"
+  KEYCLOAK_PUBLIC_URL="http://localhost:${EDGE_LOCAL_PORT}"
   KEYCLOAK_ADMIN_URL="http://localhost:8081"
-  FRONTEND_PUBLIC_URL="http://localhost:8443"
+  FRONTEND_PUBLIC_URL="http://localhost:${EDGE_LOCAL_PORT}"
   API_PUBLIC_URL="http://localhost:8000"
   CODESPACES_VALUE="false"
 fi
@@ -123,7 +128,7 @@ kubectl "${kubectl_context_args[@]}" create configmap pme-grafana-dashboards \
 
 echo "Configuration de démonstration préparée sur le contexte local : $context"
 echo "Namespace : $NAMESPACE"
-echo "Boutique : $FRONTEND_PUBLIC_URL"
+echo "Boutique / OIDC via Traefik (port privé ${EDGE_LOCAL_PORT}) : $FRONTEND_PUBLIC_URL"
 echo "OIDC public : $KEYCLOAK_PUBLIC_URL (realm pme uniquement via Traefik)"
 echo "Console Keycloak privée : $KEYCLOAK_ADMIN_URL (port 8081, aucune route publique Traefik)."
 echo "Grafana : http://localhost:3000 (après port-forward)"

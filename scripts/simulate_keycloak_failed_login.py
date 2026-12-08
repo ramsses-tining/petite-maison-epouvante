@@ -52,7 +52,10 @@ class ExactHostForwardedPortAuth:
 
 def build_public_keycloak_auth(public_url: str) -> ExactHostForwardedPortAuth | None:
     """Use Codespaces' private-port authentication only for the public Traefik host."""
-    headers = forwarded_port_headers(public_url, expected_port=8443)
+    headers = forwarded_port_headers(
+        public_url,
+        expected_port=int(os.environ.get("PME_EDGE_PORT", "18765")),
+    )
     if not headers:
         return None
 
@@ -144,7 +147,7 @@ def describe_discovery_failure(response: httpx.Response) -> str:
     if served_by:
         details.append(
             "diagnostic=réponse identifiée par la passerelle de ports Codespaces; "
-            "vérifier le GITHUB_TOKEN de session et le transfert du port 8443"
+            "vérifier le GITHUB_TOKEN de session et le transfert du port privé Traefik"
         )
     elif "traefik" in server.lower():
         details.append("diagnostic=réponse Traefik; vérifier l'Ingress /realms/pme")

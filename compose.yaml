@@ -132,6 +132,7 @@ services:
     container_name: petite-maison-frontend
     environment:
       VITE_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}
+      VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}
       VITE_API_BASE_URL: /api
     ports:
       - "127.0.0.1:5173:5173"

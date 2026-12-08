@@ -18,7 +18,7 @@ from simulate_keycloak_failed_login import (
 
 class ExactHostForwardedPortAuthTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.host = "test-codespace-8443.app.github.dev"
+        self.host = "test-codespace-18765.app.github.dev"
         self.auth = ExactHostForwardedPortAuth(
             self.host,
             {"X-Github-Token": "never-print-this-token"},
