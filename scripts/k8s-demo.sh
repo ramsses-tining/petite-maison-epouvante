@@ -655,6 +655,7 @@ PY
       KEYCLOAK_INTERNAL_URL="http://127.0.0.1:8081" \
       API_BASE_URL="http://127.0.0.1:8000" \
       PROMETHEUS_URL="http://127.0.0.1:9090" \
+      PYTHONPATH="$ROOT_DIR/backend${PYTHONPATH:+:$PYTHONPATH}" \
       uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
 
     log "Validation des dashboards et requêtes PromQL depuis Grafana"
