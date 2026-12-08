@@ -117,9 +117,9 @@ Le déploiement ne doit pas imposer \`localhost\` au contrôle OIDC : l'émetteu
 
 La sonde utilise cette URL publique pour la découverte OIDC et le formulaire de connexion, afin que l'émetteur attendu corresponde exactement à celui annoncé par Keycloak. Les opérations d'administration Keycloak restent sur le port-forward interne \`http://127.0.0.1:8081\`. Il n'est donc pas nécessaire de définir manuellement \`KEYCLOAK_PUBLIC_URL\` avant de lancer \`bash scripts/k8s-demo.sh\`.
 
-Dans Codespaces, le port Traefik \`8443\` reste privé. La sonde ajoute l'en-tête \`X-Github-Token\` exclusivement à partir du \`GITHUB_TOKEN\` éphémère fourni par la session Codespaces (préfixe attendu \`ghu_\`). \`GH_TOKEN\` et \`gh auth token\` sont des identifiants GitHub CLI/API et ne remplacent pas le jeton d'accès du tunnel. Si \`GITHUB_TOKEN\` est absent ou n'a pas le format de session Codespaces attendu, la sonde s'arrête explicitement au lieu d'envoyer un jeton inadapté.
+Dans Codespaces, le port Traefik \`18765\` reste privé. La sonde ajoute l'en-tête \`X-Github-Token\` exclusivement à partir du \`GITHUB_TOKEN\` éphémère fourni par la session Codespaces (préfixe attendu \`ghu_\`). \`GH_TOKEN\` et \`gh auth token\` sont des identifiants GitHub CLI/API et ne remplacent pas le jeton d'accès du tunnel. Si \`GITHUB_TOKEN\` est absent ou n'a pas le format de session Codespaces attendu, la sonde s'arrête explicitement au lieu d'envoyer un jeton inadapté.
 
-L'en-tête n'est envoyé qu'au nom d'hôte HTTPS exact du port 8443 et n'est jamais propagé vers un autre hôte lors d'une redirection. Aucun jeton n'est affiché ni écrit sur disque. Le port ne doit pas être rendu public pour contourner ce contrôle.
+L'en-tête n'est envoyé qu'au nom d'hôte HTTPS exact du port `PME_EDGE_PORT` (18765 par défaut) et n'est jamais propagé vers un autre hôte lors d'une redirection. Aucun jeton n'est affiché ni écrit sur disque. Le port ne doit pas être rendu public pour contourner ce contrôle.
 
 En cas d'erreur HTTP pendant la découverte OIDC distante, la sonde affiche les en-têtes de diagnostic non sensibles `Server`, `Content-Type`, `Via` et `X-Served-By`, sans afficher le corps HTML. Un marqueur `X-Served-By` permet d'identifier une réponse de la passerelle Codespaces ; un serveur `Traefik` oriente plutôt vers un problème de route Ingress. Cette distinction évite de confondre un refus du tunnel avec un 404 de l'application.
 ### Exécution locale dans un environnement de test
@@ -175,7 +175,7 @@ Après le démarrage de la pile de supervision, le workflow CI :
 - exécute des requêtes de santé représentatives via l'API Grafana et l'API Prometheus ;
 - vérifie que les compteurs Keycloak LOGIN_ERROR et FastAPI HTTP 401 ont progressé après la sonde réelle.
 
-Cette validation s'exécute dans le réseau local de la CI ; elle ne prétend pas valider le rendu visuel à travers le tunnel navigateur GitHub Codespaces. Le problème HTTP 400 du tunnel observé dans le laboratoire doit rester une vérification navigateur distincte.
+Cette validation s'exécute dans le réseau local de la CI ; elle ne prétend pas valider le rendu visuel à travers le tunnel navigateur GitHub Codespaces. Le problème HTTP 404 du tunnel observé dans le laboratoire doit rester une vérification navigateur distincte.
 
 ## Résultats de validation CI — 5 décembre 2026
 
@@ -219,7 +219,7 @@ Liens des exécutions :
 - [Security — run 47516804560](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804560)
 - [K3d runtime — run 47516804559](https://github.com/ramsses-tining/petite-maison-epouvante/actions/runs/47516804559)
 
-Ces résultats valident le comportement API de Grafana/Prometheus en réseau interne CI. Ils ne valident pas le rendu visuel via le tunnel navigateur GitHub Codespaces ; le HTTP 400 observé dans l'ancien Codespace reste un sujet distinct à réexaminer lors du prochain accès au cluster utilisateur.
+Ces résultats valident le comportement API de Grafana/Prometheus en réseau interne CI. Ils ne valident pas le rendu visuel via le tunnel navigateur GitHub Codespaces ; le HTTP 404 observé dans l'ancien Codespace reste un sujet distinct à réexaminer lors du prochain accès au cluster utilisateur.
 
 ## Mise à jour du cluster K3s existant après fusion
 
