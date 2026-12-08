@@ -40,9 +40,12 @@ def test_build_client_settings_uses_exact_codespaces_redirect_uris() -> None:
     assert settings["redirectUris"] == [
         "http://localhost:5173/",
         "http://127.0.0.1:5173/",
+        "http://localhost:5173/silent-check-sso.html",
+        "http://127.0.0.1:5173/silent-check-sso.html",
         "http://localhost:8000/docs/oauth2-redirect",
         "http://127.0.0.1:8000/docs/oauth2-redirect",
         "https://codespace-5173.app.github.dev/",
+        "https://codespace-5173.app.github.dev/silent-check-sso.html",
         "https://codespace-8000.app.github.dev/docs/oauth2-redirect",
     ]
     assert settings["webOrigins"] == [
