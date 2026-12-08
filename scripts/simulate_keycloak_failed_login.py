@@ -52,7 +52,10 @@ class ExactHostForwardedPortAuth:
 
 def build_public_keycloak_auth(public_url: str) -> ExactHostForwardedPortAuth | None:
     """Use Codespaces' private-port authentication only for the public Traefik host."""
-    headers = forwarded_port_headers(public_url, expected_port=8443)
+    headers = forwarded_port_headers(
+        public_url,
+        expected_port=int(os.environ.get("PME_EDGE_PORT", "18765")),
+    )
     if not headers:
         return None
 
