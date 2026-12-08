@@ -271,6 +271,8 @@ def require_client_redirect_configuration(
     expected_redirects = {
         "http://localhost:5173/",
         "http://127.0.0.1:5173/",
+        "http://localhost:5173/silent-check-sso.html",
+        "http://127.0.0.1:5173/silent-check-sso.html",
         "http://localhost:8000/docs/oauth2-redirect",
         "http://127.0.0.1:8000/docs/oauth2-redirect",
     }
