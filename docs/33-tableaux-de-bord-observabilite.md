@@ -117,8 +117,11 @@ Le déploiement ne doit pas imposer \`localhost\` au contrôle OIDC : l'émetteu
 
 La sonde utilise cette URL publique pour la découverte OIDC et le formulaire de connexion, afin que l'émetteur attendu corresponde exactement à celui annoncé par Keycloak. Les opérations d'administration Keycloak restent sur le port-forward interne \`http://127.0.0.1:8081\`. Il n'est donc pas nécessaire de définir manuellement \`KEYCLOAK_PUBLIC_URL\` avant de lancer \`bash scripts/k8s-demo.sh\`.
 
-Dans Codespaces, le port public Traefik \`8443\` reste privé. La sonde ajoute donc l'en-tête \`X-Github-Token\` à partir de \`GITHUB_TOKEN\`, \`GH_TOKEN\` ou, en dernier recours, de la session \`gh auth token\`. L'en-tête n'est envoyé qu'au nom d'hôte exact du Codespace et n'est jamais propagé vers un autre hôte lors d'une redirection. Aucun jeton n'est affiché ni écrit sur disque. Le port ne doit pas être rendu public pour contourner ce contrôle.
+Dans Codespaces, le port Traefik \`8443\` reste privé. La sonde ajoute l'en-tête \`X-Github-Token\` exclusivement à partir du \`GITHUB_TOKEN\` éphémère fourni par la session Codespaces (préfixe attendu \`ghu_\`). \`GH_TOKEN\` et \`gh auth token\` sont des identifiants GitHub CLI/API et ne remplacent pas le jeton d'accès du tunnel. Si \`GITHUB_TOKEN\` est absent ou n'a pas le format de session Codespaces attendu, la sonde s'arrête explicitement au lieu d'envoyer un jeton inadapté.
 
+L'en-tête n'est envoyé qu'au nom d'hôte HTTPS exact du port 8443 et n'est jamais propagé vers un autre hôte lors d'une redirection. Aucun jeton n'est affiché ni écrit sur disque. Le port ne doit pas être rendu public pour contourner ce contrôle.
+
+En cas d'erreur HTTP pendant la découverte OIDC distante, la sonde affiche les en-têtes de diagnostic non sensibles `Server`, `Content-Type`, `Via` et `X-Served-By`, sans afficher le corps HTML. Un marqueur `X-Served-By` permet d'identifier une réponse de la passerelle Codespaces ; un serveur `Traefik` oriente plutôt vers un problème de route Ingress. Cette distinction évite de confondre un refus du tunnel avec un 404 de l'application.
 ### Exécution locale dans un environnement de test
 
 Le script nécessite :
@@ -228,7 +231,7 @@ Pour actualiser un laboratoire K3d déjà créé, synchroniser d'abord la branch
 bash scripts/k8s-demo.sh
 ```
 
-Le script reconstruit les images API et frontend depuis le code local. Avant l'import K3d, il attend que \`/bin/ctr\` puisse joindre le socket containerd sur chaque serveur et agent. Il effectue jusqu'à trois tentatives d'import, puis vérifie la présence des deux tags sur chaque nœud. Ce contrôle intègre le diagnostic qui a permis d'identifier le binaire réellement disponible dans l'image K3s ; il n'utilise pas les sous-commandes \`k3s ctr\` ou \`k3s crictl\` qui ne fonctionnaient pas dans le conteneur testé.
+Le script reconstruit les images API et frontend depuis le code local. Avant l'import K3d, il attend que l'appel exact \`docker exec <nœud> /bin/ctr --address /run/k3s/containerd/containerd.sock version\` réussisse sur chaque serveur et agent. La commande est gardée sur une seule invocation shell avec une continuation Bash correcte ; un message \`No help topic for '\\\\'\` est une erreur de syntaxe/arguments et ne constitue jamais une validation du runtime. Il effectue jusqu'à trois tentatives d'import, puis vérifie la présence des deux tags sur chaque nœud. Ce contrôle intègre le diagnostic qui a permis d'identifier le binaire réellement disponible dans l'image K3s ; il n'utilise pas les sous-commandes \`k3s ctr\` ou \`k3s crictl\` qui ne fonctionnaient pas dans le conteneur testé.
 
 Le script importe ensuite les images dans le cluster, applique l'overlay de démonstration et redémarre explicitement les Deployments `api`, `frontend` et `prometheus`. Ce redémarrage est nécessaire parce que les images locales conservent leurs tags et que la configuration Prometheus utilise des montages `subPath`. Le script attend ensuite les rollouts, vérifie le catalogue à six références et alimente les métriques du scénario Codespaces. Il ne supprime pas les volumes.
 

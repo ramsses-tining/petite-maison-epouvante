@@ -434,7 +434,7 @@ wait_for_k3d_containerd() {
   for attempt in {1..30}; do
     all_ready="true"
     while IFS= read -r node; do
-      if ! docker exec "$node" /bin/ctr \\
+      if ! docker exec "$node" /bin/ctr \
         --address /run/k3s/containerd/containerd.sock version >/dev/null 2>&1; then
         all_ready="false"
         break
