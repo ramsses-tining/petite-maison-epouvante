@@ -955,6 +955,7 @@ jobs:
 
       - name: Simuler un refus de connexion réel et valider les dashboards
         env:
+          PYTHONPATH: backend
           KEYCLOAK_PUBLIC_URL: http://localhost:8081
           API_BASE_URL: http://127.0.0.1:8000
           PROMETHEUS_URL: http://127.0.0.1:9090
