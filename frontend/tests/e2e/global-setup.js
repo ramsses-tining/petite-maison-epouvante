@@ -4,6 +4,18 @@ const KEYCLOAK_URL = (
   process.env.KEYCLOAK_PUBLIC_URL || "http://localhost:8081"
 ).replace(/\/$/, "");
 const REALM = "pme";
+const FRONTEND_PUBLIC_URL = process.env.FRONTEND_PUBLIC_URL || "http://localhost:5173";
+const E2E_BASE_URL = process.env.E2E_BASE_URL || FRONTEND_PUBLIC_URL;
+
+function assertFrontendOriginMatchesBrowser() {
+  const configuredOrigin = new URL(FRONTEND_PUBLIC_URL).origin;
+  const browserOrigin = new URL(E2E_BASE_URL).origin;
+  if (browserOrigin !== configuredOrigin) {
+    throw new Error(
+      `L'origine Playwright (${browserOrigin}) doit correspondre à FRONTEND_PUBLIC_URL (${configuredOrigin}) : le callback SSO silencieux doit rester same-origin.`,
+    );
+  }
+}
 
 function requiredEnvironment(name) {
   const value = process.env[name];
@@ -163,6 +175,7 @@ async function deleteTestUsers(users) {
 }
 
 export default async function globalSetup() {
+  assertFrontendOriginMatchesBrowser();
   await waitForKeycloak();
 
   const token = await getAdminToken();
