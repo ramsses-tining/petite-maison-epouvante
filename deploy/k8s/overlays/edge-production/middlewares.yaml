@@ -40,3 +40,18 @@ spec:
   redirectScheme:
     scheme: https
     permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: pme-silent-sso-headers
+spec:
+  headers:
+    contentTypeNosniff: true
+    customFrameOptionsValue: SAMEORIGIN
+    referrerPolicy: strict-origin-when-cross-origin
+    permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+    stsSeconds: 15552000
+    forceSTSHeader: true
+    stsIncludeSubdomains: false
+    stsPreload: false
