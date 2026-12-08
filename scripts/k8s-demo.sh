@@ -802,6 +802,7 @@ run_up() {
   wait_http "http://127.0.0.1:8000/ready"
   wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/"
   wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration"
+  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html"
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
 
@@ -810,6 +811,10 @@ run_up() {
   edge_discovery="$(curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration")"
   printf '%s' "$edge_discovery" | python3 -c 'import json,sys; d=json.load(sys.stdin); expected=sys.argv[1]+"/realms/pme"; assert d.get("issuer")==expected, f"Issuer OIDC inattendu : {d.get(chr(105)+chr(115)+chr(115)+chr(117)+chr(101)+chr(114))!r}, attendu {expected!r}"; print("Issuer OIDC public confirmé derrière Traefik.")' "$public_oidc_url"
   edge_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/")"
+  silent_sso_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html")"
+  printf '%s' "$silent_sso_headers" | grep -iq '^X-Frame-Options: SAMEORIGIN' || die "Le callback OIDC silencieux doit autoriser uniquement l'intégration same-origin."
+  printf '%s' "$silent_sso_headers" | grep -iq '^X-Content-Type-Options: nosniff' || die "L'en-tête nosniff est absent du callback OIDC silencieux."
+  curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html" | grep -Fq 'parent.postMessage(location.href, location.origin)' || die "Le callback OIDC silencieux servi par le frontend est incomplet."
   for header in "Strict-Transport-Security:" "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin"; do
     printf '%s' "$edge_headers" | grep -iq "$header" || die "En-tête de sécurité absent de la réponse Traefik : $header"
   done
