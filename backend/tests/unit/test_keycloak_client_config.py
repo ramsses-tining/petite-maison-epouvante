@@ -411,7 +411,7 @@ def test_configure_client_uses_private_admin_url_when_public_oidc_uses_traefik(
     ]
     calls = _patch_client_bootstrap(monkeypatch, responses)
     arguments = _configure_client_arguments()
-    arguments["keycloak_public_url"] = "https://codespace-8443.app.github.dev"
+    arguments["keycloak_public_url"] = "https://codespace-18765.app.github.dev"
     arguments["keycloak_admin_url"] = "https://codespace-8081.app.github.dev"
 
     config.configure_client(**arguments)
