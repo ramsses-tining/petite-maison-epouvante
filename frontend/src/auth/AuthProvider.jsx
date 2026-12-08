@@ -8,7 +8,7 @@ import {
 } from "react";
 import Keycloak from "keycloak-js";
 
-const configuredFrontendUrl = (import.meta.env.VITE_FRONTEND_PUBLIC_URL || "").replace(/\\/+$/, "");
+const configuredFrontendUrl = (import.meta.env.VITE_FRONTEND_PUBLIC_URL || "").replace(/\/+$/, "");
 
 function frontendOrigin() {
   if (configuredFrontendUrl) return configuredFrontendUrl;
