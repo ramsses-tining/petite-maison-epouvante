@@ -49,6 +49,7 @@ spec:
   headers:
     contentTypeNosniff: true
     customFrameOptionsValue: SAMEORIGIN
+    contentSecurityPolicy: "default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'"
     referrerPolicy: strict-origin-when-cross-origin
     permissionsPolicy: "camera=(), microphone=(), geolocation=()"
     stsSeconds: 15552000
