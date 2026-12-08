@@ -112,6 +112,8 @@ Le laboratoire réutilise le Traefik déjà installé par K3s. Le contrôleur et
 
 Dans Codespaces, le TLS navigateur est terminé par l'infrastructure GitHub avant le port-forward HTTP vers l'entrypoint `web` de Traefik. La variante auto-hébergée avec certificat présenté par Traefik est décrite dans [docs/38-traefik-entree-publique.md](38-traefik-entree-publique.md) et son overlay `deploy/k8s/overlays/edge-production`.
 
+Le port privé `18765` est le défaut retenu après un test réel dans le Codespace de recette du 8 décembre 2026 : le tunnel sur `8443` renvoyait une 404 de la passerelle Codespaces alors que `18765` servait correctement un endpoint de test. `18765` n'est pas un port réservé ou garanti par GitHub ; `PME_EDGE_PORT` permet de choisir une autre valeur si le tunnel de cet environnement rencontre à son tour une collision ou une erreur.
+
 Après le démarrage, l'URL de la boutique affichée par le script est celle du port 18765 par défaut. Le port `5173` reste réservé au mode Compose/Vite direct : le laboratoire K3d ne démarre pas de port-forward direct vers ce port. La boutique, l'API et OIDC doivent tous être ouverts depuis l'hôte Traefik `18765`. Les ports `8000`, `8081`, `3000` et `9090` restent des accès privés de diagnostic et d'administration.
 
 
