@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import httpx
 from simulate_keycloak_failed_login import (
-    describe_discovery_failure,
     ExactHostForwardedPortAuth,
     build_public_keycloak_auth,
+    describe_discovery_failure,
     request_with_public_port_auth,
 )
 
