@@ -58,7 +58,8 @@
     "18765": {
       "label": "Traefik - boutique et API (K3d)",
       "onAutoForward": "notify",
-      "visibility": "private"
+      "visibility": "private",
+      "protocol": "http"
     }
   },
   "remoteUser": "vscode"
