@@ -62,6 +62,7 @@ def check_common(documents: list[dict[str, Any]], label: str) -> None:
     silent_headers = middlewares["pme-silent-sso-headers"].get("spec", {}).get("headers", {})
     require(silent_headers.get("contentTypeNosniff") is True, f"{label}: en-tête nosniff absent du callback SSO.")
     require(silent_headers.get("customFrameOptionsValue") == "SAMEORIGIN", f"{label}: le callback SSO doit autoriser uniquement le framing same-origin.")
+    require(silent_headers.get("contentSecurityPolicy") == "default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'", f"{label}: CSP restrictive absente du callback SSO.")
     require(silent_headers.get("frameDeny") is not True, f"{label}: le callback SSO ne doit pas réactiver X-Frame-Options DENY.")
     require(
         middlewares["pme-api-strip-prefix"].get("spec", {}).get("stripPrefix", {}).get("prefixes") == ["/api"],
