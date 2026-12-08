@@ -25,6 +25,23 @@ function requiredEnvironment(name) {
   return value;
 }
 
+async function verifySilentSsoCallback() {
+  const callbackUrl = new URL("/silent-check-sso.html", FRONTEND_PUBLIC_URL);
+  const response = await fetch(callbackUrl, {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Le callback SSO silencieux est inaccessible sur ${callbackUrl} (HTTP ${response.status}).`,
+    );
+  }
+  const html = await response.text();
+  if (!html.includes("parent.postMessage(location.href, location.origin)")) {
+    throw new Error("Le callback SSO silencieux servi par le frontend est incomplet.");
+  }
+  console.log("Origine Playwright et callback SSO silencieux : même origine vérifiée.");
+}
+
 async function waitForKeycloak() {
   const discoveryUrl = `${KEYCLOAK_URL}/realms/${REALM}/.well-known/openid-configuration`;
 
@@ -176,6 +193,7 @@ async function deleteTestUsers(users) {
 
 export default async function globalSetup() {
   assertFrontendOriginMatchesBrowser();
+  await verifySilentSsoCallback();
   await waitForKeycloak();
 
   const token = await getAdminToken();
