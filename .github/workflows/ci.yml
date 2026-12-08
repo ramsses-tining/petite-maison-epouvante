@@ -623,6 +623,8 @@ jobs:
 
       - name: Tester une connexion Keycloak réelle avec Authorization Code + PKCE
         shell: bash
+        env:
+          PYTHONPATH: backend
         run: |
           if ! uv run --project backend --locked --extra dev python scripts/test_keycloak_auth_flow.py; then
             docker compose logs --no-color api
