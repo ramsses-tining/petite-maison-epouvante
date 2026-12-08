@@ -334,6 +334,13 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert 'PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT"' in k8s_script
     assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in bootstrap
     assert "VITE_FRONTEND_PUBLIC_URL" in application
+    edge_ingress = (root / "deploy/k8s/overlays/edge/ingress.yaml").read_text(encoding="utf-8")
+    edge_middlewares = (root / "deploy/k8s/overlays/edge/middlewares.yaml").read_text(encoding="utf-8")
+    assert "path: /silent-check-sso.html" in edge_ingress
+    assert "pathType: Exact" in edge_ingress
+    assert "pme-silent-sso-headers@kubernetescrd" in edge_ingress
+    assert "customFrameOptionsValue: SAMEORIGIN" in edge_middlewares
+    assert "frameDeny: true" in edge_middlewares
     assert "key: FRONTEND_PUBLIC_URL" in application
     assert "VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}" in compose
     assert "silentCheckSsoRedirectUri:" in auth_provider
