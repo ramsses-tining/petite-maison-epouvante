@@ -4,7 +4,7 @@
 
 Le laboratoire K3d réutilise le contrôleur Traefik installé et géré par K3s. Il n'installe pas un second contrôleur et ne publie pas directement les Services applicatifs comme point d'entrée principal.
 
-Le point d'entrée applicatif K3d est le port local `18765` par défaut, transféré vers le Service Traefik du namespace `kube-system`. Il peut être remplacé explicitement avec `PME_EDGE_PORT` (valeur validée entre 1024 et 65535). Les URLs de la boutique, de l'API et du fournisseur OIDC sont portées par ce même hôte. Le port `5173` reste réservé au workflow Compose/Vite direct : le script K3d ne démarre aucun port-forward frontend séparé. Les autres accès de diagnostic (8000, 8081, 3000 et 9090) restent privés.
+Le point d'entrée applicatif K3d est le port local `18765` par défaut, transféré vers le Service Traefik du namespace `kube-system`. Il peut être remplacé explicitement avec `PME_EDGE_PORT` (valeur validée entre 1024 et 65535). Les URLs de la boutique, de l'API et du fournisseur OIDC sont portées par ce même hôte. Le port `5173` reste réservé au workflow Compose/Vite direct : le script K3d ne démarre aucun port-forward frontend séparé. Les autres accès de diagnostic (8000, 8081, 3000 et 9090) restent privés. Le port 5173 est conservé pour tester la pile Compose directement ; il ne fait pas partie du parcours K3d via Traefik.
 
 **Limite importante de Codespaces :** le navigateur accède à une URL HTTPS `*.app.github.dev` et GitHub termine TLS sur son infrastructure de transfert avant de transmettre le trafic au port local. Dans le laboratoire, Traefik reçoit donc le trafic sur son entrypoint HTTP `web` et applique le routage, la limitation de débit et les en-têtes de sécurité. Le certificat présenté au navigateur est celui de Codespaces, pas un certificat provisionné par Traefik. La configuration `edge-production` décrit le chemin HTTPS direct Traefik pour un hébergement autonome ; elle nécessite un vrai nom DNS et un Secret TLS correspondant. Elle ne rend pas à elle seule toute l'application prête pour la production.
 
@@ -17,7 +17,8 @@ flowchart TD
     traefik -->|"/"| frontend["React / Vite"]
     traefik -->|"/api · stripPrefix"| api["FastAPI"]
     traefik -->|"/realms/pme et /resources"| keycloak["Keycloak · realm pme"]
-    browser -. "Ports privés de diagnostic" .-> debug["5173 · 8000 · 8081 · 3000 · 9090"]
+    browser -. "Ports privés de diagnostic" .-> debug["8000 · 8081 · 3000 · 9090"]
+    compose["Compose uniquement"] -.-> vite["5173 · Vite direct"]
     debug -.-> admin["Console Keycloak / API diagnostic / Grafana / Prometheus"]
 ```
 
