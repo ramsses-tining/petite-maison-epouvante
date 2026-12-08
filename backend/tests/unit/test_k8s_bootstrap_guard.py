@@ -313,6 +313,7 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     assert "--cacheDir" not in application
     assert 'cacheDir: "/tmp/vite"' in vite_config
 
+
 def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -> None:
     """Le navigateur K3d doit passer par Traefik, jamais par le Vite direct."""
     root = REPOSITORY_ROOT
