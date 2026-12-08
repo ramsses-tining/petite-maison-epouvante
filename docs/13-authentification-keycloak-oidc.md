@@ -157,6 +157,8 @@ Ils vérifient notamment :
 
 Le job Docker de la CI démarre également Keycloak et vérifie le document de découverte OpenID Connect ainsi que la publication d'au moins une clé JWKS.
 
+Pour les tests navigateur, l'origine `FRONTEND_PUBLIC_URL` doit être strictement identique à l'origine de `E2E_BASE_URL`. Le callback silencieux `/silent-check-sso.html` poste son résultat vers la fenêtre parente avec son origine propre ; `localhost` et `127.0.0.1` sont donc deux origines différentes, même lorsqu'ils désignent la même machine. La CI utilise `http://localhost:5173` à la fois pour Compose, `FRONTEND_PUBLIC_URL` et `E2E_BASE_URL`. Le `global-setup` Playwright refuse un décalage d'origine et vérifie que le callback statique est servi avant de lancer les parcours.
+
 Il exécute ensuite `scripts/test_keycloak_auth_flow.py` pour valider le parcours réel de bout en bout :
 
 1. créer via l'API d'administration un compte de test temporaire et lui attribuer le rôle `customer` ;
