@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import httpx
 from simulate_keycloak_failed_login import (
+    describe_discovery_failure,
     ExactHostForwardedPortAuth,
     build_public_keycloak_auth,
     request_with_public_port_auth,
-    describe_discovery_failure,
- )
+)
 
 
 class ExactHostForwardedPortAuthTests(unittest.TestCase):
