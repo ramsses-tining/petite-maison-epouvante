@@ -406,6 +406,7 @@ jobs:
             printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
           done
           echo "KEYCLOAK_PUBLIC_URL=http://localhost:8081" >> "$GITHUB_ENV"
+          echo "FRONTEND_PUBLIC_URL=http://localhost:5173" >> "$GITHUB_ENV"
 
       - name: Pré-télécharger BusyBox avec retries pour le provisionnement Keycloak
         shell: bash
