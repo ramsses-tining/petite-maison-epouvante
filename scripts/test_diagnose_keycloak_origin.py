@@ -16,14 +16,14 @@ class ForwardedPortHeadersTests(unittest.TestCase):
             "CODESPACES": "true",
             "CODESPACE_NAME": "test-codespace",
             "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev",
-            "GITHUB_TOKEN": "ghu-test-session-token",
+            "GITHUB_TOKEN": "ghu_test-session-token",
         }
 
     def test_adds_codespaces_session_token_for_exact_keycloak_host(self) -> None:
         with patch.dict(os.environ, self.environment, clear=True):
             headers = forwarded_port_headers("https://test-codespace-8081.app.github.dev")
 
-        self.assertEqual(headers, {"X-Github-Token": "ghu-test-session-token"})
+        self.assertEqual(headers, {"X-Github-Token": "ghu_test-session-token"})
 
     def test_supports_the_public_traefik_port_8443(self) -> None:
         with patch.dict(os.environ, self.environment, clear=True):
@@ -32,7 +32,7 @@ class ForwardedPortHeadersTests(unittest.TestCase):
                 expected_port=8443,
             )
 
-        self.assertEqual(headers, {"X-Github-Token": "ghu-test-session-token"})
+        self.assertEqual(headers, {"X-Github-Token": "ghu_test-session-token"})
 
     def test_rejects_a_different_codespace_host(self) -> None:
         with patch.dict(os.environ, self.environment, clear=True):
