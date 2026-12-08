@@ -4,7 +4,7 @@
 
 Le laboratoire K3d réutilise le contrôleur Traefik installé et géré par K3s. Il n'installe pas un second contrôleur et ne publie pas directement les Services applicatifs comme point d'entrée principal.
 
-Le point d'entrée applicatif est le port local 8443, transféré vers le Service Traefik du namespace `kube-system`. Les URLs principales de la boutique et du fournisseur OIDC sont donc portées par le même hôte. Les autres port-forwards (5173, 8000, 8081, 3000 et 9090) restent réservés au diagnostic et à l'administration ; Codespaces les conserve en visibilité privée.
+Le point d'entrée applicatif K3d est le port local `18765` par défaut, transféré vers le Service Traefik du namespace `kube-system`. Il peut être remplacé explicitement avec `PME_EDGE_PORT` (valeur validée entre 1024 et 65535). Les URLs de la boutique, de l'API et du fournisseur OIDC sont portées par ce même hôte. Le port `5173` reste réservé au workflow Compose/Vite direct : le script K3d ne démarre aucun port-forward frontend séparé. Les autres accès de diagnostic (8000, 8081, 3000 et 9090) restent privés.
 
 **Limite importante de Codespaces :** le navigateur accède à une URL HTTPS `*.app.github.dev` et GitHub termine TLS sur son infrastructure de transfert avant de transmettre le trafic au port local. Dans le laboratoire, Traefik reçoit donc le trafic sur son entrypoint HTTP `web` et applique le routage, la limitation de débit et les en-têtes de sécurité. Le certificat présenté au navigateur est celui de Codespaces, pas un certificat provisionné par Traefik. La configuration `edge-production` décrit le chemin HTTPS direct Traefik pour un hébergement autonome ; elle nécessite un vrai nom DNS et un Secret TLS correspondant. Elle ne rend pas à elle seule toute l'application prête pour la production.
 
@@ -12,7 +12,7 @@ Le point d'entrée applicatif est le port local 8443, transféré vers le Servic
 
 ```mermaid
 flowchart TD
-    browser["Navigateur"] -->|"HTTPS public · TLS GitHub"| codespaces["Transfert privé Codespaces · port 8443"]
+    browser["Navigateur"] -->|"HTTPS public · TLS GitHub"| codespaces["Transfert privé Codespaces · port 18765 (PME_EDGE_PORT)"]
     codespaces -->|"HTTP local · port 80"| traefik["Traefik fourni par K3s"]
     traefik -->|"/"| frontend["React / Vite"]
     traefik -->|"/api · stripPrefix"| api["FastAPI"]
@@ -27,6 +27,7 @@ flowchart TD
 | `/api` | `api:8000` | `stripPrefix /api`, en-têtes et rate limit |
 | `/realms/pme` | `keycloak:8080` | En-têtes ; seul le realm applicatif est routé |
 | `/resources` | `keycloak:8080` | Ressources statiques nécessaires au parcours OIDC |
+| `/silent-check-sso.html` | `frontend:5173` | Route exacte réservée au callback iframe ; `X-Frame-Options: SAMEORIGIN` uniquement sur ce fichier |
 
 Il n'existe pas de route Traefik vers `/admin`, `/realms/master`, le port management Keycloak 9000, PostgreSQL, Kafka, Prometheus ou Grafana. Les URL Keycloak d'administration restent accessibles uniquement via le port 8081 privé du Codespace.
 
@@ -43,7 +44,7 @@ Les Ingress sont scindés :
 - `pme-public` porte la boutique et les chemins OIDC ;
 - `pme-public-api` porte uniquement `/api` et reçoit les middlewares API.
 
-Cette séparation évite de retirer `/api` aux URLs Keycloak ou à la boutique.
+Cette séparation évite de retirer `/api` aux URLs Keycloak ou à la boutique. Le callback `silent-check-sso.html` est publié par un Ingress distinct à chemin exact et priorité explicite : le middleware standard conserve `X-Frame-Options: DENY` pour la boutique, tandis que ce seul fichier reçoit `SAMEORIGIN`, nécessaire à l'iframe de vérification silencieuse. Aucun autre chemin frontend n'est autorisé à être intégré dans une iframe.
 
 La configuration `KC_HOSTNAME_ADMIN` ne constitue pas un contrôle d'accès : Keycloak précise que les endpoints REST d'administration peuvent toujours répondre sur le hostname frontend si le reverse proxy les laisse passer. La restriction est donc réalisée par les règles de routage elles-mêmes : aucune route vers Keycloak n'existe pour `/admin` ni pour `/realms/master`. La console du laboratoire utilise le port 8081 privé ; dans une cible auto-hébergée, l'administration devra passer par un port-forward Kubernetes authentifié, un VPN ou un bastion privé, jamais par un Ingress public générique. Voir la [documentation Keycloak sur les hostnames et l'administration](https://www.keycloak.org/server/hostname).
 
@@ -85,6 +86,7 @@ La validation est intégrée à `scripts/validate_kustomize.sh` :
 - compilation des scripts de contrôle.
 
 Le démarrage du laboratoire exécute aussi une recette HTTP via Traefik :
+- disponibilité de `/silent-check-sso.html` avec le middleware same-origin dédié ;
 - disponibilité de la boutique et de la découverte OIDC ;
 - issuer OIDC attendu ;
 - présence des en-têtes de sécurité ;
@@ -103,12 +105,12 @@ Depuis la racine du dépôt :
 .local/bin/kubectl --context k3d-pme-demo -n pme-demo get ingress,middleware
 
 # Vérifier la découverte OIDC et les en-têtes par le point d'entrée local
-curl -fsS http://127.0.0.1:8443/realms/pme/.well-known/openid-configuration
-curl -sSI http://127.0.0.1:8443/
+curl -fsS http://127.0.0.1:18765/realms/pme/.well-known/openid-configuration
+curl -sSI http://127.0.0.1:18765/
 
 # Refus attendu sans Bearer
-curl -i http://127.0.0.1:8443/api/auth/me
-curl -i 'http://127.0.0.1:8443/api/admin/products?limit=100'
+curl -i http://127.0.0.1:18765/api/auth/me
+curl -i 'http://127.0.0.1:18765/api/admin/products?limit=100'
 
 # Journaux Traefik
 .local/bin/kubectl --context k3d-pme-demo -n kube-system logs deploy/traefik --tail=100
