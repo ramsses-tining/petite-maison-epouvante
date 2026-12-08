@@ -16,7 +16,7 @@ export default defineConfig({
     ["html", { outputFolder: "playwright-report", open: "never" }],
   ],
   use: {
-    baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:5173",
+    baseURL: process.env.E2E_BASE_URL || process.env.FRONTEND_PUBLIC_URL || "http://localhost:5173",
     ...devices["Desktop Chrome"],
     headless: true,
     screenshot: "only-on-failure",
