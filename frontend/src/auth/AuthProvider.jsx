@@ -8,6 +8,22 @@ import {
 } from "react";
 import Keycloak from "keycloak-js";
 
+const configuredFrontendUrl = (import.meta.env.VITE_FRONTEND_PUBLIC_URL || "").replace(/\\/+$/, "");
+
+function frontendOrigin() {
+  if (configuredFrontendUrl) return configuredFrontendUrl;
+  if (typeof window !== "undefined" && window.location?.origin) return window.location.origin;
+  return "http://localhost:5173";
+}
+
+function frontendRedirectUri() {
+  return `${frontendOrigin()}/`;
+}
+
+function silentCheckSsoRedirectUri() {
+  return `${frontendOrigin()}/silent-check-sso.html`;
+}
+
 const keycloak = new Keycloak({
   url: (import.meta.env.VITE_KEYCLOAK_URL || "http://localhost:8081").replace(/\/$/, ""),
   realm: "pme",
@@ -69,6 +85,8 @@ export function AuthProvider({ children }) {
     if (!keycloakInitPromise) {
       keycloakInitPromise = keycloak.init({
         onLoad: "check-sso",
+        silentCheckSsoRedirectUri: silentCheckSsoRedirectUri(),
+        silentCheckSsoFallback: false,
         pkceMethod: "S256",
         checkLoginIframe: false,
       });
@@ -93,11 +111,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async () => {
-    await keycloak.login({ redirectUri: window.location.origin + "/" });
+    await keycloak.login({ redirectUri: frontendRedirectUri() });
   }, []);
 
   const logout = useCallback(async () => {
-    await keycloak.logout({ redirectUri: window.location.origin + "/" });
+    await keycloak.logout({ redirectUri: frontendRedirectUri() });
   }, []);
 
   const getAccessToken = useCallback(async () => {
