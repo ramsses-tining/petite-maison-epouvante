@@ -66,7 +66,10 @@ def test_build_client_settings_uses_shared_traefik_origin_for_k3d_codespaces() -
     )
 
     assert "https://codespace-18765.app.github.dev/" in settings["redirectUris"]
-    assert "https://codespace-18765.app.github.dev/silent-check-sso.html" in settings["redirectUris"]
+    assert (
+        "https://codespace-18765.app.github.dev/silent-check-sso.html"
+        in settings["redirectUris"]
+    )
     assert "https://codespace-18765.app.github.dev" in settings["webOrigins"]
     assert all("*" not in uri for uri in settings["redirectUris"])
 
