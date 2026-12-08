@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
+import subprocess
 import sys
 from email.message import Message
 from pathlib import Path
@@ -61,8 +63,10 @@ def public_keycloak_url() -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
-def forwarded_port_headers(base_url: str) -> dict[str, str]:
-    """Authenticate HTTP requests to this Codespace's private forwarded port."""
+def forwarded_port_headers(base_url: str, *, expected_port: int = 8081) -> dict[str, str]:
+    """Authenticate requests to the exact private forwarded port of this Codespace."""
+    if not 1 <= expected_port <= 65535:
+        raise ValueError("expected_port doit être compris entre 1 et 65535.")
     codespace_name = os.environ.get("CODESPACE_NAME", "").strip()
     if not codespace_name:
         if os.environ.get("CODESPACES", "").lower() == "true":
@@ -79,20 +83,37 @@ def forwarded_port_headers(base_url: str) -> dict[str, str]:
             "Relance le diagnostic depuis le terminal du Codespace."
         )
 
-    expected_host = f"{codespace_name}-8081.{forwarding_domain}".lower()
+    expected_host = f"{codespace_name}-{expected_port}.{forwarding_domain}".lower()
     actual_host = (urlsplit(base_url).hostname or "").lower()
     if actual_host != expected_host:
         raise RuntimeError(
-            "KEYCLOAK_PUBLIC_URL ne correspond pas au port 8081 de ce Codespace. "
+            f"KEYCLOAK_PUBLIC_URL ne correspond pas au port {expected_port} de ce Codespace. "
             "Exécute bash scripts/dev-up.sh puis relance le diagnostic."
         )
 
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
+    if not token:
+        gh = shutil.which("gh")
+        if gh:
+            try:
+                result = subprocess.run(
+                    [gh, "auth", "token", "--hostname", "github.com"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                result = None
+            if result is not None and result.returncode == 0:
+                token = result.stdout.strip()
+
     if not token:
         raise RuntimeError(
-            "GITHUB_TOKEN est absent. Ce port Codespaces est privé et exige "
-            "l'en-tête X-Github-Token. Ouvre un nouveau terminal dans le Codespace "
-            "puis relance le diagnostic. Ne rends pas le port public."
+            "Aucun jeton GitHub disponible pour le port Codespaces privé. "
+            "Le script a vérifié GITHUB_TOKEN, GH_TOKEN et gh auth token. "
+            "Reconnecte le Codespace à GitHub, puis relance la commande. "
+            "Ne rends pas le port public et ne colle jamais le jeton dans le terminal."
         )
 
     return {"X-Github-Token": token}
