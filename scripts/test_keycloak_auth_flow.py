@@ -24,6 +24,8 @@ from urllib.request import Request, urlopen
 
 import httpx
 
+from app.ops.keycloak_client_config import build_client_settings
+
 TIMEOUT_SECONDS = 20
 REALM = "pme"
 CLIENT_ID = "pme-web"
@@ -268,18 +270,12 @@ def require_client_redirect_configuration(
         "lecture de la configuration du client pme-web",
     )
     representation = json.loads(representation_body)
-    expected_redirects = {
-        "http://localhost:5173/",
-        "http://127.0.0.1:5173/",
-        "http://localhost:8000/docs/oauth2-redirect",
-        "http://127.0.0.1:8000/docs/oauth2-redirect",
-    }
-    expected_origins = {
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:8000",
-        "http://127.0.0.1:8000",
-    }
+    expected_settings = build_client_settings(
+        os.environ.get("FRONTEND_PUBLIC_URL", "http://localhost:5173"),
+        os.environ.get("API_PUBLIC_URL", "http://localhost:8000"),
+    )
+    expected_redirects = set(expected_settings["redirectUris"])
+    expected_origins = set(expected_settings["webOrigins"])
     redirect_uris = set(representation.get("redirectUris", []))
     web_origins = set(representation.get("webOrigins", []))
     if redirect_uris != expected_redirects:

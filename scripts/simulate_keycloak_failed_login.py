@@ -52,7 +52,10 @@ class ExactHostForwardedPortAuth:
 
 def build_public_keycloak_auth(public_url: str) -> ExactHostForwardedPortAuth | None:
     """Use Codespaces' private-port authentication only for the public Traefik host."""
-    headers = forwarded_port_headers(public_url, expected_port=8443)
+    headers = forwarded_port_headers(
+        public_url,
+        expected_port=int(os.environ.get("PME_EDGE_PORT", "18765")),
+    )
     if not headers:
         return None
 
@@ -129,6 +132,26 @@ def request_with_public_port_auth(
                 base_headers.pop(header_name, None)
 
     raise RuntimeError(f"Trop de redirections lors de la requête OIDC (maximum {max_redirects}).")
+
+
+def describe_discovery_failure(response: httpx.Response) -> str:
+    """Describe the source of a failed OIDC discovery without exposing response bodies."""
+    details = [f"HTTP {response.status_code}"]
+    for header_name in ("content-type", "server", "x-served-by", "via"):
+        value = response.headers.get(header_name)
+        if value:
+            details.append(f"{header_name}={value}")
+
+    served_by = response.headers.get("x-served-by")
+    server = response.headers.get("server", "")
+    if served_by:
+        details.append(
+            "diagnostic=réponse identifiée par la passerelle de ports Codespaces; "
+            "vérifier le GITHUB_TOKEN de session et le transfert du port privé Traefik"
+        )
+    elif "traefik" in server.lower():
+        details.append("diagnostic=réponse Traefik; vérifier l'Ingress /realms/pme")
+    return "; ".join(details)
 
 
 def prometheus_query(prometheus_url: str, expression: str) -> float:
@@ -271,14 +294,9 @@ def main() -> int:
             public_auth=public_auth,
         )
         if discovery_response.status_code != 200:
-            hint = (
-                " Vérifie l'authentification X-Github-Token du port privé 8443."
-                if public_auth is not None
-                else ""
-            )
             raise RuntimeError(
                 "Découverte OIDC publique inaccessible "
-                f"(HTTP {discovery_response.status_code}).{hint}"
+                f"({describe_discovery_failure(discovery_response)})."
             )
         discovery = discovery_response.json()
 

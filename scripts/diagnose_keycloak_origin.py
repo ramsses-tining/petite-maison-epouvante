@@ -11,8 +11,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import shutil
-import subprocess
 import sys
 from email.message import Message
 from pathlib import Path
@@ -91,29 +89,24 @@ def forwarded_port_headers(base_url: str, *, expected_port: int = 8081) -> dict[
             "Exécute bash scripts/dev-up.sh puis relance le diagnostic."
         )
 
-    token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
-    if not token:
-        gh = shutil.which("gh")
-        if gh:
-            try:
-                result = subprocess.run(
-                    [gh, "auth", "token", "--hostname", "github.com"],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
-            except (OSError, subprocess.TimeoutExpired):
-                result = None
-            if result is not None and result.returncode == 0:
-                token = result.stdout.strip()
-
+    # Les tunnels privés Codespaces exigent le jeton de session GITHUB_TOKEN
+    # (ghu_...). GH_TOKEN et gh auth token sont des identifiants GitHub CLI/API
+    # et ne remplacent pas le jeton éphémère d'accès au tunnel.
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
     if not token:
         raise RuntimeError(
-            "Aucun jeton GitHub disponible pour le port Codespaces privé. "
-            "Le script a vérifié GITHUB_TOKEN, GH_TOKEN et gh auth token. "
-            "Reconnecte le Codespace à GitHub, puis relance la commande. "
+            "GITHUB_TOKEN est absent. Le port transféré privé exige le jeton "
+            "éphémère de cette session Codespaces. Vérifie que tu exécutes ce "
+            "script dans le terminal du Codespace et que le port 8081 est bien "
+            "transféré. GH_TOKEN et gh auth token ne remplacent pas ce jeton. "
             "Ne rends pas le port public et ne colle jamais le jeton dans le terminal."
+        )
+    if not token.startswith("ghu_"):
+        raise RuntimeError(
+            "GITHUB_TOKEN est présent mais ne correspond pas au format du jeton "
+            "de session Codespaces attendu (préfixe ghu_). Le script refuse "
+            "d'utiliser un jeton GitHub CLI/API pour le tunnel privé. "
+            "Ne colle jamais le jeton dans le terminal."
         )
 
     return {"X-Github-Token": token}

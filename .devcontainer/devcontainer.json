@@ -27,7 +27,7 @@
     5173,
     3000,
     9090,
-    8443
+    18765
   ],
   "portsAttributes": {
     "3000": {
@@ -36,7 +36,7 @@
       "visibility": "private"
     },
     "5173": {
-      "label": "Boutique React",
+      "label": "Vite direct - Compose uniquement",
       "onAutoForward": "notify",
       "visibility": "private"
     },
@@ -55,10 +55,11 @@
       "onAutoForward": "notify",
       "visibility": "private"
     },
-    "8443": {
-      "label": "Traefik - entrée boutique et API",
+    "18765": {
+      "label": "Traefik - boutique et API (K3d)",
       "onAutoForward": "notify",
-      "visibility": "private"
+      "visibility": "private",
+      "protocol": "http"
     }
   },
   "remoteUser": "vscode"

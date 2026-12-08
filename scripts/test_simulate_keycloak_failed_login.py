@@ -11,13 +11,14 @@ import httpx
 from simulate_keycloak_failed_login import (
     ExactHostForwardedPortAuth,
     build_public_keycloak_auth,
+    describe_discovery_failure,
     request_with_public_port_auth,
 )
 
 
 class ExactHostForwardedPortAuthTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.host = "test-codespace-8443.app.github.dev"
+        self.host = "test-codespace-18765.app.github.dev"
         self.auth = ExactHostForwardedPortAuth(
             self.host,
             {"X-Github-Token": "never-print-this-token"},
@@ -87,7 +88,7 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
             "CODESPACES": "true",
             "CODESPACE_NAME": "test-codespace",
             "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev",
-            "GITHUB_TOKEN": "test-token",
+            "GITHUB_TOKEN": "ghu_test-session-token",
         }
         with patch.dict(os.environ, environment, clear=True):
             auth = build_public_keycloak_auth(f"https://{self.host}")
@@ -95,6 +96,31 @@ class ExactHostForwardedPortAuthTests(unittest.TestCase):
         self.assertIsInstance(auth, ExactHostForwardedPortAuth)
         assert isinstance(auth, ExactHostForwardedPortAuth)
         self.assertEqual(auth.host, self.host)
+
+    def test_identifies_a_codespaces_gateway_404_without_printing_body(self) -> None:
+        response = httpx.Response(
+            404,
+            headers={
+                "content-type": "text/html",
+                "server": "github.com",
+                "x-served-by": "tunnels-prod-rel-region-cluster",
+            },
+            text="<html>private tunnel error with session details</html>",
+        )
+
+        details = describe_discovery_failure(response)
+
+        self.assertIn("HTTP 404", details)
+        self.assertIn("x-served-by=tunnels-prod-rel-region-cluster", details)
+        self.assertIn("passerelle de ports Codespaces", details)
+        self.assertNotIn("session details", details)
+
+    def test_identifies_a_traefik_404(self) -> None:
+        response = httpx.Response(404, headers={"server": "Traefik"})
+
+        details = describe_discovery_failure(response)
+
+        self.assertIn("réponse Traefik", details)
 
     def test_local_execution_needs_no_codespaces_authentication(self) -> None:
         with patch.dict(os.environ, {}, clear=True):

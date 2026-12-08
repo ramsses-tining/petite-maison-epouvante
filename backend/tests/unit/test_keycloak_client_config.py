@@ -40,9 +40,12 @@ def test_build_client_settings_uses_exact_codespaces_redirect_uris() -> None:
     assert settings["redirectUris"] == [
         "http://localhost:5173/",
         "http://127.0.0.1:5173/",
+        "http://localhost:5173/silent-check-sso.html",
+        "http://127.0.0.1:5173/silent-check-sso.html",
         "http://localhost:8000/docs/oauth2-redirect",
         "http://127.0.0.1:8000/docs/oauth2-redirect",
         "https://codespace-5173.app.github.dev/",
+        "https://codespace-5173.app.github.dev/silent-check-sso.html",
         "https://codespace-8000.app.github.dev/docs/oauth2-redirect",
     ]
     assert settings["webOrigins"] == [
@@ -51,6 +54,34 @@ def test_build_client_settings_uses_exact_codespaces_redirect_uris() -> None:
         "http://localhost:8000",
         "http://127.0.0.1:8000",
         "https://codespace-5173.app.github.dev",
+        "https://codespace-8000.app.github.dev",
+    ]
+    assert all("*" not in uri for uri in settings["redirectUris"])
+
+
+def test_build_client_settings_uses_shared_traefik_origin_for_k3d_codespaces() -> None:
+    settings = build_client_settings(
+        "https://codespace-18765.app.github.dev",
+        "https://codespace-8000.app.github.dev",
+    )
+
+    assert settings["redirectUris"] == [
+        "http://localhost:5173/",
+        "http://127.0.0.1:5173/",
+        "http://localhost:5173/silent-check-sso.html",
+        "http://127.0.0.1:5173/silent-check-sso.html",
+        "http://localhost:8000/docs/oauth2-redirect",
+        "http://127.0.0.1:8000/docs/oauth2-redirect",
+        "https://codespace-18765.app.github.dev/",
+        "https://codespace-18765.app.github.dev/silent-check-sso.html",
+        "https://codespace-8000.app.github.dev/docs/oauth2-redirect",
+    ]
+    assert settings["webOrigins"] == [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "https://codespace-18765.app.github.dev",
         "https://codespace-8000.app.github.dev",
     ]
     assert all("*" not in uri for uri in settings["redirectUris"])
@@ -408,7 +439,7 @@ def test_configure_client_uses_private_admin_url_when_public_oidc_uses_traefik(
     ]
     calls = _patch_client_bootstrap(monkeypatch, responses)
     arguments = _configure_client_arguments()
-    arguments["keycloak_public_url"] = "https://codespace-8443.app.github.dev"
+    arguments["keycloak_public_url"] = "https://codespace-18765.app.github.dev"
     arguments["keycloak_admin_url"] = "https://codespace-8081.app.github.dev"
 
     config.configure_client(**arguments)

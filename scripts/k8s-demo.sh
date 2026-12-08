@@ -16,6 +16,12 @@ K3S_IMAGE="rancher/k3s:v1.36.7-k3s1"
 KUBECTL_VERSION="v1.36.7"
 API_IMAGE="petite-maison-epouvante-api:0.1.0"
 FRONTEND_IMAGE="petite-maison-epouvante-frontend:0.1.0"
+EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"
+
+if [[ ! "$EDGE_LOCAL_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( EDGE_LOCAL_PORT < 1024 || EDGE_LOCAL_PORT > 65535 )); then
+  echo "PME_EDGE_PORT doit être un port TCP entre 1024 et 65535 (valeur reçue : $EDGE_LOCAL_PORT)." >&2
+  exit 2
+fi
 
 if [[ ! "$K3D_AGENTS" =~ ^[1-9][0-9]*$ ]]; then
   echo "PME_K3D_AGENTS doit être un entier positif (valeur reçue : $K3D_AGENTS)." >&2
@@ -49,6 +55,7 @@ Laboratoire Kubernetes PME — un seul cluster K3d multi-nœuds
   bash scripts/k8s-demo.sh help     Affiche cette aide
 
 Topologie Codespaces par défaut : 3 serveurs K3s/etcd et 3 agents.
+Entrée navigateur Traefik : port privé ${PME_EDGE_PORT:-18765} (modifiable via PME_EDGE_PORT).
 Pour la CI à ressources limitées, PME_K3D_AGENTS peut réduire le nombre d’agents.
 
 Un autre contexte local peut être choisi avec PME_KUBE_CONTEXT, à condition
@@ -434,7 +441,7 @@ wait_for_k3d_containerd() {
   for attempt in {1..30}; do
     all_ready="true"
     while IFS= read -r node; do
-      if ! docker exec "$node" /bin/ctr \\
+      if ! docker exec "$node" /bin/ctr \
         --address /run/k3s/containerd/containerd.sock version >/dev/null 2>&1; then
         all_ready="false"
         break
@@ -549,7 +556,7 @@ verify_catalogue_and_stock() {
   availability="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
   printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); q=a.get("quantity"); assert isinstance(q,int) and q>=0 and a.get("available") is (q>0), f"Disponibilité incohérente : {a!r}"; print("Disponibilité vérifiée (stock Paris : %s, disponible=%s)." % (q, a.get("available")))'
 
-  curl --fail --silent --show-error "http://127.0.0.1:5173/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
+  curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
 }
 
 seed_observability_metrics() {
@@ -629,6 +636,10 @@ PY
     # Les opérations d'administration restent sur le port-forward interne.
     keycloak_public_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
       -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+    public_frontend_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
+      -o jsonpath='{.data.FRONTEND_PUBLIC_URL}')"
+    public_api_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls \
+      -o jsonpath='{.data.API_PUBLIC_URL}')"
     case "$keycloak_public_url" in
       http://*|https://*) ;;
       *) die "URL OIDC publique absente ou invalide dans le ConfigMap pme-public-urls." ;;
@@ -637,10 +648,14 @@ PY
     log "URL OIDC publique détectée pour la sonde : $keycloak_public_url"
     log "Simulation d'une authentification refusée et d'un accès API anonyme"
     KEYCLOAK_ADMIN_PASSWORD="$keycloak_password" \
+      PME_EDGE_PORT="$EDGE_LOCAL_PORT" \
+      FRONTEND_PUBLIC_URL="$public_frontend_url" \
+      API_PUBLIC_URL="$public_api_url" \
       KEYCLOAK_PUBLIC_URL="$keycloak_public_url" \
       KEYCLOAK_INTERNAL_URL="http://127.0.0.1:8081" \
       API_BASE_URL="http://127.0.0.1:8000" \
       PROMETHEUS_URL="http://127.0.0.1:9090" \
+      PYTHONPATH="$ROOT_DIR/backend${PYTHONPATH:+:$PYTHONPATH}" \
       uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
 
     log "Validation des dashboards et requêtes PromQL depuis Grafana"
@@ -657,13 +672,13 @@ print_urls() {
   local frontend keycloak api grafana prometheus
   if [[ -n "${CODESPACE_NAME-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN-}" ]]; then
     local domain="$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
-    frontend="https://$CODESPACE_NAME-8443.$domain"
+    frontend="https://$CODESPACE_NAME-${EDGE_LOCAL_PORT}.$domain"
     keycloak="https://$CODESPACE_NAME-8081.$domain"
     api="https://$CODESPACE_NAME-8000.$domain"
     grafana="https://$CODESPACE_NAME-3000.$domain"
     prometheus="https://$CODESPACE_NAME-9090.$domain"
   else
-    frontend="http://localhost:8443"
+    frontend="http://localhost:${EDGE_LOCAL_PORT}"
     keycloak="http://localhost:8081"
     api="http://localhost:8000"
     grafana="http://localhost:3000"
@@ -726,7 +741,7 @@ run_up() {
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
   wait_for_traefik_addon
   build_local_application_images
-  PATH="$TOOL_BIN:$PATH" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
+  PATH="$TOOL_BIN:$PATH" PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
   log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
   kube -n "$NAMESPACE" delete job \
@@ -778,8 +793,7 @@ run_up() {
     bind_notice="0.0.0.0 (port-forward Codespaces)"
   fi
   log "Démarrage des port-forward sur $bind_notice"
-  start_port_forward edge traefik 8443 80 kube-system
-  start_port_forward frontend frontend 5173 5173
+  start_port_forward edge traefik "$EDGE_LOCAL_PORT" 80 kube-system
   start_port_forward keycloak keycloak 8081 8080
   start_port_forward api api 8000 8000
   start_port_forward grafana grafana 3000 3000
@@ -787,25 +801,30 @@ run_up() {
 
   log "Contrôles HTTP et vérification du catalogue"
   wait_http "http://127.0.0.1:8000/ready"
-  wait_http "http://127.0.0.1:5173/"
-  wait_http "http://127.0.0.1:8443/"
-  wait_http "http://127.0.0.1:8443/realms/pme/.well-known/openid-configuration"
+  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/"
+  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration"
+  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html"
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
 
   log "Vérification de l'entrée Traefik, des en-têtes et des refus d'accès"
   public_oidc_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
-  edge_discovery="$(curl --fail --silent --show-error "http://127.0.0.1:8443/realms/pme/.well-known/openid-configuration")"
+  edge_discovery="$(curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration")"
   printf '%s' "$edge_discovery" | python3 -c 'import json,sys; d=json.load(sys.stdin); expected=sys.argv[1]+"/realms/pme"; assert d.get("issuer")==expected, f"Issuer OIDC inattendu : {d.get(chr(105)+chr(115)+chr(115)+chr(117)+chr(101)+chr(114))!r}, attendu {expected!r}"; print("Issuer OIDC public confirmé derrière Traefik.")' "$public_oidc_url"
-  edge_headers="$(curl --silent --show-error --head "http://127.0.0.1:8443/")"
+  edge_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/")"
+  silent_sso_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html")"
+  printf '%s' "$silent_sso_headers" | grep -iq '^X-Frame-Options: SAMEORIGIN' || die "Le callback OIDC silencieux doit autoriser uniquement l'intégration same-origin."
+  printf '%s' "$silent_sso_headers" | grep -iq '^X-Content-Type-Options: nosniff' || die "L'en-tête nosniff est absent du callback OIDC silencieux."
+  printf '%s' "$silent_sso_headers" | grep -Fiq "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'" || die "La CSP restrictive du callback OIDC silencieux est absente."
+  curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html" | grep -Fq 'parent.postMessage(location.href, location.origin)' || die "Le callback OIDC silencieux servi par le frontend est incomplet."
   for header in "Strict-Transport-Security:" "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin"; do
     printf '%s' "$edge_headers" | grep -iq "$header" || die "En-tête de sécurité absent de la réponse Traefik : $header"
   done
-  api_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8443/api/auth/me" || true)"
+  api_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/auth/me" || true)"
   [[ "$api_denial" == "401" ]] || die "La route API via Traefik devait refuser l'accès anonyme avec HTTP 401, reçu $api_denial."
-  admin_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8443/api/admin/products?limit=100" || true)"
+  admin_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/admin/products?limit=100" || true)"
   [[ "$admin_denial" == "401" ]] || die "La route administrative API devait refuser l'accès anonyme avec HTTP 401, reçu $admin_denial."
-  admin_probe_body="$(curl --fail --silent --show-error "http://127.0.0.1:8443/admin/realms/master" || true)"
+  admin_probe_body="$(curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/admin/realms/master" || true)"
   printf '%s' "$admin_probe_body" | grep -Fq 'id="root"' || die "Le chemin Keycloak /admin ne doit pas être routé vers la console publique."
   log "Traefik : OIDC public, API protégée (401), console Keycloak non routée et en-têtes de sécurité confirmés."
 

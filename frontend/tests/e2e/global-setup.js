@@ -4,6 +4,18 @@ const KEYCLOAK_URL = (
   process.env.KEYCLOAK_PUBLIC_URL || "http://localhost:8081"
 ).replace(/\/$/, "");
 const REALM = "pme";
+const FRONTEND_PUBLIC_URL = process.env.FRONTEND_PUBLIC_URL || "http://localhost:5173";
+const E2E_BASE_URL = process.env.E2E_BASE_URL || FRONTEND_PUBLIC_URL;
+
+function assertFrontendOriginMatchesBrowser() {
+  const configuredOrigin = new URL(FRONTEND_PUBLIC_URL).origin;
+  const browserOrigin = new URL(E2E_BASE_URL).origin;
+  if (browserOrigin !== configuredOrigin) {
+    throw new Error(
+      `L'origine Playwright (${browserOrigin}) doit correspondre à FRONTEND_PUBLIC_URL (${configuredOrigin}) : le callback SSO silencieux doit rester same-origin.`,
+    );
+  }
+}
 
 function requiredEnvironment(name) {
   const value = process.env[name];
@@ -11,6 +23,23 @@ function requiredEnvironment(name) {
     throw new Error(`La variable d'environnement ${name} est obligatoire pour les tests E2E.`);
   }
   return value;
+}
+
+async function verifySilentSsoCallback() {
+  const callbackUrl = new URL("/silent-check-sso.html", FRONTEND_PUBLIC_URL);
+  const response = await fetch(callbackUrl, {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Le callback SSO silencieux est inaccessible sur ${callbackUrl} (HTTP ${response.status}).`,
+    );
+  }
+  const html = await response.text();
+  if (!html.includes("parent.postMessage(location.href, location.origin)")) {
+    throw new Error("Le callback SSO silencieux servi par le frontend est incomplet.");
+  }
+  console.log("Origine Playwright et callback SSO silencieux : même origine vérifiée.");
 }
 
 async function waitForKeycloak() {
@@ -163,6 +192,8 @@ async function deleteTestUsers(users) {
 }
 
 export default async function globalSetup() {
+  assertFrontendOriginMatchesBrowser();
+  await verifySilentSsoCallback();
   await waitForKeycloak();
 
   const token = await getAdminToken();
