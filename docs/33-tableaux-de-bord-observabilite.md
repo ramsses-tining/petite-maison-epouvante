@@ -117,7 +117,7 @@ Le déploiement ne doit pas imposer \`localhost\` au contrôle OIDC : l'émetteu
 
 La sonde utilise cette URL publique pour la découverte OIDC et le formulaire de connexion, afin que l'émetteur attendu corresponde exactement à celui annoncé par Keycloak. Les opérations d'administration Keycloak restent sur le port-forward interne \`http://127.0.0.1:8081\`. Il n'est donc pas nécessaire de définir manuellement \`KEYCLOAK_PUBLIC_URL\` avant de lancer \`bash scripts/k8s-demo.sh\`.
 
-Dans Codespaces, le port Traefik \`18765\` reste privé. La sonde ajoute l'en-tête \`X-Github-Token\` exclusivement à partir du \`GITHUB_TOKEN\` éphémère fourni par la session Codespaces (préfixe attendu \`ghu_\`). \`GH_TOKEN\` et \`gh auth token\` sont des identifiants GitHub CLI/API et ne remplacent pas le jeton d'accès du tunnel. Si \`GITHUB_TOKEN\` est absent ou n'a pas le format de session Codespaces attendu, la sonde s'arrête explicitement au lieu d'envoyer un jeton inadapté.
+Dans Codespaces, le port Traefik `18765` reste privé par défaut et peut être modifié avec `PME_EDGE_PORT`. La sonde ajoute l'en-tête `X-Github-Token` exclusivement à partir du `GITHUB_TOKEN` éphémère fourni par la session Codespaces (préfixe attendu `ghu_`). `GH_TOKEN` et `gh auth token` sont des identifiants GitHub CLI/API et ne remplacent pas le jeton d'accès du tunnel. Si `GITHUB_TOKEN` est absent ou n'a pas le format de session Codespaces attendu, la sonde s'arrête explicitement au lieu d'envoyer un jeton inadapté.
 
 L'en-tête n'est envoyé qu'au nom d'hôte HTTPS exact du port `PME_EDGE_PORT` (18765 par défaut) et n'est jamais propagé vers un autre hôte lors d'une redirection. Aucun jeton n'est affiché ni écrit sur disque. Le port ne doit pas être rendu public pour contourner ce contrôle.
 
