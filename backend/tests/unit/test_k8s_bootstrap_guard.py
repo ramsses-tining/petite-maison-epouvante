@@ -345,6 +345,7 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert "pathType: Exact" in edge_ingress
     assert "pme-silent-sso-headers@kubernetescrd" in edge_ingress
     assert "customFrameOptionsValue: SAMEORIGIN" in edge_middlewares
+    assert "frame-ancestors 'self'" in edge_middlewares
     assert "frameDeny: true" in edge_middlewares
     assert "key: FRONTEND_PUBLIC_URL" in application
     assert "VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}" in compose
