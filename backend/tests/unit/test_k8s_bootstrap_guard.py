@@ -329,6 +329,7 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert 18765 in devcontainer["forwardPorts"]
     assert 8443 not in devcontainer["forwardPorts"]
     assert devcontainer["portsAttributes"]["18765"]["visibility"] == "private"
+    assert devcontainer["portsAttributes"]["18765"]["protocol"] == "http"
     assert devcontainer["portsAttributes"]["5173"]["label"] == "Vite direct - Compose uniquement"
     assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in k8s_script
     assert 'start_port_forward edge traefik "$EDGE_LOCAL_PORT" 80 kube-system' in k8s_script
