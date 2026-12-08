@@ -53,3 +53,24 @@ spec:
                 name: api
                 port:
                   number: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pme-silent-sso
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.priority: "1000"
+    traefik.ingress.kubernetes.io/router.middlewares: pme-demo-pme-silent-sso-headers@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /silent-check-sso.html
+            pathType: Exact
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 5173
