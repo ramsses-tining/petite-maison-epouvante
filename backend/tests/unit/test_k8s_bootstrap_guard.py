@@ -316,7 +316,9 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
 def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -> None:
     """Le navigateur K3d doit passer par Traefik, jamais par le Vite direct."""
     root = REPOSITORY_ROOT
-    devcontainer = json.loads((root / ".devcontainer/devcontainer.json").read_text(encoding="utf-8"))
+    devcontainer = json.loads(
+        (root / ".devcontainer/devcontainer.json").read_text(encoding="utf-8")
+    )
     k8s_script = (root / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     bootstrap = BOOTSTRAP_SCRIPT.read_text(encoding="utf-8")
     application = (root / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
@@ -335,7 +337,9 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in bootstrap
     assert "VITE_FRONTEND_PUBLIC_URL" in application
     edge_ingress = (root / "deploy/k8s/overlays/edge/ingress.yaml").read_text(encoding="utf-8")
-    edge_middlewares = (root / "deploy/k8s/overlays/edge/middlewares.yaml").read_text(encoding="utf-8")
+    edge_middlewares = (root / "deploy/k8s/overlays/edge/middlewares.yaml").read_text(
+        encoding="utf-8"
+    )
     assert "path: /silent-check-sso.html" in edge_ingress
     assert "pathType: Exact" in edge_ingress
     assert "pme-silent-sso-headers@kubernetescrd" in edge_ingress
@@ -347,4 +351,5 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert "silentCheckSsoFallback: false" in auth_provider
     assert "frontendRedirectUri()" in auth_provider
     assert silent_callback.is_file()
-    assert "parent.postMessage(location.href, location.origin)" in silent_callback.read_text(encoding="utf-8")
+    callback_content = silent_callback.read_text(encoding="utf-8")
+    assert "parent.postMessage(location.href, location.origin)" in callback_content
