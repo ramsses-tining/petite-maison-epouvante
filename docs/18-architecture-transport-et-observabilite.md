@@ -32,7 +32,8 @@ flowchart LR
     db -.->|"postgres_exporter"| prometheus
     keycloak -.->|"Management /metrics · réseau interne"| prometheus
     prometheus --> grafana["📊 Grafana · port privé 3000"]
-    private["Ports 5173 · 8000 · 8081 · 9090 · privés"] -.-> keycloak
+    private["Ports de diagnostic privés : 8000 · 8081 · 3000 · 9090"] -.-> keycloak
+    compose["5173 · Vite direct / Compose uniquement"] -.-> frontend
     classDef client fill:#EAF3FF,stroke:#3B82F6,color:#1E3A8A;
     classDef edge fill:#FFF7E6,stroke:#D97706,color:#78350F;
     classDef app fill:#EAF7F0,stroke:#299764,color:#14532D;
