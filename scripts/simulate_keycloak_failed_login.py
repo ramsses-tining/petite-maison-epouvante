@@ -147,9 +147,7 @@ def describe_discovery_failure(response: httpx.Response) -> str:
             "vérifier le GITHUB_TOKEN de session et le transfert du port 8443"
         )
     elif "traefik" in server.lower():
-        details.append(
-            "diagnostic=réponse Traefik; vérifier l'Ingress /realms/pme"
-        )
+        details.append("diagnostic=réponse Traefik; vérifier l'Ingress /realms/pme")
     return "; ".join(details)
 
 
