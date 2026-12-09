@@ -314,7 +314,8 @@ show_diagnostics() {
   kube -n "$NAMESPACE" get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 30 || true
 
   echo
-  echo "Journaux ciblés (Keycloak, API, Prometheus, Traefik) :"
+  echo "Journaux ciblés (frontend, Keycloak, API, Prometheus, Traefik) :"
+  kube -n "$NAMESPACE" logs deployment/frontend --all-containers=true --tail=80 2>/dev/null || true
   kube -n "$NAMESPACE" logs statefulset/keycloak --all-containers=true --tail=40 2>/dev/null || true
   kube -n "$NAMESPACE" logs deployment/api --all-containers=true --tail=40 2>/dev/null || true
   kube -n "$NAMESPACE" logs deployment/prometheus --all-containers=true --tail=40 2>/dev/null || true
@@ -515,7 +516,8 @@ build_local_application_images() {
   # Le laboratoire doit tester les images du commit courant, jamais une image distante potentiellement obsolète.
   log "Construction des images API et frontend depuis la branche courante"
   docker build --tag "$API_IMAGE" --file backend/Dockerfile backend
-  docker build --tag "$FRONTEND_IMAGE" --file frontend/Dockerfile frontend
+  log "Compilation du frontend statique pour K3d (Vite n'est pas exposé en mode développement)"
+  docker build --tag "$FRONTEND_IMAGE" --file frontend/Dockerfile.k8s frontend
 
   case "$TARGET_CONTEXT" in
     k3d-*)
@@ -559,6 +561,70 @@ verify_catalogue_and_stock() {
   curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
 }
 
+verify_frontend_static_assets() {
+  local expected_keycloak_url="$1"
+  local expected_frontend_url="$2"
+  log "Vérification des fichiers React compilés servis à travers Traefik"
+  python3 - "$EDGE_LOCAL_PORT" "$expected_keycloak_url" "$expected_frontend_url" <<'PY'
+from html.parser import HTMLParser
+from urllib.request import urlopen
+import sys
+
+port, expected_keycloak, expected_frontend = sys.argv[1:]
+base = f"http://127.0.0.1:{port}"
+
+class Assets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.javascript = []
+        self.stylesheets = []
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        if tag == "script" and attrs.get("src"):
+            self.javascript.append(attrs["src"])
+        if tag == "link" and "stylesheet" in attrs.get("rel", "").split():
+            if attrs.get("href"):
+                self.stylesheets.append(attrs["href"])
+
+with urlopen(base + "/", timeout=10) as response:
+    html = response.read().decode("utf-8")
+    assert response.status == 200
+    assert 'id="root"' in html, "Le point de montage React est absent."
+    assert "/src/main.jsx" not in html, "Le frontend servi est encore le serveur Vite de développement."
+    assert "/@vite/client" not in html and "/@fs/" not in html, "Un chemin interne Vite est encore publié."
+
+parser = Assets()
+parser.feed(html)
+javascript = [item for item in parser.javascript if item.startswith("/assets/") and item.endswith(".js")]
+stylesheets = [item for item in parser.stylesheets if item.startswith("/assets/") and item.endswith(".css")]
+assert javascript, f"Aucun bundle JavaScript compilé trouvé dans index.html : {parser.javascript!r}"
+
+for asset in javascript + stylesheets:
+    with urlopen(base + asset, timeout=10) as response:
+        payload = response.read()
+        content_type = response.headers.get("Content-Type", "").lower()
+        assert response.status == 200 and payload, f"Asset vide ou inaccessible : {asset}"
+        if asset.endswith(".js"):
+            assert "javascript" in content_type, f"Mauvais Content-Type pour {asset}: {content_type}"
+            assert b"/@fs/" not in payload, f"Bundle de développement Vite détecté dans {asset}"
+        else:
+            assert "text/css" in content_type, f"Mauvais Content-Type pour {asset}: {content_type}"
+
+with urlopen(base + "/runtime-config.js", timeout=10) as response:
+    runtime_config = response.read().decode("utf-8")
+    assert response.status == 200
+    assert expected_keycloak in runtime_config, "URL Keycloak runtime différente du ConfigMap."
+    assert expected_frontend in runtime_config, "Origine frontend runtime différente du ConfigMap."
+    assert '"/api"' in runtime_config, "Base URL de l'API runtime absente."
+
+with urlopen(base + "/healthz", timeout=10) as response:
+    assert response.status == 200 and response.read().strip() == b"ok"
+
+print(f"Frontend statique vérifié : {len(javascript)} bundle(s) JS, {len(stylesheets)} feuille(s) CSS, runtime OIDC/API cohérent.")
+PY
+}
+
 seed_observability_metrics() {
   log "Génération d'un trafic de lecture contrôlé pour les graphiques API"
   for request in {1..30}; do
@@ -574,23 +640,59 @@ seed_observability_metrics() {
     kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke verify "$event_id"
   done
 
-  log "Vérification de la découverte de chaque Pod consommateur Kafka"
-  local targets_response
-  targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active")"
+  log "Vérification de la découverte de chaque Pod API et consommateur Kafka"
+  local targets_response discovery_ready="false"
+  for attempt in {1..30}; do
+    targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active" 2>/dev/null || true)"
+    if printf '%s' "$targets_response" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
+expected = {
+    "fastapi": "API",
+    "kafka-order-audit-consumer": "consommateur Kafka",
+}
+for job, label in expected.items():
+    selected = [
+        target for target in targets
+        if target.get("labels", {}).get("job") == job and target.get("health") == "up"
+    ]
+    addresses = {target.get("scrapeUrl") for target in selected}
+    if len(addresses) < 2:
+        raise SystemExit(
+            f"Prometheus doit scrapper chaque Pod {label} : "
+            f"{len(addresses)} cible(s) UP trouvée(s)."
+        )
+    print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
+' >/dev/null 2>&1; then
+      discovery_ready="true"
+      break
+    fi
+    sleep 2
+  done
+  [[ "$discovery_ready" == "true" ]] || {
+    printf '%s' "$targets_response" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
+for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommateur Kafka")):
+    selected = [
+        target for target in targets
+        if target.get("labels", {}).get("job") == job and target.get("health") == "up"
+    ]
+    addresses = {target.get("scrapeUrl") for target in selected}
+    print(f"{label} : {len(addresses)} cible(s) Prometheus UP.")
+' 2>/dev/null || true
+    die "Prometheus n'a pas découvert séparément les deux réplicas API et les deux consommateurs Kafka après 60 secondes."
+  }
   printf '%s' "$targets_response" | python3 -c '
 import json, sys
 targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
-consumer_targets = [
-    target for target in targets
-    if target.get("labels", {}).get("job") == "kafka-order-audit-consumer"
-    and target.get("health") == "up"
-]
-addresses = {target.get("scrapeUrl") for target in consumer_targets}
-if len(addresses) < 2:
-    raise SystemExit(
-        f"Prometheus doit scrapper chaque Pod consommateur : {len(addresses)} cible(s) UP trouvée(s)."
-    )
-print(f"Prometheus scrappe {len(addresses)} Pods consommateurs Kafka séparément.")
+for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommateur Kafka")):
+    selected = [
+        target for target in targets
+        if target.get("labels", {}).get("job") == job and target.get("health") == "up"
+    ]
+    addresses = {target.get("scrapeUrl") for target in selected}
+    print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
 '
 
   log "Attente du scrape Prometheus des cinq événements Kafka"
@@ -802,6 +904,8 @@ run_up() {
   log "Contrôles HTTP et vérification du catalogue"
   wait_http "http://127.0.0.1:8000/ready"
   wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/"
+  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/runtime-config.js"
+  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/healthz"
   wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration"
   wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html"
   wait_http "http://127.0.0.1:3000/api/health"
@@ -809,6 +913,8 @@ run_up() {
 
   log "Vérification de l'entrée Traefik, des en-têtes et des refus d'accès"
   public_oidc_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+  public_frontend_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.FRONTEND_PUBLIC_URL}')"
+  verify_frontend_static_assets "$public_oidc_url" "$public_frontend_url"
   edge_discovery="$(curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration")"
   printf '%s' "$edge_discovery" | python3 -c 'import json,sys; d=json.load(sys.stdin); expected=sys.argv[1]+"/realms/pme"; assert d.get("issuer")==expected, f"Issuer OIDC inattendu : {d.get(chr(105)+chr(115)+chr(115)+chr(117)+chr(101)+chr(114))!r}, attendu {expected!r}"; print("Issuer OIDC public confirmé derrière Traefik.")' "$public_oidc_url"
   edge_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/")"

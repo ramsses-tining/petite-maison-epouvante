@@ -73,7 +73,7 @@ Le script :
 4. applique les labels de rôles et les trois zones de laboratoire ;
 5. vérifie la version Kubernetes 1.36.x, le contrôle etcd `/readyz` et les CRD Traefik ;
 6. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ;
-7. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les métriques, le catalogue et le placement des Pods ;
+7. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les bundles JavaScript/CSS issus de `dist/`, `/runtime-config.js`, les métriques, le catalogue et le placement des Pods ;
 8. ouvre le point d'entrée Traefik sur le port privé 18765 (configurable avec `PME_EDGE_PORT`) ainsi que les ports de diagnostic Codespaces en visibilité privée.
 
 Vérifier la topologie :
@@ -108,13 +108,13 @@ python3 scripts/check_k3d_lab_topology.py \
 
 ## Point d'entrée Traefik et accès administratifs
 
-Le laboratoire réutilise le Traefik déjà installé par K3s. Le contrôleur et ses CRD sont créés de manière asynchrone après le démarrage du serveur K3s ; le script attend leur disponibilité (jusqu'à cinq minutes) avant d'appliquer les Ingress et les middlewares. La boutique et OIDC utilisent le même hôte du port 18765 : `/` vers React, `/api` vers FastAPI avec `stripPrefix`, `/realms/pme` + `/resources` vers Keycloak. Le callback iframe `/silent-check-sso.html` est publié sur un Ingress séparé à chemin exact avec l'en-tête `X-Frame-Options: SAMEORIGIN` ; les autres routes conservent `DENY`. Le port 8081 garde la console Keycloak en accès privé ; Grafana et Prometheus restent également privés. Le chemin Keycloak `/admin` n'est pas routé par l'Ingress public.
+Le laboratoire réutilise le Traefik déjà installé par K3s. Le contrôleur et ses CRD sont créés de manière asynchrone après le démarrage du serveur K3s ; le script attend leur disponibilité (jusqu'à cinq minutes) avant d'appliquer les Ingress et les middlewares. La boutique et OIDC utilisent le même hôte du port 18765 : `/` vers le build React statique servi par le conteneur frontend, `/api` vers FastAPI avec `stripPrefix`, `/realms/pme` + `/resources` vers Keycloak. Le callback iframe `/silent-check-sso.html` est publié sur un Ingress séparé à chemin exact avec l'en-tête `X-Frame-Options: SAMEORIGIN` ; les autres routes conservent `DENY`. Le port 8081 garde la console Keycloak en accès privé ; Grafana et Prometheus restent également privés. Le chemin Keycloak `/admin` n'est pas routé par l'Ingress public.
 
 Dans Codespaces, le TLS navigateur est terminé par l'infrastructure GitHub avant le port-forward HTTP vers l'entrypoint `web` de Traefik. La variante auto-hébergée avec certificat présenté par Traefik est décrite dans [docs/38-traefik-entree-publique.md](38-traefik-entree-publique.md) et son overlay `deploy/k8s/overlays/edge-production`.
 
 Le port privé `18765` est le défaut retenu après un test réel dans le Codespace de recette du 8 décembre 2026 : le tunnel sur `8443` renvoyait une 404 de la passerelle Codespaces alors que `18765` servait correctement un endpoint de test. `18765` n'est pas un port réservé ou garanti par GitHub ; `PME_EDGE_PORT` permet de choisir une autre valeur si le tunnel de cet environnement rencontre à son tour une collision ou une erreur.
 
-Après le démarrage, l'URL de la boutique affichée par le script est celle du port 18765 par défaut. Le port `5173` reste réservé au mode Compose/Vite direct : le laboratoire K3d ne démarre pas de port-forward direct vers ce port. La boutique, l'API et OIDC doivent tous être ouverts depuis l'hôte Traefik `18765`. Les ports `8000`, `8081`, `3000` et `9090` restent des accès privés de diagnostic et d'administration.
+Après le démarrage, l'URL de la boutique affichée par le script est celle du port 18765 par défaut. Le port `5173` reste réservé au mode Compose/Vite direct : le laboratoire K3d ne démarre pas de port-forward direct vers ce port. La boutique, l'API et OIDC doivent tous être ouverts depuis l'hôte Traefik `18765`. Dans K3d, l'image `frontend/Dockerfile.k8s` compile React pendant la construction de l'image puis sert `dist/` avec un serveur Node minimal ; le serveur Vite de développement du `frontend/Dockerfile` reste réservé à Compose sur le port 5173. Les paramètres Keycloak, l'origine frontend et la base API sont injectés par `/runtime-config.js` au démarrage, pour suivre l'URL transférée du Codespace sans reconstruire le bundle. Le contrôle final du script vérifie aussi que les bundles JS/CSS répondent correctement à travers Traefik et qu'aucune URL interne de développement Vite (`/@fs/...`) n'est publiée. Les ports `8000`, `8081`, `3000` et `9090` restent des accès privés de diagnostic et d'administration.
 
 
 

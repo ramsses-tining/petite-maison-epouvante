@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/k3d-runtime-validation.yml"
       - "deploy/k8s/**"
+      - "frontend/**"
       - "scripts/k8s-demo.sh"
       - "scripts/check_k3d_lab_topology.py"
       - "scripts/test_k3d_control_plane_failover.sh"
@@ -16,12 +17,20 @@ on:
       - "infra/observability/grafana/dashboards/**"
       - "backend/app/services/demo_seed.py"
       - "backend/app/seed_demo.py"
+      - "frontend/Dockerfile.k8s"
+      - "frontend/server.mjs"
+      - "frontend/index.html"
+      - "frontend/public/runtime-config.js"
+      - "frontend/src/auth/AuthProvider.jsx"
+      - "frontend/src/api/client.js"
+      - "scripts/check_frontend_container.py"
   push:
     branches:
       - develop
     paths:
       - ".github/workflows/k3d-runtime-validation.yml"
       - "deploy/k8s/**"
+      - "frontend/**"
       - "scripts/k8s-demo.sh"
       - "scripts/check_k3d_lab_topology.py"
       - "scripts/test_k3d_control_plane_failover.sh"
@@ -31,6 +40,13 @@ on:
       - "infra/observability/grafana/dashboards/**"
       - "backend/app/services/demo_seed.py"
       - "backend/app/seed_demo.py"
+      - "frontend/Dockerfile.k8s"
+      - "frontend/server.mjs"
+      - "frontend/index.html"
+      - "frontend/public/runtime-config.js"
+      - "frontend/src/auth/AuthProvider.jsx"
+      - "frontend/src/api/client.js"
+      - "scripts/check_frontend_container.py"
 
 permissions:
   contents: read

@@ -8,7 +8,7 @@ Ce document décrit comment le dépôt **La Petite Maison de l'Épouvante** est 
 
 | Composant | Port | Rôle |
 |---|---:|---|
-| Frontend React / Vite | 5173 | Boutique, catalogue et parcours client |
+| Frontend Compose / Vite | 5173 | Boutique, catalogue et parcours client en développement |
 | API FastAPI | 8000 | API métier, authentification JWT et Swagger sur `/docs` |
 | Keycloak 26.8.2 | 8081 | Fournisseur OpenID Connect et console d'administration |
 | PostgreSQL 18.7 | 5432 | Données métier |
@@ -129,7 +129,7 @@ L'issuer doit reprendre exactement le domaine public du port 8081 et finir par `
 
 Dans l'onglet **Ports** de Codespaces, ouvrir les ports privés :
 
-- **5173** : boutique React ;
+- **5173** : boutique React du mode Compose/Vite direct ; pour le laboratoire K3d, utiliser exclusivement le port Traefik transféré 18765 ;
 - **8081** : Keycloak et console d'administration ;
 - **8000** : API FastAPI et Swagger (`/docs`) ;
 - **3000** : Grafana ;
@@ -264,7 +264,7 @@ docker compose stop grafana prometheus postgres-exporter
 
 L'environnement actuel est un prototype de développement : Keycloak est démarré en mode développement, les ports sont transférés par Codespaces, les secrets sont conservés dans un fichier local `.env`, et les services sont démarrés via Compose.
 
-Une mise en production demanderait notamment une VM et un domaine DNS contrôlés, un reverse proxy avec TLS public géré, un frontend construit pour la production (sans serveur Vite de développement), un démarrage Keycloak en mode production avec PostgreSQL, une gestion centralisée des secrets, des sauvegardes/restaurations PostgreSQL et Keycloak, une politique de mise à jour des images et un déploiement Compose contrôlé avec rollback. La publication GHCR ne livre pas ces éléments. Le déploiement mono-hôte léger est suivi dans [l'issue #93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93). Le mTLS reste optionnel et son besoin sera réévalué dans [l'issue #57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57). Aucun de ces éléments ne doit être considéré comme livré par `scripts/dev-up.sh`.
+Une mise en production demanderait notamment une VM et un domaine DNS contrôlés, un reverse proxy avec TLS public géré, une image frontend statique publiée et épinglée par digest pour l'environnement hébergé (le laboratoire K3d possède déjà son image statique dédiée), un démarrage Keycloak en mode production avec PostgreSQL, une gestion centralisée des secrets, des sauvegardes/restaurations PostgreSQL et Keycloak, une politique de mise à jour des images et un déploiement Compose contrôlé avec rollback. La publication GHCR ne livre pas ces éléments. Le déploiement mono-hôte léger est suivi dans [l'issue #93](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93). Le mTLS reste optionnel et son besoin sera réévalué dans [l'issue #57](https://github.com/ramsses-tining/petite-maison-epouvante/issues/57). Aucun de ces éléments ne doit être considéré comme livré par `scripts/dev-up.sh`.
 
 
 ## 11. Profil Kafka local et relais Outbox

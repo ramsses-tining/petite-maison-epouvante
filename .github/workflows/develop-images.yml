@@ -127,7 +127,7 @@ jobs:
             dockerfile: ./backend/Dockerfile
           - component: frontend
             context: ./frontend
-            dockerfile: ./frontend/Dockerfile
+            dockerfile: ./frontend/Dockerfile.k8s
           - component: postgres
             context: ./infra/postgres
             dockerfile: ./infra/postgres/Dockerfile

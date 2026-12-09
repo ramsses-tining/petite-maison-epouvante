@@ -1,0 +1,38 @@
+# Build a static React application for the K3d/Traefik entrypoint.
+# Compose keeps using Dockerfile for the Vite development server.
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
+
+WORKDIR /app
+RUN chown -R node:node /app
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY --chown=node:node . .
+RUN npm run build
+
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS runtime
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=5173
+
+# Conserver les correctifs Debian/OpenSSL épinglés du conteneur frontend Compose.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libzstd1=1.5.7+dfsg-1+deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node server.mjs ./server.mjs
+
+# Keep the Node runtime only; the static server uses built-in modules.
+USER root
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /home/node/.npm
+USER node
+
+EXPOSE 5173
+CMD ["node", "server.mjs"]
