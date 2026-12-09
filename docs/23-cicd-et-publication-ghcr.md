@@ -56,7 +56,7 @@ Les cinq composants applicatifs sont publiés dans les packages GHCR suivants. L
 | Composant | Image GHCR |
 |---|---|
 | API FastAPI | `ghcr.io/ramsses-tining/petite-maison-epouvante-api` |
-| Frontend React/Vite | `ghcr.io/ramsses-tining/petite-maison-epouvante-frontend` |
+| Frontend React (build statique K3d, Vite direct pour Compose) | `ghcr.io/ramsses-tining/petite-maison-epouvante-frontend` |
 | PostgreSQL | `ghcr.io/ramsses-tining/petite-maison-epouvante-postgres` |
 | Keycloak | `ghcr.io/ramsses-tining/petite-maison-epouvante-keycloak` |
 | Grafana | `ghcr.io/ramsses-tining/petite-maison-epouvante-grafana` |
@@ -142,7 +142,7 @@ Les images construisent une SBOM BuildKit (`sbom: true`) et une provenance (`pro
 
 Les images représentent les Dockerfiles actuels du prototype Compose. Elles ne constituent pas encore une pile de production prête à exposer :
 
-- le frontend s'appuie toujours sur le serveur de développement Vite ;
+- Compose conserve le serveur Vite de développement ; l'image frontend publiée pour le laboratoire K3d est construite depuis `frontend/Dockerfile.k8s` et sert le build statique. Cela ne suffit pas à qualifier l'ensemble des services de production ;
 - Keycloak démarre avec `start-dev` et son stockage H2 local ;
 - la stratégie de PostgreSQL persistant, les sauvegardes et la restauration en environnement hébergé restent à mettre en place ;
 - aucun domaine DNS, certificat public, gestionnaire de secrets ni environnement hébergé n'est défini ;
