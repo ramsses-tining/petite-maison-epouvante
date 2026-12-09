@@ -3,7 +3,7 @@
 # plugin. Keep that plugin, but remove unrelated bundled datasource binaries:
 # this project uses Prometheus only and does not need Loki, Tempo, SQL, Jaeger, etc.
 
-FROM grafana/grafana:13.3.2-distroless@sha256:d9425e704fa9dff189966b827fbc9b63befc5b443999c7b82193f1b1a73c74f7 AS upstream
+FROM grafana/grafana:13.4.0-distroless@sha256:c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c AS upstream
 
 # Use a pinned, temporary BusyBox stage to prune unused bundled plugins.
 # BusyBox is not copied into the final runtime image.
