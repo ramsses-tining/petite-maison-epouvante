@@ -89,6 +89,8 @@ def check_image_and_runtime() -> None:
 
     require("RUN npm run build" in dockerfile, "L'image K3d doit compiler le frontend avec npm run build.")
     for package_pin in (
+        "libc-bin=2.41-12+deb13u6",
+        "libc6=2.41-12+deb13u6",
         "libzstd1=1.5.7+dfsg-1+deb13u1",
         "libssl3t64=3.5.10-1~deb13u1",
         "openssl-provider-legacy=3.5.10-1~deb13u1",
