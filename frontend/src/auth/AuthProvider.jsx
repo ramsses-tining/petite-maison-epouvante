@@ -15,7 +15,7 @@ const configuredFrontendUrl = (
   runtimeConfig.frontendPublicUrl ||
   import.meta.env.VITE_FRONTEND_PUBLIC_URL ||
   ""
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
 const configuredKeycloakUrl = (
   runtimeConfig.keycloakUrl ||
   import.meta.env.VITE_KEYCLOAK_URL ||
@@ -86,8 +86,8 @@ function readUsername() {
 function describeInitializationError(error) {
   const rawMessage = error instanceof Error ? error.message : "";
   const safeMessage = rawMessage
-    .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[URL OIDC]")
-    .replace(/[\\r\\n]+/g, " ")
+    .replace(/https?:\/\/[^\s"'<>]+/g, "[URL OIDC]")
+    .replace(/[\r\n]+/g, " ")
     .trim()
     .slice(0, 140);
 
