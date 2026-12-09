@@ -20,7 +20,7 @@ const configuredKeycloakUrl = (
   runtimeConfig.keycloakUrl ||
   import.meta.env.VITE_KEYCLOAK_URL ||
   "http://localhost:8081"
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
 
 function frontendOrigin() {
   if (configuredFrontendUrl) return configuredFrontendUrl;
