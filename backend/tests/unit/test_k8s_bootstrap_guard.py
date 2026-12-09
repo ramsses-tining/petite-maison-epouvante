@@ -211,9 +211,7 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     prometheus_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
         encoding="utf-8"
     )
-    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(
-        encoding="utf-8"
-    )
+    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
     k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     postgres_exporter = (REPOSITORY_ROOT / "deploy/k8s/base/postgres-exporter.yaml").read_text(
         encoding="utf-8"
