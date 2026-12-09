@@ -28,7 +28,7 @@ flowchart LR
     traefik -->|"/realms/pme et /resources"| keycloak["🪪 Keycloak · realm pme"]
     api -->|"JWKS · HTTP interne"| keycloak
     api -->|"PostgreSQL · pas de TLS explicite"| db[("🗄️ PostgreSQL")]
-    api -.->|"Métriques · réseau interne"| prometheus["📈 Prometheus"]
+    api -.->|"Métriques par Pod · Service headless + DNS-SD"| prometheus["📈 Prometheus"]
     db -.->|"postgres_exporter"| prometheus
     keycloak -.->|"Management /metrics · réseau interne"| prometheus
     prometheus --> grafana["📊 Grafana · port privé 3000"]
@@ -45,6 +45,8 @@ flowchart LR
     class db data;
     class prometheus,grafana,private monitoring;
 ```
+
+Le job Prometheus `fastapi` découvre désormais chaque réplique API via le Service headless `api-headless`, comme le job Kafka découvre chaque consommateur via `order-audit-consumer-headless`. Les compteurs de processus sont ainsi agrégés sans dépendre de la répartition aléatoire du Service ClusterIP.
 
 ### 2. Cible HTTPS public et réseau interne Compose
 
