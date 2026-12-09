@@ -314,7 +314,7 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     # K3d must serve a production build; Vite's cache remains only for Compose.
     assert '--configLoader", "native' not in application
     assert "node_modules/vite/bin/vite.js" not in application
-    assert "cacheDir: \"/tmp/vite\"" in vite_config
+    assert 'cacheDir: "/tmp/vite"' in vite_config
     assert "RUN npm run build" in frontend_dockerfile
     assert 'CMD ["node", "server.mjs"]' in frontend_dockerfile
     assert 'if (pathname === "/healthz")' in frontend_server
