@@ -930,8 +930,8 @@ run_up() {
   [[ "$api_denial" == "401" ]] || die "La route API via Traefik devait refuser l'accès anonyme avec HTTP 401, reçu $api_denial."
   admin_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/admin/products?limit=100" || true)"
   [[ "$admin_denial" == "401" ]] || die "La route administrative API devait refuser l'accès anonyme avec HTTP 401, reçu $admin_denial."
-  admin_probe_body="$(curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/admin/realms/master" || true)"
-  printf '%s' "$admin_probe_body" | grep -Fq 'id="root"' || die "Le chemin Keycloak /admin ne doit pas être routé vers la console publique."
+  admin_console_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/admin/realms/master" || true)"
+  [[ "$admin_console_code" == "404" ]] || die "Le chemin Keycloak /admin doit rester non routé par Traefik (HTTP 404 attendu, reçu $admin_console_code)."
   log "Traefik : OIDC public, API protégée (401), console Keycloak non routée et en-têtes de sécurité confirmés."
 
   log "Vérification des cibles Prometheus, de PostgreSQL et des alertes"
