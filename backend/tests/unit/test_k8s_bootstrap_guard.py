@@ -293,6 +293,8 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
     application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
     vite_config = (REPOSITORY_ROOT / "frontend/vite.config.js").read_text(encoding="utf-8")
+    frontend_dockerfile = (REPOSITORY_ROOT / "frontend/Dockerfile.k8s").read_text(encoding="utf-8")
+    frontend_server = (REPOSITORY_ROOT / "frontend/server.mjs").read_text(encoding="utf-8")
 
     assert "name: prepare-quarkus-cache" in keycloak
     assert "cp -R /opt/keycloak/lib/quarkus/." in keycloak
@@ -309,9 +311,16 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     assert "kafka-broker-api-versions.sh" not in kafka
     assert "readOnlyRootFilesystem: true" in kafka
 
-    assert '--configLoader", "native' in application
-    assert "--cacheDir" not in application
-    assert 'cacheDir: "/tmp/vite"' in vite_config
+    # K3d must serve a production build; Vite's cache remains only for Compose.
+    assert '--configLoader", "native' not in application
+    assert "node_modules/vite/bin/vite.js" not in application
+    assert "cacheDir: \"/tmp/vite\"" in vite_config
+    assert "RUN npm run build" in frontend_dockerfile
+    assert 'CMD ["node", "server.mjs"]' in frontend_dockerfile
+    assert 'if (pathname === "/healthz")' in frontend_server
+    assert 'if (pathname === "/runtime-config.js")' in frontend_server
+    assert "readOnlyRootFilesystem: true" in application
+    assert "path: /healthz" in application
 
 
 def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -> None:
