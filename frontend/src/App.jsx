@@ -397,6 +397,13 @@ function CartSection({
               <button className="button button-red checkout-button" disabled>
                 Vérification de la session…
               </button>
+            ) : !auth.authenticated && auth.error?.startsWith("La vérification de session OIDC a échoué") ? (
+              <button
+                className="button button-red checkout-button"
+                onClick={() => window.location.reload()}
+              >
+                Recharger la session <span aria-hidden="true">↻</span>
+              </button>
             ) : !auth.authenticated ? (
               <button className="button button-red checkout-button" onClick={onLogin}>
                 Se connecter pour commander <span aria-hidden="true">↗</span>
