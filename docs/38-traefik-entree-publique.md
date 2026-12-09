@@ -6,17 +6,17 @@ Le laboratoire K3d réutilise le contrôleur Traefik installé et géré par K3s
 
 Le port privé `18765` est le défaut retenu après un test réel dans le Codespace de recette du 8 décembre 2026 : le tunnel sur `8443` renvoyait une 404 de la passerelle Codespaces alors que `18765` servait correctement un endpoint de test. `18765` n'est pas un port réservé ou garanti par GitHub ; `PME_EDGE_PORT` permet de choisir une autre valeur si le tunnel de cet environnement rencontre à son tour une collision ou une erreur.
 
-Le point d'entrée applicatif K3d est le port local `18765` par défaut, transféré vers le Service Traefik du namespace `kube-system`. Il peut être remplacé explicitement avec `PME_EDGE_PORT` (valeur validée entre 1024 et 65535). Les URLs de la boutique, de l'API et du fournisseur OIDC sont portées par ce même hôte. Le port `5173` reste réservé au workflow Compose/Vite direct : le script K3d ne démarre aucun port-forward frontend séparé. Les autres accès de diagnostic (8000, 8081, 3000 et 9090) restent privés. Le port 5173 est conservé pour tester la pile Compose directement ; il ne fait pas partie du parcours K3d via Traefik.
+Le point d'entrée applicatif K3d est le port local `18765` par défaut, transféré vers le Service Traefik du namespace `kube-system`. Il peut être remplacé explicitement avec `PME_EDGE_PORT` (valeur validée entre 1024 et 65535). Les URLs de la boutique, de l'API et du fournisseur OIDC sont portées par ce même hôte. Le port `5173` reste le port du Service frontend dans K3d, mais il sert le build React statique produit par `frontend/Dockerfile.k8s`. Le serveur Vite de développement de `frontend/Dockerfile` est réservé au workflow Compose/Vite direct ; le script K3d ne démarre aucun port-forward frontend séparé. Les autres accès de diagnostic (8000, 8081, 3000 et 9090) restent privés. Le port 5173 est conservé pour tester la pile Compose directement ; il ne fait pas partie du parcours K3d via Traefik.
 
 **Limite importante de Codespaces :** le navigateur accède à une URL HTTPS `*.app.github.dev` et GitHub termine TLS sur son infrastructure de transfert avant de transmettre le trafic au port local. Dans le laboratoire, Traefik reçoit donc le trafic sur son entrypoint HTTP `web` et applique le routage, la limitation de débit et les en-têtes de sécurité. Le certificat présenté au navigateur est celui de Codespaces, pas un certificat provisionné par Traefik. La configuration `edge-production` décrit le chemin HTTPS direct Traefik pour un hébergement autonome ; elle nécessite un vrai nom DNS et un Secret TLS correspondant. Elle ne rend pas à elle seule toute l'application prête pour la production.
 
-## 2. Flux du laboratoire Codespaces
+\nPour le profil K3d, l'image frontend est construite avec `frontend/Dockerfile.k8s` : Vite compile l'application dans l'étape de build, puis un serveur Node minimal sert uniquement `dist/`. Le conteneur ne lance pas Vite en mode développement et ne monte aucun cache de pré-bundling. Les URL publiques de Keycloak et du frontend ainsi que la base API sont injectées via `/runtime-config.js` à chaque démarrage ; `AuthProvider` et le client API lisent cette configuration avant l'initialisation React. Cela conserve les URL exactes calculées par le bootstrap Codespaces. Compose continue d'utiliser `frontend/Dockerfile` et Vite sur le port direct 5173.\n\n## 2. Flux du laboratoire Codespaces
 
 ```mermaid
 flowchart TD
     browser["Navigateur"] -->|"HTTPS public · TLS GitHub"| codespaces["Transfert privé Codespaces · port 18765 (PME_EDGE_PORT)"]
     codespaces -->|"HTTP local · port 80"| traefik["Traefik fourni par K3s"]
-    traefik -->|"/"| frontend["React / Vite"]
+    traefik -->|"/"| frontend["React · build statique K3d"]
     traefik -->|"/api · stripPrefix"| api["FastAPI"]
     traefik -->|"/realms/pme et /resources"| keycloak["Keycloak · realm pme"]
     browser -. "Ports privés de diagnostic" .-> debug["8000 · 8081 · 3000 · 9090"]
@@ -69,7 +69,7 @@ Avant de l'appliquer :
      --dry-run=client -o yaml | kubectl apply -f -
    ```
 4. Vérifier le DNS, le firewall et l'exposition des ports 80/443 du nœud Traefik.
-5. Rendre disponibles les services de l'application avec une configuration compatible production avant d'activer ce profil. Le frontend actuel du laboratoire est encore le serveur Vite de développement et Keycloak utilise `start-dev` ; ce manifeste ne doit pas être interprété comme une certification de production.
+5. Rendre disponibles les services de l'application avec une configuration compatible production avant d'activer ce profil. Le frontend du laboratoire est servi depuis un build React statique, mais Keycloak utilise toujours `start-dev` et les services stateful restent mono-réplique ; ce manifeste ne doit pas être interprété comme une certification de production.
 6. Appliquer le profil edge après validation :
    ```bash
    kubectl apply -k deploy/k8s/overlays/edge-production
