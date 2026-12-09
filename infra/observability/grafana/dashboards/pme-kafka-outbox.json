@@ -861,7 +861,7 @@
       "type": "grafana",
       "id": "grafana",
       "name": "Grafana",
-      "version": "13.3.2"
+      "version": "13.4.0"
     },
     {
       "type": "datasource",
