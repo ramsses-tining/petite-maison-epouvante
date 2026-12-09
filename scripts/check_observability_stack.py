@@ -14,6 +14,7 @@ GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
 GRAFANA_USERNAME = os.environ.get("GRAFANA_ADMIN_USERNAME", "admin")
 GRAFANA_PASSWORD = os.environ.get("GRAFANA_ADMIN_PASSWORD", "")
+EXPECTED_GRAFANA_VERSION = "13.4.0"
 
 EXPECTED_DASHBOARDS = {
     "pme-overview": ("PME - Vue générale", 15),
@@ -174,7 +175,14 @@ def main() -> int:
     health = request_json(f"{GRAFANA_URL}/api/health")
     if health.get("database") != "ok":
         raise RuntimeError(f"Grafana n'est pas sain : {health!r}")
-    print(f"Grafana OK : version {health.get('version', 'inconnue')}.")
+    actual_version = str(health.get("version", ""))
+    if actual_version != EXPECTED_GRAFANA_VERSION:
+        raise RuntimeError(
+            f"Version Grafana inattendue : {actual_version or 'inconnue'} "
+            f"(attendu {EXPECTED_GRAFANA_VERSION}). Le pod doit utiliser l'image "
+            "statique publiée et épinglée par digest."
+        )
+    print(f"Grafana OK : version {actual_version} (version attendue).")
 
     plugins = request_json(
         f"{GRAFANA_URL}/api/plugins",
