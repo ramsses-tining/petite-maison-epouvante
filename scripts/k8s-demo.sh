@@ -640,23 +640,59 @@ seed_observability_metrics() {
     kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke verify "$event_id"
   done
 
-  log "Vérification de la découverte de chaque Pod consommateur Kafka"
-  local targets_response
-  targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active")"
+  log "Vérification de la découverte de chaque Pod API et consommateur Kafka"
+  local targets_response discovery_ready="false"
+  for attempt in {1..30}; do
+    targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active" 2>/dev/null || true)"
+    if printf '%s' "$targets_response" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
+expected = {
+    "fastapi": "API",
+    "kafka-order-audit-consumer": "consommateur Kafka",
+}
+for job, label in expected.items():
+    selected = [
+        target for target in targets
+        if target.get("labels", {}).get("job") == job and target.get("health") == "up"
+    ]
+    addresses = {target.get("scrapeUrl") for target in selected}
+    if len(addresses) < 2:
+        raise SystemExit(
+            f"Prometheus doit scrapper chaque Pod {label} : "
+            f"{len(addresses)} cible(s) UP trouvée(s)."
+        )
+    print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
+' >/dev/null 2>&1; then
+      discovery_ready="true"
+      break
+    fi
+    sleep 2
+  done
+  [[ "$discovery_ready" == "true" ]] || {
+    printf '%s' "$targets_response" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
+for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommateur Kafka")):
+    selected = [
+        target for target in targets
+        if target.get("labels", {}).get("job") == job and target.get("health") == "up"
+    ]
+    addresses = {target.get("scrapeUrl") for target in selected}
+    print(f"{label} : {len(addresses)} cible(s) Prometheus UP.")
+' 2>/dev/null || true
+    die "Prometheus n'a pas découvert séparément les deux réplicas API et les deux consommateurs Kafka après 60 secondes."
+  }
   printf '%s' "$targets_response" | python3 -c '
 import json, sys
 targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
-consumer_targets = [
-    target for target in targets
-    if target.get("labels", {}).get("job") == "kafka-order-audit-consumer"
-    and target.get("health") == "up"
-]
-addresses = {target.get("scrapeUrl") for target in consumer_targets}
-if len(addresses) < 2:
-    raise SystemExit(
-        f"Prometheus doit scrapper chaque Pod consommateur : {len(addresses)} cible(s) UP trouvée(s)."
-    )
-print(f"Prometheus scrappe {len(addresses)} Pods consommateurs Kafka séparément.")
+for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommateur Kafka")):
+    selected = [
+        target for target in targets
+        if target.get("labels", {}).get("job") == job and target.get("health") == "up"
+    ]
+    addresses = {target.get("scrapeUrl") for target in selected}
+    print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
 '
 
   log "Attente du scrape Prometheus des cinq événements Kafka"
