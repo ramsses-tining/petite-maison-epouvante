@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/k3d-runtime-validation.yml"
       - "deploy/k8s/**"
+      - "frontend/**"
       - "scripts/k8s-demo.sh"
       - "scripts/check_k3d_lab_topology.py"
       - "scripts/test_k3d_control_plane_failover.sh"
@@ -29,6 +30,7 @@ on:
     paths:
       - ".github/workflows/k3d-runtime-validation.yml"
       - "deploy/k8s/**"
+      - "frontend/**"
       - "scripts/k8s-demo.sh"
       - "scripts/check_k3d_lab_topology.py"
       - "scripts/test_k3d_control_plane_failover.sh"
