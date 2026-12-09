@@ -382,4 +382,7 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert "admin_console_code=" in k8s_script
     assert "--write-out '%{http_code}'" in k8s_script
     assert '[[ "$admin_console_code" == "404" ]]' in k8s_script
-    assert 'curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/admin/realms/master"' not in k8s_script
+    assert (
+        'curl --fail --silent --show-error "http://127.0.0.1:'
+        '${EDGE_LOCAL_PORT}/admin/realms/master"' not in k8s_script
+    )
