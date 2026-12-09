@@ -372,7 +372,7 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert "key: FRONTEND_PUBLIC_URL" in application
     assert "VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}" in compose
     assert "silentCheckSsoRedirectUri:" in auth_provider
-    assert "silentCheckSsoFallback: false" in auth_provider
+    assert "silentCheckSsoFallback: true" in auth_provider
     assert "frontendRedirectUri()" in auth_provider
     assert silent_callback.is_file()
     callback_content = silent_callback.read_text(encoding="utf-8")
