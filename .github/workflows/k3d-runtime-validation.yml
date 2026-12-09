@@ -16,6 +16,13 @@ on:
       - "infra/observability/grafana/dashboards/**"
       - "backend/app/services/demo_seed.py"
       - "backend/app/seed_demo.py"
+      - "frontend/Dockerfile.k8s"
+      - "frontend/server.mjs"
+      - "frontend/index.html"
+      - "frontend/public/runtime-config.js"
+      - "frontend/src/auth/AuthProvider.jsx"
+      - "frontend/src/api/client.js"
+      - "scripts/check_frontend_container.py"
   push:
     branches:
       - develop
@@ -31,6 +38,13 @@ on:
       - "infra/observability/grafana/dashboards/**"
       - "backend/app/services/demo_seed.py"
       - "backend/app/seed_demo.py"
+      - "frontend/Dockerfile.k8s"
+      - "frontend/server.mjs"
+      - "frontend/index.html"
+      - "frontend/public/runtime-config.js"
+      - "frontend/src/auth/AuthProvider.jsx"
+      - "frontend/src/api/client.js"
+      - "scripts/check_frontend_container.py"
 
 permissions:
   contents: read
