@@ -47,6 +47,7 @@ jobs:
           bash scripts/validate_kustomize.sh
           bash -n scripts/k8s-demo.sh
           python -m unittest discover -s scripts -p 'test_check_k3d_lab_topology.py' -v
+          python scripts/check_frontend_container.py
 
   k3s-ansible-validation:
     name: Validation Ansible du bootstrap K3s HA

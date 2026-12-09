@@ -8,7 +8,17 @@ import {
 } from "react";
 import Keycloak from "keycloak-js";
 
-const configuredFrontendUrl = (import.meta.env.VITE_FRONTEND_PUBLIC_URL || "").replace(/\/+$/, "");
+const runtimeConfig = typeof window !== "undefined" ? window.__PME_CONFIG__ || {} : {};
+const configuredFrontendUrl = (
+  runtimeConfig.frontendPublicUrl ||
+  import.meta.env.VITE_FRONTEND_PUBLIC_URL ||
+  ""
+).replace(/\/+$/, "");
+const configuredKeycloakUrl = (
+  runtimeConfig.keycloakUrl ||
+  import.meta.env.VITE_KEYCLOAK_URL ||
+  "http://localhost:8081"
+).replace(/\/+$/, "");
 
 function frontendOrigin() {
   if (configuredFrontendUrl) return configuredFrontendUrl;
@@ -25,7 +35,7 @@ function silentCheckSsoRedirectUri() {
 }
 
 const keycloak = new Keycloak({
-  url: (import.meta.env.VITE_KEYCLOAK_URL || "http://localhost:8081").replace(/\/$/, ""),
+  url: configuredKeycloakUrl,
   realm: "pme",
   clientId: "pme-web",
 });

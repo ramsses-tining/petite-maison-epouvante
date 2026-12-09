@@ -211,6 +211,8 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     prometheus_config = (REPOSITORY_ROOT / "deploy/k8s/base/configmap.yaml").read_text(
         encoding="utf-8"
     )
+    application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
+    k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     postgres_exporter = (REPOSITORY_ROOT / "deploy/k8s/base/postgres-exporter.yaml").read_text(
         encoding="utf-8"
     )
@@ -228,6 +230,14 @@ def test_k8s_prometheus_jobs_match_grafana_dashboard_queries() -> None:
     }
     for job in expected_jobs:
         assert f"job_name: {job}" in prometheus_config
+
+    # Les compteurs FastAPI sont locaux à chaque processus : chaque replica doit
+    # être découvert séparément afin que les agrégations 401/403 ne soient pas aléatoires.
+    assert "name: api-headless" in application
+    assert "clusterIP: None" in application
+    assert "api-headless.pme-demo.svc.cluster.local" in prometheus_config
+    assert "Vérification de la découverte de chaque Pod API" in k8s_script
+    assert "Prometheus scrappe" in k8s_script
 
     query_text = " ".join(
         target.get("expr", "")
@@ -293,6 +303,8 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     kafka = (REPOSITORY_ROOT / "deploy/k8s/base/kafka.yaml").read_text(encoding="utf-8")
     application = (REPOSITORY_ROOT / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
     vite_config = (REPOSITORY_ROOT / "frontend/vite.config.js").read_text(encoding="utf-8")
+    frontend_dockerfile = (REPOSITORY_ROOT / "frontend/Dockerfile.k8s").read_text(encoding="utf-8")
+    frontend_server = (REPOSITORY_ROOT / "frontend/server.mjs").read_text(encoding="utf-8")
 
     assert "name: prepare-quarkus-cache" in keycloak
     assert "cp -R /opt/keycloak/lib/quarkus/." in keycloak
@@ -309,9 +321,16 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     assert "kafka-broker-api-versions.sh" not in kafka
     assert "readOnlyRootFilesystem: true" in kafka
 
-    assert '--configLoader", "native' in application
-    assert "--cacheDir" not in application
+    # K3d must serve a production build; Vite's cache remains only for Compose.
+    assert '--configLoader", "native' not in application
+    assert "node_modules/vite/bin/vite.js" not in application
     assert 'cacheDir: "/tmp/vite"' in vite_config
+    assert "RUN npm run build" in frontend_dockerfile
+    assert 'CMD ["node", "server.mjs"]' in frontend_dockerfile
+    assert 'if (pathname === "/healthz")' in frontend_server
+    assert 'if (pathname === "/runtime-config.js")' in frontend_server
+    assert "readOnlyRootFilesystem: true" in application
+    assert "path: /healthz" in application
 
 
 def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -> None:
@@ -358,3 +377,12 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert silent_callback.is_file()
     callback_content = silent_callback.read_text(encoding="utf-8")
     assert "parent.postMessage(location.href, location.origin)" in callback_content
+
+    # /admin n'est pas couvert par l'Ingress public Keycloak : Traefik doit renvoyer 404.
+    assert "admin_console_code=" in k8s_script
+    assert "--write-out '%{http_code}'" in k8s_script
+    assert '[[ "$admin_console_code" == "404" ]]' in k8s_script
+    assert (
+        'curl --fail --silent --show-error "http://127.0.0.1:'
+        '${EDGE_LOCAL_PORT}/admin/realms/master"' not in k8s_script
+    )

@@ -12,6 +12,21 @@ spec:
       port: 8000
       targetPort: http
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-headless
+  labels:
+    app.kubernetes.io/name: api
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -159,10 +174,8 @@ spec:
         - name: frontend
           image: ghcr.io/ramsses-tining/petite-maison-epouvante-frontend:v0.1.0@sha256:58cb82758c072c2ccc06bd82a2e51e34b3cb7ac81f8c8bcab9353f99ea56bb37
           imagePullPolicy: IfNotPresent
-          # Le chargeur natif évite le répertoire temporaire node_modules/.vite-temp.
-          # Le cache de pré-bundling reste sur le volume /tmp.
-          command: ["node", "node_modules/vite/bin/vite.js"]
-          args: ["--host", "0.0.0.0", "--configLoader", "native"]
+          # L'image K3d contient le build React statique et son serveur Node minimal.
+          # La commande CMD du Dockerfile.k8s est volontairement utilisée sans override.
           ports:
             - name: http
               containerPort: 5173
@@ -181,39 +194,34 @@ spec:
               value: /api
           resources:
             requests:
-              cpu: 100m
-              memory: 128Mi
+              cpu: 50m
+              memory: 64Mi
             limits:
-              cpu: "500m"
-              memory: 384Mi
+              cpu: "250m"
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 20
           readinessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: http
             periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 6
+            timeoutSeconds: 2
+            failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: http
             periodSeconds: 20
-            timeoutSeconds: 3
+            timeoutSeconds: 2
             failureThreshold: 3
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          volumeMounts:
-            - name: frontend-tmp
-              mountPath: /tmp
-            - name: frontend-vite-cache
-              mountPath: /app/node_modules/.vite
-      volumes:
-        - name: frontend-tmp
-          emptyDir:
-            sizeLimit: 128Mi
-        - name: frontend-vite-cache
-          emptyDir:
-            sizeLimit: 128Mi

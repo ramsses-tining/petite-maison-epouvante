@@ -65,13 +65,18 @@ Le job \`postgres\` scrappe \`postgres_exporter\`, qui utilise le compte dédié
 | \`pg_stat_database_blks_hit\` | Blocs lus depuis le cache partagé |
 | \`pg_stat_database_blks_read\` | Blocs lus depuis le stockage |
 
-### Collecte Prometheus des consommateurs Kafka sous Kubernetes
+### Collecte Prometheus par Pod pour l'API et Kafka sous Kubernetes
 
-Le Deployment `order-audit-consumer` peut avoir plusieurs réplicas. Chaque processus possède ses propres compteurs Prometheus ; une collecte via le Service ClusterIP unique peut interroger un seul Pod à chaque scrape et masquer les événements traités par les autres réplicas.
+Les compteurs Prometheus FastAPI et Kafka sont locaux à chaque processus. Les Deployments `api` et `order-audit-consumer` peuvent avoir plusieurs réplicas : une collecte via leur Service ClusterIP unique peut interroger un seul Pod à chaque scrape et masquer les requêtes ou événements observés par les autres réplicas.
 
-Dans Kubernetes, le Service headless `order-audit-consumer-headless` publie les adresses de tous les Pods prêts. La découverte DNS-SD Prometheus crée une cible distincte par Pod et actualise cette liste toutes les cinq secondes. Le dashboard et le scénario de validation agrègent ensuite les compteurs des différentes cibles avec `sum(...)`.
+Dans Kubernetes, deux Services headless publient les adresses de tous les Pods prêts :
 
-Le Service ClusterIP `order-audit-consumer` reste disponible pour les usages applicatifs ; seule la collecte métrique utilise le Service headless. Le script de déploiement redémarre Prometheus après l'application des ConfigMaps montés via `subPath`, puis le contrôle runtime attend les cinq événements traités avant de continuer.
+- `api-headless` pour les réplicas FastAPI sur le port 8000 ;
+- `order-audit-consumer-headless` pour les consommateurs Kafka sur le port 9109.
+
+La découverte DNS-SD Prometheus crée une cible distincte par Pod et actualise ces listes toutes les cinq secondes. Le dashboard et les scénarios de validation agrègent ensuite les compteurs de toutes les cibles avec `sum(...)`. Cela rend notamment fiable la vérification d'une augmentation de `http_requests_total{status="401"}` quelle que soit la réplique API qui a reçu la requête anonyme.
+
+Les Services ClusterIP `api` et `order-audit-consumer` restent disponibles pour les usages applicatifs ; seule la collecte métrique utilise les Services headless. Le script de déploiement redémarre Prometheus après l'application des ConfigMaps montés via `subPath`, puis vérifie que les deux réplicas API et les deux consommateurs Kafka sont chacun exposés comme cibles UP avant de poursuivre la recette.
 
 ### Kafka / Outbox
 

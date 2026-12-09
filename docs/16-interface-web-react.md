@@ -6,7 +6,7 @@ La boutique permet désormais de consulter le catalogue, de préparer un panier 
 
 ```mermaid
 flowchart LR
-    visitor["👤 Visiteur"] --> storefront["🛍️ React / Vite"]
+    visitor["👤 Visiteur"] --> storefront["🛍️ React · Vite Compose / build statique K3d"]
     storefront --> catalog["📚 Catalogue et stocks"]
     storefront --> cart["🧺 Panier local en mémoire"]
     cart -->|"Connexion requise"| oidc["🪪 Keycloak · OIDC / PKCE"]
@@ -59,7 +59,7 @@ Les versions directes sont déclarées sans plage flottante dans `frontend/packa
 
 ## 3. Appels API et sécurité
 
-Le navigateur appelle les chemins `/api/...` sur la même origine que le frontend. Vite relaie ces requêtes vers le service Docker `api:8000`.
+En mode Compose, le navigateur appelle les chemins `/api/...` sur la même origine et Vite relaie ces requêtes vers le service Docker `api:8000`. Dans K3d, Traefik route directement `/api` vers FastAPI ; le frontend statique ne dépend pas du proxy Vite.
 
 Keycloak est contacté directement par le navigateur via `VITE_KEYCLOAK_URL`. Le client `pme-web` est public et utilise Authorization Code avec PKCE S256. Aucun secret client n'est embarqué dans React.
 
@@ -115,14 +115,14 @@ Depuis la racine du dépôt, après avoir créé le fichier `.env` et défini se
     docker compose exec -T api python -m app.seed_demo
     docker compose ps
 
-Le service frontend démarre avec Docker Compose et transfère son port 5173 dans Codespaces. Le guide [Démarrer le projet dans Codespaces](15-demarrage-codespaces-et-authentification.md) décrit le compte utilisateur et la redirection à ajouter dans Keycloak.
+Le service frontend de développement démarre avec Docker Compose et transfère son port 5173 dans Codespaces. Le laboratoire K3d utilise une image différente, construite avec `frontend/Dockerfile.k8s` : React est compilé dans `dist/` puis servi par `frontend/server.mjs` derrière Traefik sur le port transféré 18765. Le guide [Démarrer le projet dans Codespaces](15-demarrage-codespaces-et-authentification.md) décrit le compte utilisateur et la redirection à ajouter dans Keycloak.
 
 Pour vérifier les tests des fonctions de panier et compiler la boutique :
 
     docker compose exec -T frontend node --test tests/cart.test.js
     docker compose exec -T frontend node node_modules/vite/bin/vite.js build
 
-Les fichiers compilés sont produits dans `frontend/dist`. Le conteneur d'exécution n'embarque pas npm ni son cache : les commandes de démarrage et de compilation invoquent directement Node et Vite. Le service Compose reste volontairement un serveur Vite de développement ; ce n'est pas encore un déploiement de production.
+Les fichiers compilés sont produits dans `frontend/dist`. Le profil Compose reste volontairement un serveur Vite de développement. Pour K3d, `frontend/Dockerfile.k8s` réalise le build multi-étape et le conteneur final n'embarque ni npm, ni Vite, ni les dépendances de développement : il sert uniquement les fichiers statiques avec Node. Le fichier `/runtime-config.js` injecte les URL publiques de Keycloak et du frontend ainsi que la base API au démarrage.
 
 ## 7. Limites
 
@@ -132,4 +132,4 @@ Les fichiers compilés sont produits dans `frontend/dist`. Le conteneur d'exécu
 - Aucun paiement, remboursement ou annulation n'est implémenté.
 - Une commande créée réserve le stock et reçoit le statut `PENDING_PAYMENT` ; aucun débit bancaire n'est réalisé.
 - La première interface d'administration ne gère pas encore la création des magasins ni les droits limités par magasin pour `store_manager`.
-- Avant une livraison, il faudra préparer une image de production séparée du serveur Vite de développement et ajouter un verrouillage reproductible des dépendances npm.
+- L'image statique K3d ne suffit pas à elle seule pour une production hébergée : il faudra encore publier et épingler son digest validé, durcir Keycloak, définir le domaine/TLS, les sauvegardes et la gestion des secrets.

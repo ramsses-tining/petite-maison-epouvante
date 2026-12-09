@@ -23,12 +23,12 @@ Les vues ci-dessous séparent les flux actuellement observés dans Codespaces de
 flowchart LR
     browser["🌐 Navigateur"] -->|"HTTPS public · TLS GitHub"| forward["☁️ Codespaces · port privé 18765"]
     forward -->|"HTTP local · port 80"| traefik["🔐 Traefik K3s · entrypoint web"]
-    traefik -->|"/"| react["🛍️ React / Vite"]
+    traefik -->|"/"| react["🛍️ React · build statique K3d"]
     traefik -->|"/api · stripPrefix"| api["🛡️ FastAPI"]
     traefik -->|"/realms/pme et /resources"| keycloak["🪪 Keycloak · realm pme"]
     api -->|"JWKS · HTTP interne"| keycloak
     api -->|"PostgreSQL · pas de TLS explicite"| db[("🗄️ PostgreSQL")]
-    api -.->|"Métriques · réseau interne"| prometheus["📈 Prometheus"]
+    api -.->|"Métriques par Pod · Service headless + DNS-SD"| prometheus["📈 Prometheus"]
     db -.->|"postgres_exporter"| prometheus
     keycloak -.->|"Management /metrics · réseau interne"| prometheus
     prometheus --> grafana["📊 Grafana · port privé 3000"]
@@ -45,6 +45,8 @@ flowchart LR
     class db data;
     class prometheus,grafana,private monitoring;
 ```
+
+Le job Prometheus `fastapi` découvre désormais chaque réplique API via le Service headless `api-headless`, comme le job Kafka découvre chaque consommateur via `order-audit-consumer-headless`. Les compteurs de processus sont ainsi agrégés sans dépendre de la répartition aléatoire du Service ClusterIP.
 
 ### 2. Cible HTTPS public et réseau interne Compose
 
@@ -115,12 +117,12 @@ Les services partagent actuellement le réseau par défaut de Compose. La segmen
 
 Le dépôt fournit désormais une supervision locale optionnelle : Prometheus collecte les métriques HTTP FastAPI, les métriques PostgreSQL via `postgres_exporter` et les métriques Keycloak sur son interface de management interne. Grafana charge automatiquement un tableau de bord PME. Les services de supervision restent arrêtés par défaut et ne sont pas nécessaires pour lancer la boutique. Le profil K3d n'émet pas son propre certificat dans Codespaces : le TLS public est terminé par GitHub avant Traefik. La variante auto-hébergée `edge-production` configure l'entrypoint Traefik `websecure` et attend un Secret TLS fourni par l'exploitant ; elle ne provisionne pas le certificat ni son renouvellement. Le dépôt ne fournit toujours pas de PKI interne ni de certificats clients pour mTLS.
 
-Keycloak fonctionne avec start-dev et une base H2 locale. Dans le laboratoire K3d, le bootstrap calcule l'origine HTTPS du point d'entrée Traefik `18765` à partir des variables Codespaces et provisionne les URI exactes du client `pme-web` pour cette origine, le callback `silent-check-sso.html` et la documentation API. Le frontend Vite est joint uniquement derrière Traefik ; ses redirections login/logout utilisent explicitement `FRONTEND_PUBLIC_URL`, sans déduire une autre origine depuis un port direct `5173`. Le workflow Compose conserve son origine directe `5173`. Ces choix sont destinés au développement et ne constituent pas une configuration de production.
+Keycloak fonctionne avec start-dev et une base H2 locale. Dans le laboratoire K3d, le bootstrap calcule l'origine HTTPS du point d'entrée Traefik `18765` à partir des variables Codespaces et provisionne les URI exactes du client `pme-web` pour cette origine, le callback `silent-check-sso.html` et la documentation API. Le frontend K3d est un build React statique servi par le serveur Node minimal construit depuis `frontend/Dockerfile.k8s` ; Vite n'est pas lancé dans le cluster. Ses redirections login/logout lisent `FRONTEND_PUBLIC_URL` depuis `/runtime-config.js`, sans déduire une autre origine depuis le port direct `5173`. Le workflow Compose conserve son serveur Vite direct sur `5173`. Ces choix sont destinés au laboratoire et ne constituent pas une configuration de production complète.
 
 
 ### 2.4 Entrée publique Traefik dans le laboratoire K3d
 
-Le cluster K3d s'appuie sur le contrôleur Traefik empaqueté avec K3s. Le port local `18765` par défaut (configurable avec `PME_EDGE_PORT`) transfère le Service Traefik ; Codespaces termine le TLS public puis transmet le trafic à l'entrypoint HTTP `web`. L'Ingress route `/` vers le frontend, `/api` vers FastAPI (avec retrait du préfixe) et `/realms/pme` ainsi que `/resources` vers Keycloak. Un Ingress distinct et exact publie seulement `/silent-check-sso.html` avec `X-Frame-Options: SAMEORIGIN` et une CSP minimale (`default-src 'none'`, script inline, `frame-ancestors 'self'`) pour le retour de l'iframe OIDC ; les autres pages gardent `DENY`. La console Keycloak et ses routes `/admin` ne sont pas déclarées dans l'Ingress public. Les ports de diagnostic et de supervision demeurent privés.
+Le cluster K3d s'appuie sur le contrôleur Traefik empaqueté avec K3s. Le port local `18765` par défaut (configurable avec `PME_EDGE_PORT`) transfère le Service Traefik ; Codespaces termine le TLS public puis transmet le trafic à l'entrypoint HTTP `web`. L'Ingress route `/` vers le build React statique du frontend, `/api` vers FastAPI (avec retrait du préfixe) et `/realms/pme` ainsi que `/resources` vers Keycloak. Un Ingress distinct et exact publie seulement `/silent-check-sso.html` avec `X-Frame-Options: SAMEORIGIN` et une CSP minimale (`default-src 'none'`, script inline, `frame-ancestors 'self'`) pour le retour de l'iframe OIDC ; les autres pages gardent `DENY`. La console Keycloak et ses routes `/admin` ne sont pas déclarées dans l'Ingress public. Les ports de diagnostic et de supervision demeurent privés.
 
 Le profil `deploy/k8s/overlays/edge-production` présente la variante auto-hébergée : entrypoint `websecure`, Secret TLS `pme-edge-tls` et redirection HTTP vers HTTPS. Il exige un DNS et un certificat adaptés ; il ne modifie pas à lui seul les autres composants encore configurés pour le laboratoire. Voir [docs/38-traefik-entree-publique.md](38-traefik-entree-publique.md) pour les prérequis, les règles de routage et la recette de sécurité.
 
