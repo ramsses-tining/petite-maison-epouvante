@@ -76,7 +76,7 @@ async function resolveFile(requestPath, acceptsHtml) {
     return null;
   }
 
-  if (decodedPath.includes("\\0") || decodedPath.includes("\\\\")) return null;
+  if (decodedPath.includes(String.fromCharCode(0)) || decodedPath.includes(String.fromCharCode(92))) return null;
 
   const relativePath = decodedPath.replace(/^\/+/, "") || "index.html";
   let candidate = path.resolve(distDirectory, relativePath);
