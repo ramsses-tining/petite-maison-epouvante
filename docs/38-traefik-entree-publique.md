@@ -10,7 +10,10 @@ Le point d'entrée applicatif K3d est le port local `18765` par défaut, transf�
 
 **Limite importante de Codespaces :** le navigateur accède à une URL HTTPS `*.app.github.dev` et GitHub termine TLS sur son infrastructure de transfert avant de transmettre le trafic au port local. Dans le laboratoire, Traefik reçoit donc le trafic sur son entrypoint HTTP `web` et applique le routage, la limitation de débit et les en-têtes de sécurité. Le certificat présenté au navigateur est celui de Codespaces, pas un certificat provisionné par Traefik. La configuration `edge-production` décrit le chemin HTTPS direct Traefik pour un hébergement autonome ; elle nécessite un vrai nom DNS et un Secret TLS correspondant. Elle ne rend pas à elle seule toute l'application prête pour la production.
 
-\nPour le profil K3d, l'image frontend est construite avec `frontend/Dockerfile.k8s` : Vite compile l'application dans l'étape de build, puis un serveur Node minimal sert uniquement `dist/`. Le conteneur ne lance pas Vite en mode développement et ne monte aucun cache de pré-bundling. Les URL publiques de Keycloak et du frontend ainsi que la base API sont injectées via `/runtime-config.js` à chaque démarrage ; `AuthProvider` et le client API lisent cette configuration avant l'initialisation React. Cela conserve les URL exactes calculées par le bootstrap Codespaces. Compose continue d'utiliser `frontend/Dockerfile` et Vite sur le port direct 5173.\n\n## 2. Flux du laboratoire Codespaces
+
+Pour le profil K3d, l'image frontend est construite avec `frontend/Dockerfile.k8s` : Vite compile l'application dans l'étape de build, puis un serveur Node minimal sert uniquement `dist/`. Le conteneur ne lance pas Vite en mode développement et ne monte aucun cache de pré-bundling. Les URL publiques de Keycloak et du frontend ainsi que la base API sont injectées via `/runtime-config.js` à chaque démarrage ; `AuthProvider` et le client API lisent cette configuration avant l'initialisation React. Cela conserve les URL exactes calculées par le bootstrap Codespaces. Compose continue d'utiliser `frontend/Dockerfile` et Vite sur le port direct 5173.
+
+## 2. Flux du laboratoire Codespaces
 
 ```mermaid
 flowchart TD
