@@ -32,7 +32,7 @@ Ne pas installer une version différente de Playwright sans régénérer le lock
 
 La suite couvre six tests navigateur :
 
-1. **Client et commande** : connexion réelle à Keycloak, vérification du profil, ajout d'un produit au panier, augmentation puis réduction de la quantité, création d'une commande sans paiement bancaire, consultation de l'historique et déconnexion. Ce parcours vérifie aussi qu'un visiteur reçoit HTTP 401 et qu'un client reçoit HTTP 403 sur l'API d'administration ; le lien et le panneau d'administration restent absents pour le client.
+1. **Client et commande** : connexion réelle à Keycloak, vérification du profil, rechargement complet de la page avec restauration du compte, ajout d'un produit au panier, augmentation puis réduction de la quantité, création d'une commande sans paiement bancaire, consultation de l'historique, déconnexion puis reconnexion dans le même contexte navigateur. Ce parcours vérifie aussi qu'un visiteur reçoit HTTP 401 et qu'un client reçoit HTTP 403 sur l'API d'administration ; le lien et le panneau d'administration restent absents pour le client.
 2. **Retrait du panier** : dans un contexte navigateur isolé, le client ajoute un produit puis le retire ; le panier revient à zéro et le message de confirmation est affiché.
 3. **Administration** : connexion avec le rôle `admin`, création d'un produit unique, ajustement positif du stock avec motif, lecture du journal des mouvements, modification puis désactivation du produit ; le produit désactivé disparaît du catalogue public.
 4. **Interface mobile et clavier** : vérification d'une largeur de 390 pixels, du catalogue, du focus clavier et de la recherche.
