@@ -32,8 +32,14 @@ data:
           - targets: ["prometheus:9090"]
       - job_name: fastapi
         metrics_path: /metrics
-        static_configs:
-          - targets: ["api:8000"]
+        # Chaque replica API possède ses propres compteurs locaux. Le Service
+        # headless publie tous les Pods prêts pour éviter un scrape aléatoire.
+        dns_sd_configs:
+          - names:
+              - api-headless.pme-demo.svc.cluster.local
+            type: A
+            port: 8000
+            refresh_interval: 5s
       - job_name: postgres
         metrics_path: /metrics
         static_configs:
