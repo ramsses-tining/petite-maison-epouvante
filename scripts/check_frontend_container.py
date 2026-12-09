@@ -88,6 +88,12 @@ def check_image_and_runtime() -> None:
     api = API_CLIENT.read_text(encoding="utf-8")
 
     require("RUN npm run build" in dockerfile, "L'image K3d doit compiler le frontend avec npm run build.")
+    for package_pin in (
+        "libzstd1=1.5.7+dfsg-1+deb13u1",
+        "libssl3t64=3.5.10-1~deb13u1",
+        "openssl-provider-legacy=3.5.10-1~deb13u1",
+    ):
+        require(package_pin in dockerfile, f"Correctif système épinglé absent de l'image K3d : {package_pin}.")
     require('CMD ["node", "server.mjs"]' in dockerfile, "L'image K3d doit lancer le serveur statique Node.")
     require("node_modules/vite/bin/vite.js" not in dockerfile, "L'image K3d ne doit pas démarrer Vite.")
     require('if (pathname === "/healthz")' in server, "Le serveur statique doit fournir /healthz.")
