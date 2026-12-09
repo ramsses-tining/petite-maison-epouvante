@@ -73,7 +73,7 @@ function Header({ auth, profile, cartCount, onLogin, onLogout }) {
 
       <div className="header-account">
         {!auth.ready ? (
-          <span className="session-hint">Connexion…</span>
+          <span className="session-hint">Vérification de la session…</span>
         ) : auth.authenticated ? (
           <>
             <span className="account-name">
@@ -84,6 +84,13 @@ function Header({ auth, profile, cartCount, onLogin, onLogout }) {
               Déconnexion
             </button>
           </>
+        ) : auth.error?.startsWith("La vérification de session OIDC a échoué") ? (
+          <button
+            className="button button-light button-small"
+            onClick={() => window.location.reload()}
+          >
+            Réessayer la session <span aria-hidden="true">↻</span>
+          </button>
         ) : (
           <button className="button button-light button-small" onClick={onLogin}>
             Se connecter <span aria-hidden="true">↗</span>
@@ -859,17 +866,26 @@ export default function App() {
               est réservée aux comptes qui possèdent le rôle client.
             </p>
 
-            {auth.authenticated && profile ? (
+            {!auth.ready ? (
+              <span className="session-hint">Vérification de la session Keycloak…</span>
+            ) : auth.authenticated && profile ? (
               <div className="profile-summary" role="status">
                 <strong>Bienvenue, {profile.username || "membre"}.</strong>
                 <span>Rôle(s) : {(profile.roles || []).join(", ") || "aucun rôle"}</span>
               </div>
-            ) : !auth.authenticated ? (
+            ) : auth.authenticated ? (
+              <span className="session-hint">Vérification du compte…</span>
+            ) : auth.error?.startsWith("La vérification de session OIDC a échoué") ? (
+              <button
+                className="button button-light"
+                onClick={() => window.location.reload()}
+              >
+                Recharger la connexion <span aria-hidden="true">↻</span>
+              </button>
+            ) : (
               <button className="button button-light" onClick={handleLogin}>
                 Se connecter avec Keycloak <span aria-hidden="true">↗</span>
               </button>
-            ) : (
-              <span className="session-hint">Vérification de la session…</span>
             )}
 
             {profileError && <p className="inline-error" role="alert">{profileError}</p>}
