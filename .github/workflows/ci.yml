@@ -966,6 +966,15 @@ jobs:
           uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
           python scripts/check_observability_stack.py
 
+      - name: Vérifier les quatre dashboards dans Chromium
+        working-directory: frontend
+        env:
+          GRAFANA_URL: http://127.0.0.1:3000
+          GRAFANA_ADMIN_USERNAME: admin
+          GRAFANA_ADMIN_PASSWORD: ${{ env.GRAFANA_ADMIN_PASSWORD }}
+          PROMETHEUS_URL: http://127.0.0.1:9090
+        run: npm run test:observability
+
       - name: Arrêter les conteneurs
         if: always()
         run: |
