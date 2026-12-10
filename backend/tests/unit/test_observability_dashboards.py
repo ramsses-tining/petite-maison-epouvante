@@ -65,6 +65,23 @@ def test_all_observability_dashboards_are_valid_and_have_unique_uids() -> None:
                 assert target.get("expr", "").strip()
 
 
+
+def test_dashboard_targets_declare_their_visualization_query_mode() -> None:
+    """Les panneaux Stat utilisent l'instantané, les graphiques une plage temporelle."""
+    for filename in DASHBOARD_FILES:
+        dashboard = load_dashboard(filename)
+        for panel in dashboard["panels"]:
+            if panel.get("type") == "text":
+                continue
+
+            is_stat = panel["type"] == "stat"
+            for target in panel["targets"]:
+                assert target.get("instant") is is_stat
+                assert target.get("range") is (not is_stat)
+                assert target.get("format") == ("table" if is_stat else "time_series")
+                assert target["expr"].rstrip().endswith("or vector(0)")
+
+
 def test_security_dashboard_distinguishes_keycloak_and_api_denials() -> None:
     dashboard = load_dashboard("pme-security-auth.json")
     expressions = "\n".join(get_expressions(dashboard))
