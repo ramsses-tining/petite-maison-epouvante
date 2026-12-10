@@ -32,6 +32,16 @@ function frontendRedirectUri() {
   return `${frontendOrigin()}/`;
 }
 
+function hasAuthorizationResponse() {
+  if (typeof window === "undefined") return false;
+
+  const search = new URLSearchParams(window.location.search);
+  const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return [search, fragment].some((parameters) => (
+    parameters.has("code") || parameters.has("error")
+  ));
+}
+
 const keycloak = new Keycloak({
   url: configuredKeycloakUrl,
   realm: "pme",
@@ -144,18 +154,24 @@ export function AuthProvider({ children }) {
       }
     };
 
-    initializeKeycloak()
-      .then(refreshSession)
-      .catch((error) => {
-        if (active) {
-          setSession({
-            ready: true,
-            authenticated: false,
-            username: null,
-            error: describeInitializationError(error),
-          });
-        }
-      });
+    if (hasAuthorizationResponse()) {
+      // Init uniquement pour traiter le retour Authorization Code (ou une erreur IdP).
+      initializeKeycloak()
+        .then(refreshSession)
+        .catch((error) => {
+          if (active) {
+            setSession({
+              ready: true,
+              authenticated: false,
+              username: null,
+              error: describeInitializationError(error),
+            });
+          }
+        });
+    } else {
+      // La boutique publique ne doit pas interroger Keycloak avant le clic utilisateur.
+      refreshSession();
+    }
 
     return () => {
       active = false;
