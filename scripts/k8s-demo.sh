@@ -915,28 +915,32 @@ run_up() {
 
   # Lors d'une première installation, les workloads viennent d'être créés :
   # les redémarrer immédiatement provoquerait une deuxième vague de démarrages.
-  # Sur un cluster existant, Keycloak doit reprendre la nouvelle URL publique,
-  # mais son redémarrage reste isolé avant l'attente de disponibilité.
+  # Sur un cluster existant, Keycloak reprend la nouvelle URL publique après
+  # que PostgreSQL a confirmé sa disponibilité.
+  log "Attente de PostgreSQL, Keycloak et Kafka"
+  wait_for_kubernetes_api
+  kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
   if [[ "$existing_keycloak" == "true" ]]; then
     log "Redémarrage séquentiel de Keycloak pour charger la configuration publique actualisée"
     kube -n "$NAMESPACE" rollout restart statefulset/keycloak
   fi
-
-  log "Attente de PostgreSQL, Keycloak et Kafka"
-  wait_for_kubernetes_api
-  kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
   wait_for_kubernetes_api
   kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
   wait_for_kubernetes_api
   kube -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
 
   log "Attente de l'initialisation du compte de métriques PostgreSQL"
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-postgres-exporter-init --timeout=600s
 
   log "Attente des migrations, de la configuration OIDC et des topics Kafka"
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 
   log "Attente séquentielle de l'API, du frontend, des workers et de la supervision"
