@@ -8,6 +8,8 @@ import {
 } from "react";
 import Keycloak from "keycloak-js";
 
+const KEYCLOAK_INIT_TIMEOUT_MS = 20_000;
+
 const runtimeConfig = typeof window !== "undefined" ? window.__PME_CONFIG__ || {} : {};
 const configuredFrontendUrl = (
   runtimeConfig.frontendPublicUrl ||
@@ -43,9 +45,55 @@ const keycloak = new Keycloak({
 const AuthContext = createContext(null);
 let keycloakInitPromise = null;
 
+function initializeKeycloak() {
+  if (!keycloakInitPromise) {
+    const initialization = keycloak.init({
+      onLoad: "check-sso",
+      silentCheckSsoRedirectUri: silentCheckSsoRedirectUri(),
+      // Le fallback standard de Keycloak est nécessaire lorsque le navigateur
+      // restreint le check-sso silencieux dans une iframe.
+      silentCheckSsoFallback: true,
+      pkceMethod: "S256",
+      checkLoginIframe: false,
+    });
+
+    keycloakInitPromise = new Promise((resolve, reject) => {
+      const timeoutId = window.setTimeout(() => {
+        reject(new Error(`Délai dépassé après ${KEYCLOAK_INIT_TIMEOUT_MS / 1000} secondes.`));
+      }, KEYCLOAK_INIT_TIMEOUT_MS);
+
+      initialization.then(
+        (authenticated) => {
+          window.clearTimeout(timeoutId);
+          resolve(authenticated);
+        },
+        (error) => {
+          window.clearTimeout(timeoutId);
+          reject(error);
+        },
+      );
+    });
+  }
+
+  return keycloakInitPromise;
+}
+
 function readUsername() {
   const value = keycloak.tokenParsed?.preferred_username;
   return typeof value === "string" ? value : null;
+}
+
+function describeInitializationError(error) {
+  const rawMessage = error instanceof Error ? error.message : "";
+  const safeMessage = rawMessage
+    .replace(/https?:\/\/[^\s"'<>]+/g, "[URL OIDC]")
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, 140);
+
+  return safeMessage
+    ? `La vérification de session OIDC a échoué : ${safeMessage}. Recharge la page pour réessayer.`
+    : "La vérification de session OIDC a échoué. Vérifie le port privé 18765 puis recharge la page pour réessayer.";
 }
 
 export function AuthProvider({ children }) {
@@ -69,16 +117,26 @@ export function AuthProvider({ children }) {
       });
     };
 
+    keycloak.onReady = refreshSession;
     keycloak.onAuthSuccess = refreshSession;
     keycloak.onAuthRefreshSuccess = refreshSession;
     keycloak.onAuthLogout = refreshSession;
+    keycloak.onAuthError = (error) => {
+      if (!active) return;
+      setSession({
+        ready: true,
+        authenticated: false,
+        username: null,
+        error: describeInitializationError(error),
+      });
+    };
     keycloak.onAuthRefreshError = () => {
       if (active) {
         setSession({
           ready: true,
           authenticated: false,
           username: null,
-          error: "La session a expiré. Connecte-toi à nouveau.",
+          error: "La session a expiré. Reconnecte-toi à nouveau.",
         });
       }
     };
@@ -92,25 +150,15 @@ export function AuthProvider({ children }) {
       }
     };
 
-    if (!keycloakInitPromise) {
-      keycloakInitPromise = keycloak.init({
-        onLoad: "check-sso",
-        silentCheckSsoRedirectUri: silentCheckSsoRedirectUri(),
-        silentCheckSsoFallback: false,
-        pkceMethod: "S256",
-        checkLoginIframe: false,
-      });
-    }
-
-    keycloakInitPromise
+    initializeKeycloak()
       .then(refreshSession)
-      .catch(() => {
+      .catch((error) => {
         if (active) {
           setSession({
             ready: true,
             authenticated: false,
             username: null,
-            error: "Keycloak n'est pas joignable. Vérifie que le service est démarré.",
+            error: describeInitializationError(error),
           });
         }
       });
@@ -121,10 +169,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async () => {
+    // Attend la fin de keycloak.init : le bouton de la section client ne doit
+    // jamais lancer login pendant que l'adaptateur est encore en initialisation.
+    await initializeKeycloak();
     await keycloak.login({ redirectUri: frontendRedirectUri() });
   }, []);
 
   const logout = useCallback(async () => {
+    await initializeKeycloak();
     await keycloak.logout({ redirectUri: frontendRedirectUri() });
   }, []);
 
@@ -139,7 +191,7 @@ export function AuthProvider({ children }) {
         ready: true,
         authenticated: false,
         username: null,
-        error: "La session a expiré. Connecte-toi à nouveau.",
+        error: "La session a expiré. Reconnecte-toi à nouveau.",
       });
       return null;
     }

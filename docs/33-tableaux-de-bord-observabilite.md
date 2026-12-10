@@ -160,6 +160,20 @@ Les panneaux de taux utilisent une fenêtre glissante de cinq minutes et peuvent
 
 Un refus Keycloak et un HTTP 401 API sont deux signaux différents : le premier correspond au formulaire d'authentification, le second à une requête adressée à l'API sans identité valide. Un HTTP 403 doit être interprété comme un refus d'autorisation, pas comme un échec de mot de passe.
 
+### Diagnostic du rendu dans le navigateur Grafana
+
+La recette serveur `scripts/check_observability_stack.py` vérifie la version de Grafana, l'état de la datasource, les quatre dashboards, toutes leurs expressions PromQL et plusieurs résultats numériques via l'API Grafana. Elle prouve que le backend Grafana peut interroger Prometheus ; elle ne remplace pas la vérification du rendu dans le navigateur au travers du port privé Codespaces.
+
+Si un panneau affiche `No data` alors que la datasource indique qu'elle a interrogé Prometheus avec succès :
+
+1. Dans le dashboard, choisir une plage récente (par exemple `Last 15 minutes` ou `Last 1 hour`) puis utiliser le bouton **Refresh** du dashboard.
+2. Ouvrir le menu du panneau concerné, puis **Inspect / Query inspector**.
+3. Dans l'onglet **Query**, cliquer sur **Refresh** dans l'inspecteur : l'inspecteur ne déclenche pas automatiquement une nouvelle requête à son ouverture.
+4. Consulter l'onglet **Data** pour voir les frames réellement retournées et l'onglet **Stats** pour le nombre de lignes retournées.
+5. Pour le panneau **Cibles UP**, l'expression de contrôle est `sum(up)`. Dans le laboratoire K3d complet, le résultat attendu est au moins `7` (Prometheus, deux réplicas API, PostgreSQL exporter, Keycloak et deux consommateurs Kafka).
+
+Si l'API Grafana renvoie des frames numériques mais que le panneau reste vide, relever le JSON du panneau (requête, transformations, type de visualisation) et le contenu de l'onglet **Data**. Si l'API Grafana renvoie zéro frame, comparer la même expression dans **Explore** sur la datasource `prometheus` et vérifier la plage temporelle. La documentation Grafana précise que le bouton Refresh de Query inspector déclenche la requête et que l'onglet Data affiche les données brutes retournées ([Panel inspector](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/panel-inspector/)).
+
 ## Alertes
 
 Une règle \`PmeApiAuthDenialsHigh\` est ajoutée dans les configurations Prometheus Compose et K3s. Elle passe à l'état Pending/Firing si le débit des réponses 401/403 de FastAPI dépasse 0,1 réponse/s pendant cinq minutes. Cela représente environ six refus par minute ; une tentative de démonstration unique n'est donc pas censée déclencher une alerte.

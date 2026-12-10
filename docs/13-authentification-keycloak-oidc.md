@@ -89,6 +89,16 @@ Cette mise à jour par l'API d'administration fonctionne aussi lorsque le realm 
 
 Les ports transférés doivent rester en visibilité **Private**. Le document de découverte OIDC doit annoncer comme émetteur l'URL publique de Keycloak, suivie de `/realms/pme`. L'API récupère néanmoins les JWKS par le réseau interne Docker via `http://keycloak:8080`.
 
+### Initialisation du navigateur et reconnexion
+
+Le frontend K3d lit l'origine publique du Codespace depuis `/runtime-config.js`. L'adaptateur Keycloak est initialisé une seule fois avec `onLoad: "check-sso"`, PKCE S256 et le callback same-origin `/silent-check-sso.html`. Le callback silencieux n'est qu'un transport du résultat de l'iframe vers la fenêtre principale ; il ne remplace pas le traitement du retour Authorization Code par l'adaptateur.
+
+Le bouton de connexion reste indisponible tant que l'initialisation Keycloak n'a pas terminé. Les fonctions `login()` et `logout()` attendent également cette initialisation avant d'appeler l'adaptateur. Cette règle évite qu'un clic dans la section client lance une seconde navigation pendant que `keycloak.init()` traite encore la session ou le retour OAuth.
+
+Le fallback `silentCheckSsoFallback: true` conserve le comportement standard de Keycloak dans les navigateurs qui bloquent le check-sso silencieux en iframe : l'adaptateur peut effectuer un check-sso par redirection classique. Les restrictions de cookies tiers peuvent donc ajouter une redirection au chargement ; elles ne doivent pas être interprétées comme une déconnexion automatique. En cas d'échec d'initialisation, l'interface affiche un message explicite et propose de recharger complètement l'application au lieu de relancer `login()` sur un adaptateur dont l'initialisation a échoué. [Documentation officielle de l'adaptateur JavaScript Keycloak](https://www.keycloak.org/securing-apps/javascript-adapter).
+
+Le parcours Playwright client couvre maintenant la connexion, le rechargement complet de la boutique avec restauration du profil, la déconnexion et une nouvelle connexion dans le même contexte navigateur. La recette Codespaces doit conserver une seule origine pour la boutique, le callback silencieux et les redirections enregistrées dans `pme-web`.
+
 ## 4. Client et rôles du realm
 
 Le fichier d'import crée :
