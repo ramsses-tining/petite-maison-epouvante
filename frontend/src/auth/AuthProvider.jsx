@@ -32,10 +32,6 @@ function frontendRedirectUri() {
   return `${frontendOrigin()}/`;
 }
 
-function silentCheckSsoRedirectUri() {
-  return `${frontendOrigin()}/silent-check-sso.html`;
-}
-
 const keycloak = new Keycloak({
   url: configuredKeycloakUrl,
   realm: "pme",
@@ -47,12 +43,10 @@ let keycloakInitPromise = null;
 
 function initializeKeycloak() {
   if (!keycloakInitPromise) {
+    // Pas de check-sso automatique : Codespaces protège les ports privés par
+    // une page d'authentification qui ne peut pas répondre au contrôle iframe.
+    // La connexion passe par une redirection de premier niveau au clic utilisateur.
     const initialization = keycloak.init({
-      onLoad: "check-sso",
-      silentCheckSsoRedirectUri: silentCheckSsoRedirectUri(),
-      // Le fallback standard de Keycloak est nécessaire lorsque le navigateur
-      // restreint le check-sso silencieux dans une iframe.
-      silentCheckSsoFallback: true,
       pkceMethod: "S256",
       checkLoginIframe: false,
     });
@@ -92,8 +86,8 @@ function describeInitializationError(error) {
     .slice(0, 140);
 
   return safeMessage
-    ? `La vérification de session OIDC a échoué : ${safeMessage}. Recharge la page pour réessayer.`
-    : "La vérification de session OIDC a échoué. Vérifie le port privé 18765 puis recharge la page pour réessayer.";
+    ? `L'initialisation OIDC a échoué : ${safeMessage}. Recharge la boutique pour réessayer.`
+    : "L'initialisation OIDC a échoué. Recharge la boutique puis relance la connexion.";
 }
 
 export function AuthProvider({ children }) {
