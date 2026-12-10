@@ -73,9 +73,13 @@ Le script :
 4. attend que l'add-on Traefik fourni par K3s et ses CRD soient effectivement prêts (jusqu'à cinq minutes, car l'installation de l'add-on est asynchrone) ;
 5. applique les labels de rôles et les trois zones de laboratoire ;
 6. vérifie la version Kubernetes 1.36.x, le contrôle etcd `/readyz` et les CRD Traefik ;
-7. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ;
-8. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les bundles JavaScript/CSS issus de `dist/`, `/runtime-config.js`, les métriques, le catalogue et le placement des Pods ;
-9. ouvre le point d'entrée Traefik sur le port privé 18765 (configurable avec `PME_EDGE_PORT`) ainsi que les ports de diagnostic Codespaces en visibilité privée.
+7. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ; après l'application, attend le retour du contrôle `/readyz` de l'API Kubernetes avant de poursuivre ; 
+8. attend PostgreSQL, Keycloak et Kafka, puis les Jobs de migration et de provisionnement ; lors d'une première installation, ne redémarre pas les Pods qui viennent d'être créés ; lors d'une reprise, redémarre uniquement les workloads déjà présents, un par un, en attendant chaque rollout avant le suivant ;
+9. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les bundles JavaScript/CSS issus de `dist/`, `/runtime-config.js`, les métriques, le catalogue et le placement des Pods ;
+10. ouvre le point d'entrée Traefik sur le port privé 18765 (configurable avec `PME_EDGE_PORT`) ainsi que les ports de diagnostic Codespaces en visibilité privée.
+
+
+Le redémarrage des workloads est volontairement séquentiel. Le script ne lance pas un `rollout restart` en bloc immédiatement après le premier `kubectl apply` : les nouveaux Pods sont déjà en cours de création et une seconde vague simultanée augmenterait inutilement la charge du control plane. Sur un cluster existant, les workloads sont redémarrés uniquement après la disponibilité des StatefulSets et des Jobs d'initialisation. Si l'API répond temporairement `ServiceUnavailable` ou `apiserver not ready`, le script vérifie `/readyz` pendant une fenêtre bornée ; à défaut de retour à Ready, il arrête le déploiement sans supprimer le cluster ni ses volumes.
 
 Vérifier la topologie :
 

@@ -437,6 +437,20 @@ wait_for_traefik_addon() {
   log "Traefik est prêt et ses CRD Middleware sont établies."
 }
 
+wait_for_kubernetes_api() {
+  local attempt
+  for attempt in {1..60}; do
+    if kube get --raw=/readyz --request-timeout=2s >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  echo "Le control plane Kubernetes n'a pas retrouvé son état Ready après 3 minutes." >&2
+  kube get --raw='/readyz?verbose' --request-timeout=5s >&2 || true
+  die "API Kubernetes indisponible : aucun redémarrage applicatif supplémentaire ne sera lancé."
+}
+
 wait_http() {
   local url="$1"
   for _ in {1..40}; do
@@ -865,8 +879,26 @@ run_up() {
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
   wait_for_traefik_addon
   build_local_application_images
+
+  # Capture les workloads déjà présents AVANT le bootstrap et le apply.
+  # Un nouveau Pod créé par le premier apply n'a pas besoin d'un rollout restart.
+  local -A existing_deployments=()
+  local existing_keycloak="false"
+  local deployment
+  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
+    if kube -n "$NAMESPACE" get deployment "$deployment" >/dev/null 2>&1; then
+      existing_deployments["$deployment"]="true"
+    else
+      existing_deployments["$deployment"]="false"
+    fi
+  done
+  if kube -n "$NAMESPACE" get statefulset keycloak >/dev/null 2>&1; then
+    existing_keycloak="true"
+  fi
+
   PATH="$TOOL_BIN:$PATH" PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
 
+  wait_for_kubernetes_api
   log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
   kube -n "$NAMESPACE" delete job \
     pme-db-migrate \
@@ -877,34 +909,54 @@ run_up() {
     --ignore-not-found
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
+  wait_for_kubernetes_api
   kube apply -k deploy/k8s/overlays/demo
+  wait_for_kubernetes_api
 
-  # Les images locales gardent des tags stables : forcer un nouveau PodTemplate
-  # garantit que les Pods réutilisent bien les images fraîchement importées.
-  # Tous les processus backend utilisent la même image API (API et workers).
-  # Prometheus monte sa configuration avec subPath et doit aussi redémarrer.
-  log "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus"
-  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
-    kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
-  done
-  kube -n "$NAMESPACE" rollout restart statefulset/keycloak
-
+  # Lors d'une première installation, les workloads viennent d'être créés :
+  # les redémarrer immédiatement provoquerait une deuxième vague de démarrages.
+  # Sur un cluster existant, Keycloak reprend la nouvelle URL publique après
+  # que PostgreSQL a confirmé sa disponibilité.
   log "Attente de PostgreSQL, Keycloak et Kafka"
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
+  if [[ "$existing_keycloak" == "true" ]]; then
+    log "Redémarrage séquentiel de Keycloak pour charger la configuration publique actualisée"
+    kube -n "$NAMESPACE" rollout restart statefulset/keycloak
+  fi
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
 
   log "Attente de l'initialisation du compte de métriques PostgreSQL"
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-postgres-exporter-init --timeout=600s
 
   log "Attente des migrations, de la configuration OIDC et des topics Kafka"
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
+  wait_for_kubernetes_api
   kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 
-  log "Attente de l'API, des workers et de la supervision"
+  log "Attente séquentielle de l'API, du frontend, des workers et de la supervision"
   for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
+    wait_for_kubernetes_api
+    if [[ "${existing_deployments[$deployment]:-false}" == "true" ]]; then
+      # Les tags d'images restent stables : un workload déjà présent doit être
+      # recréé pour consommer l'image locale du commit courant et les nouvelles
+      # variables de ConfigMap. On attend chaque rollout avant le suivant.
+      case "$deployment" in
+        api|frontend|outbox-relay|order-audit-consumer|prometheus)
+          log "Redémarrage séquentiel de deployment/$deployment"
+          kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
+          ;;
+      esac
+    fi
     kube -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
   done
 
