@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.GRAFANA_URL || "http://127.0.0.1:3000",
     ...devices["Desktop Chrome"],
+    viewport: { width: 1600, height: 1080 },
     headless: true,
     screenshot: "only-on-failure",
     video: "off",
