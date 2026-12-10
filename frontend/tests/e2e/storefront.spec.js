@@ -40,18 +40,42 @@ async function signIn(page, username, password, { navigate = true } = {}) {
 }
 
 test.describe("Parcours réels de la boutique", () => {
-  test("la boutique démarre sans contrôle de session OIDC en iframe", async ({ page }) => {
-    const iframeChecks = [];
+  test("la boutique ne contacte pas Keycloak avant une demande de connexion", async ({ page }) => {
+    const oidcRequests = [];
     page.on("request", (browserRequest) => {
-      const url = browserRequest.url();
-      if (/3p-cookies|silent-check-sso\.html/i.test(url)) iframeChecks.push(url);
+      const url = new URL(browserRequest.url());
+      if (
+        url.pathname.startsWith("/realms/pme/") ||
+        /3p-cookies|silent-check-sso\.html/i.test(url.pathname)
+      ) {
+        oidcRequests.push(url.pathname);
+      }
     });
 
     await page.goto("/");
     await expect(page.locator(".header-account").getByRole("button", {
       name: /Se connecter/,
     })).toBeVisible();
-    expect(iframeChecks).toEqual([]);
+    await expect(page.locator(".product-card")).toHaveCount(6);
+    expect(oidcRequests).toEqual([]);
+  });
+
+  test("Keycloak refuse un mot de passe incorrect", async ({ page }) => {
+    const username = requiredEnvironment("E2E_CUSTOMER_USERNAME");
+    const password = requiredEnvironment("E2E_CUSTOMER_PASSWORD");
+
+    await page.goto("/");
+    await page.locator(".header-account").getByRole("button", {
+      name: /Se connecter/,
+    }).click();
+
+    const usernameField = page.locator('input[name="username"]');
+    await expect(usernameField).toBeVisible({ timeout: 20_000 });
+    await usernameField.fill(username);
+    await page.locator('input[name="password"]').fill(`${password}-incorrect`);
+    await page.locator("#kc-login").click();
+
+    await expect(page.locator("#input-error")).toBeVisible({ timeout: 20_000 });
   });
 
   test("un client se connecte, commande un article et ne peut pas accéder à l'administration", async ({
