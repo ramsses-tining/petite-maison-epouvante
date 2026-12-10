@@ -406,3 +406,28 @@ def test_k3d_cluster_shape_waits_for_node_registration_before_rejecting_topology
     assert 'grep -Fxq "$node" <<< "$node_names"' in verifier
     assert ' | grep -Fxq "$node"' not in verifier
     assert "Aucune ressource ni aucun volume n'a été supprimé" in verifier
+
+def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
+    """Évite une deuxième vague de démarrages simultanés pendant le bootstrap K3d."""
+    k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    api_waiter = k8s_script.split("wait_for_kubernetes_api() {", maxsplit=1)[1].split(
+        "\\n}\\n", maxsplit=1
+    )[0]
+    run_up = k8s_script.split("run_up() {", maxsplit=1)[1].split(
+        '\\ncase "$ACTION" in', maxsplit=1
+    )[0]
+
+    assert "for attempt in {1..90}" in api_waiter
+    assert "--raw=/readyz --request-timeout=3s" in api_waiter
+    assert "sleep 2" in api_waiter
+    assert "local -A existing_deployments=()" in run_up
+    assert run_up.index("existing_deployments[\"$deployment\"]") < run_up.index(
+        "bash \"$ROOT_DIR/scripts/bootstrap-k8s-demo.sh\""
+    )
+    assert run_up.index("statefulset/postgres") < run_up.index(
+        "rollout restart statefulset/keycloak"
+    )
+    assert "wait_for_kubernetes_api" in run_up
+    assert 'if [[ "${existing_deployments[$deployment]:-false}" == "true" ]]' in run_up
+    assert 'rollout status "deployment/$deployment"' in run_up
+    assert "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus" not in run_up
