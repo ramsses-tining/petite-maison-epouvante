@@ -187,3 +187,25 @@ def test_failed_login_probe_uses_an_ephemeral_account_not_business_users() -> No
     assert "client-demo" not in script
     assert "admin-demo" not in script
     assert "KEYCLOAK_ADMIN_PASSWORD" in script
+
+
+def test_infrastructure_dashboard_keeps_kpis_readable_in_four_columns() -> None:
+    """Les cartes KPI ne doivent pas être comprimées sur une seule ligne."""
+    dashboard = load_dashboard("pme-infrastructure.json")
+    kpis = sorted(
+        (panel for panel in dashboard["panels"] if panel["type"] == "stat"),
+        key=lambda panel: panel["id"],
+    )
+
+    assert len(kpis) == 8
+    assert [
+        (panel["gridPos"]["x"], panel["gridPos"]["y"], panel["gridPos"]["w"])
+        for panel in kpis
+    ] == [
+        (0, 0, 6), (6, 0, 6), (12, 0, 6), (18, 0, 6),
+        (0, 4, 6), (6, 4, 6), (12, 4, 6), (18, 4, 6),
+    ]
+
+    charts = [panel for panel in dashboard["panels"] if panel["type"] == "timeseries"]
+    assert charts
+    assert min(panel["gridPos"]["y"] for panel in charts) >= 8
