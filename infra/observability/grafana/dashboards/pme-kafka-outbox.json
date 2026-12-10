@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Suivi de la chaîne transactionnelle PostgreSQL Outbox → Kafka → consommateur d'audit. Les compteurs décrivent les événements traités, retries, DLQ, doublons ignorés et le retard de consommation. Le système est en livraison au moins une fois avec consommateur idempotent ; ne pas présenter cette architecture comme une garantie exactly-once.",
+  "description": "Suivi de la chaîne transactionnelle PostgreSQL Outbox → Kafka → consommateur d'audit. Les compteurs décrivent les événements traités, retries, DLQ, doublons ignorés et le retard de consommation. Le système est en livraison au moins une fois avec consommateur idempotent ; ne pas présenter cette architecture comme une garantie exactly-once. Modes de requête explicites : instant/table pour les statistiques, range/time_series pour les graphiques ; les métriques momentanément absentes sont affichées à zéro lorsque cela est pertinent.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -42,7 +42,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"kafka-order-audit-consumer\"} or vector(0)",
-          "legendFormat": "Consumer UP"
+          "legendFormat": "Consumer UP",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -103,7 +106,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[1h])) or vector(0)",
-          "legendFormat": "Événements traités · 1 h"
+          "legendFormat": "Événements traités · 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -151,7 +157,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[1h])) or vector(0)",
-          "legendFormat": "Retries · 1 h"
+          "legendFormat": "Retries · 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -216,7 +225,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(pme_order_events_dead_lettered_total{job=\"kafka-order-audit-consumer\"}[1h])) or vector(0)",
-          "legendFormat": "DLQ · 1 h"
+          "legendFormat": "DLQ · 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -281,7 +293,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(pme_order_events_duplicated_total{job=\"kafka-order-audit-consumer\"}[1h])) or vector(0)",
-          "legendFormat": "Doublons ignorés · 1 h"
+          "legendFormat": "Doublons ignorés · 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -329,7 +344,10 @@
         {
           "refId": "A",
           "expr": "sum(pme_order_events_consumer_lag{job=\"kafka-order-audit-consumer\"}) or vector(0)",
-          "legendFormat": "Lag total"
+          "legendFormat": "Lag total",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -394,7 +412,10 @@
         {
           "refId": "A",
           "legendFormat": "Persistés / min",
-          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -445,17 +466,26 @@
         {
           "refId": "A",
           "legendFormat": "Retries / min",
-          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Doublons / min",
-          "expr": "sum(rate(pme_order_events_duplicated_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_duplicated_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "C",
           "legendFormat": "DLQ / min",
-          "expr": "sum(rate(pme_order_events_dead_lettered_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_dead_lettered_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -506,7 +536,10 @@
         {
           "refId": "A",
           "legendFormat": "{{topic}}",
-          "expr": "sum by (topic) (pme_order_events_consumer_lag{job=\"kafka-order-audit-consumer\"})"
+          "expr": "sum by (topic) (pme_order_events_consumer_lag{job=\"kafka-order-audit-consumer\"}) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -557,12 +590,18 @@
         {
           "refId": "A",
           "legendFormat": "Traités / min",
-          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Retries / min",
-          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -613,7 +652,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"kafka-order-audit-consumer\"} or vector(0)",
-          "legendFormat": "Consumer exporter"
+          "legendFormat": "Consumer exporter",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -674,7 +716,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"prometheus\"} or vector(0)",
-          "legendFormat": "Cible Prometheus"
+          "legendFormat": "Cible Prometheus",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -735,7 +780,10 @@
         {
           "refId": "A",
           "expr": "sum(pme_order_events_dead_lettered_total{job=\"kafka-order-audit-consumer\"}) or vector(0)",
-          "legendFormat": "Événements en DLQ · cumul"
+          "legendFormat": "Événements en DLQ · cumul",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -783,7 +831,10 @@
         {
           "refId": "A",
           "expr": "sum(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}) or vector(0)",
-          "legendFormat": "Retries · cumul"
+          "legendFormat": "Retries · cumul",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {

@@ -132,3 +132,8 @@ Le script ne pousse pas de valeurs artificielles dans Prometheus et ne réinitia
 Les services sont laissés en marche pour consulter les dashboards. Dans Codespaces, ouvrir les ports privés 3000 et 9090. Les données resteront soumises à la rétention locale de Prometheus (sept jours et limite de stockage configurée).
 
 La CI exécute automatiquement le trafic API et le scénario Keycloak avant le contrôle Grafana. Le test Kafka et la vérification des cibles sont exécutés dans le job de runtime d'intégration. Ces données ne sont pas copiées vers ton Codespace : lance la commande ci-dessus une fois sur ton environnement pour obtenir les mêmes vues.
+
+
+### Validation des panneaux Grafana
+
+Les dashboards déclarent explicitement le mode de requête : instantané/table pour les Stat, plage temporelle/time-series pour les graphiques. Les requêtes qui peuvent ne pas avoir de série pendant une période inactive prévoient un repli PromQL à zéro. Le contrôle `scripts/check_observability_stack.py` exécute les deux modes via l'API Grafana et exige au moins un point numérique par expression. Il contrôle donc le contenu des frames, et pas uniquement la réponse HTTP de l'API. Voir [le runbook des dashboards](33-tableaux-de-bord-observabilite.md) pour diagnostiquer un panneau affiché « No data » dans le navigateur.

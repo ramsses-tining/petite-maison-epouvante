@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Vue d'ensemble opérationnelle de La Petite Maison de l'Épouvante : disponibilité des services, trafic HTTP, latence, authentification, PostgreSQL, Kafka et alertes. Les panneaux utilisent uniquement les métriques réellement exposées par FastAPI, Keycloak, postgres_exporter, Prometheus et le consommateur Kafka. Les taux sont calculés sur cinq minutes ; les compteurs d'événements sont agrégés sans identifiant personnel.",
+  "description": "Vue d'ensemble opérationnelle de La Petite Maison de l'Épouvante : disponibilité des services, trafic HTTP, latence, authentification, PostgreSQL, Kafka et alertes. Les panneaux utilisent uniquement les métriques réellement exposées par FastAPI, Keycloak, postgres_exporter, Prometheus et le consommateur Kafka. Les taux sont calculés sur cinq minutes ; les compteurs d'événements sont agrégés sans identifiant personnel. Modes de requête explicites : instant/table pour les statistiques, range/time_series pour les graphiques ; les métriques momentanément absentes sont affichées à zéro lorsque cela est pertinent.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -41,8 +41,11 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(up)",
-          "legendFormat": "Cibles UP"
+          "expr": "sum(up) or vector(0)",
+          "legendFormat": "Cibles UP",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -107,7 +110,10 @@
         {
           "refId": "A",
           "expr": "sum(rate(http_requests_total{job=\"fastapi\"}[5m])) or vector(0)",
-          "legendFormat": "Débit API"
+          "legendFormat": "Débit API",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -155,7 +161,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(http_requests_total{job=\"fastapi\",status=~\"5..|5xx\"}[1h])) or vector(0)",
-          "legendFormat": "Erreurs HTTP 5xx"
+          "legendFormat": "Erreurs HTTP 5xx",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -219,8 +228,11 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))",
-          "legendFormat": "Latence API p95"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "legendFormat": "Latence API p95",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -285,7 +297,10 @@
         {
           "refId": "A",
           "expr": "pg_up{job=\"postgres\"} or vector(0)",
-          "legendFormat": "PostgreSQL"
+          "legendFormat": "PostgreSQL",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -346,7 +361,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"keycloak\"} or vector(0)",
-          "legendFormat": "Keycloak"
+          "legendFormat": "Keycloak",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -407,7 +425,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[1h])) or vector(0)",
-          "legendFormat": "Refus de connexion · 1 h"
+          "legendFormat": "Refus de connexion · 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -472,7 +493,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"kafka-order-audit-consumer\"} or vector(0)",
-          "legendFormat": "Consumer Kafka"
+          "legendFormat": "Consumer Kafka",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -533,7 +557,10 @@
         {
           "refId": "A",
           "legendFormat": "{{status}}",
-          "expr": "sum by (status) (rate(http_requests_total{job=\"fastapi\"}[5m]))"
+          "expr": "sum by (status) (rate(http_requests_total{job=\"fastapi\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -584,17 +611,26 @@
         {
           "refId": "A",
           "legendFormat": "p50",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))"
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "p95",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "C",
           "legendFormat": "p99",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))"
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -645,12 +681,18 @@
         {
           "refId": "A",
           "legendFormat": "Réussies / min",
-          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error=\"\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error=\"\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Refusées / min",
-          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -701,12 +743,18 @@
         {
           "refId": "A",
           "legendFormat": "Commit / s",
-          "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\",datname!~\"template.*\"}[5m]))"
+          "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Rollback / s",
-          "expr": "sum(rate(pg_stat_database_xact_rollback{job=\"postgres\",datname!~\"template.*\"}[5m]))"
+          "expr": "sum(rate(pg_stat_database_xact_rollback{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -757,12 +805,18 @@
         {
           "refId": "A",
           "legendFormat": "Traités / min",
-          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_processed_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Retries / min",
-          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(pme_order_events_retried_total{job=\"kafka-order-audit-consumer\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -813,7 +867,10 @@
         {
           "refId": "A",
           "legendFormat": "{{topic}}",
-          "expr": "sum by (topic) (pme_order_events_consumer_lag{job=\"kafka-order-audit-consumer\"})"
+          "expr": "sum by (topic) (pme_order_events_consumer_lag{job=\"kafka-order-audit-consumer\"}) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -864,7 +921,10 @@
         {
           "refId": "A",
           "expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)",
-          "legendFormat": "Alertes actives"
+          "legendFormat": "Alertes actives",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -925,7 +985,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(pme_order_events_dead_lettered_total{job=\"kafka-order-audit-consumer\"}[1h])) or vector(0)",
-          "legendFormat": "DLQ · événements / 1 h"
+          "legendFormat": "DLQ · événements / 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -990,7 +1053,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(pme_order_events_duplicated_total{job=\"kafka-order-audit-consumer\"}[1h])) or vector(0)",
-          "legendFormat": "Doublons ignorés · 1 h"
+          "legendFormat": "Doublons ignorés · 1 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -1038,7 +1104,10 @@
         {
           "refId": "A",
           "expr": "sum(pg_stat_database_numbackends{job=\"postgres\",datname!~\"template.*\"}) or vector(0)",
-          "legendFormat": "Connexions PostgreSQL"
+          "legendFormat": "Connexions PostgreSQL",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {

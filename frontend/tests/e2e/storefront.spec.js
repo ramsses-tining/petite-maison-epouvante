@@ -11,15 +11,24 @@ function requiredEnvironment(name) {
   return value;
 }
 
-async function signIn(page, username, password) {
-  await page.goto("/");
+async function signIn(page, username, password, { navigate = true } = {}) {
+  if (navigate) await page.goto("/");
   await page.locator(".header-account").getByRole("button", {
     name: /Se connecter/,
   }).click();
 
-  await page.locator('input[name="username"]').fill(username);
-  await page.locator('input[name="password"]').fill(password);
-  await page.locator("#kc-login").click();
+  // Une session SSO Keycloak existante peut retourner directement à la boutique.
+  // Sans session IdP, le formulaire d'identification doit être rempli.
+  const usernameField = page.locator('input[name="username"]');
+  const loginPromptVisible = await usernameField
+    .waitFor({ state: "visible", timeout: 8_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (loginPromptVisible) {
+    await usernameField.fill(username);
+    await page.locator('input[name="password"]').fill(password);
+    await page.locator("#kc-login").click();
+  }
 
   await expect(page.locator(".account-name")).toContainText(username, {
     timeout: 30_000,
@@ -31,6 +40,20 @@ async function signIn(page, username, password) {
 }
 
 test.describe("Parcours réels de la boutique", () => {
+  test("la boutique démarre sans contrôle de session OIDC en iframe", async ({ page }) => {
+    const iframeChecks = [];
+    page.on("request", (browserRequest) => {
+      const url = browserRequest.url();
+      if (/3p-cookies|silent-check-sso\.html/i.test(url)) iframeChecks.push(url);
+    });
+
+    await page.goto("/");
+    await expect(page.locator(".header-account").getByRole("button", {
+      name: /Se connecter/,
+    })).toBeVisible();
+    expect(iframeChecks).toEqual([]);
+  });
+
   test("un client se connecte, commande un article et ne peut pas accéder à l'administration", async ({
     page,
     request,
@@ -54,15 +77,13 @@ test.describe("Parcours réels de la boutique", () => {
 
     await signIn(page, username, password);
 
-    // La session doit survivre au rechargement complet de l'application.
+    // Les jetons restent en mémoire : après un rechargement, la reconnexion
+    // repasse par une redirection de premier niveau vers la session SSO Keycloak.
     await page.reload();
-    await expect(page.locator(".account-name")).toContainText(username, {
-      timeout: 30_000,
-    });
-    await expect(page.locator(".profile-summary")).toContainText(
-      `Bienvenue, ${username}.`,
-      { timeout: 30_000 },
-    );
+    await expect(page.locator(".header-account").getByRole("button", {
+      name: /Se connecter/,
+    })).toBeVisible({ timeout: 15_000 });
+    await signIn(page, username, password, { navigate: false });
 
     await expect(
       page.getByRole("link", { name: "Administration" }),
