@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Supervision des événements de connexion Keycloak et des refus HTTP API. Les tentatives échouées présentées ici sont de vrais événements observés par Keycloak ; elles ne sont pas fabriquées par Grafana. Une sonde de démonstration peut créer un LOGIN_ERROR avec un compte éphémère et un mot de passe volontairement incorrect. Les métriques n'exposent jamais le nom d'utilisateur, l'e-mail, le sujet OIDC, le cookie ou le jeton.",
+  "description": "Supervision des événements de connexion Keycloak et des refus HTTP API. Les tentatives échouées présentées ici sont de vrais événements observés par Keycloak ; elles ne sont pas fabriquées par Grafana. Une sonde de démonstration peut créer un LOGIN_ERROR avec un compte éphémère et un mot de passe volontairement incorrect. Les métriques n'exposent jamais le nom d'utilisateur, l'e-mail, le sujet OIDC, le cookie ou le jeton. Modes de requête explicites : instant/table pour les statistiques, range/time_series pour les graphiques ; les métriques momentanément absentes sont affichées à zéro lorsque cela est pertinent.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -42,7 +42,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error=\"\"}[24h])) or vector(0)",
-          "legendFormat": "Logins réussis · 24 h"
+          "legendFormat": "Logins réussis · 24 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -90,7 +93,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[24h])) or vector(0)",
-          "legendFormat": "Logins refusés · 24 h"
+          "legendFormat": "Logins refusés · 24 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -155,7 +161,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(http_requests_total{job=\"fastapi\",status=\"401\"}[24h])) or vector(0)",
-          "legendFormat": "401 API · 24 h"
+          "legendFormat": "401 API · 24 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -220,7 +229,10 @@
         {
           "refId": "A",
           "expr": "sum(increase(http_requests_total{job=\"fastapi\",status=\"403\"}[24h])) or vector(0)",
-          "legendFormat": "403 API · 24 h"
+          "legendFormat": "403 API · 24 h",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -285,7 +297,10 @@
         {
           "refId": "A",
           "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) * 60 or vector(0)",
-          "legendFormat": "Échecs login / min"
+          "legendFormat": "Échecs login / min",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -350,7 +365,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"keycloak\"} or vector(0)",
-          "legendFormat": "Cible Keycloak"
+          "legendFormat": "Cible Keycloak",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -411,12 +429,18 @@
         {
           "refId": "A",
           "legendFormat": "Réussies / min",
-          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error=\"\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error=\"\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Refusées / min",
-          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) * 60 or vector(0)"
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -467,7 +491,10 @@
         {
           "refId": "A",
           "legendFormat": "{{error}}",
-          "expr": "sum by (error) (increase(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[1h]))"
+          "expr": "sum by (error) (increase(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[1h])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -518,7 +545,10 @@
         {
           "refId": "A",
           "legendFormat": "HTTP {{status}} / min",
-          "expr": "sum by (status) (rate(http_requests_total{job=\"fastapi\",status=~\"401|403\"}[5m])) * 60 or vector(0)"
+          "expr": "sum by (status) (rate(http_requests_total{job=\"fastapi\",status=~\"401|403\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -569,7 +599,10 @@
         {
           "refId": "A",
           "legendFormat": "{{handler}} · {{status}}",
-          "expr": "sum by (handler, status) (increase(http_requests_total{job=\"fastapi\",status=~\"401|403\"}[1h]))"
+          "expr": "sum by (handler, status) (increase(http_requests_total{job=\"fastapi\",status=~\"401|403\"}[1h])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -620,7 +653,10 @@
         {
           "refId": "A",
           "legendFormat": "{{event}} / min",
-          "expr": "sum by (event) (rate(keycloak_user_events_total{job=\"keycloak\"}[5m])) * 60"
+          "expr": "sum by (event) (rate(keycloak_user_events_total{job=\"keycloak\"}[5m])) * 60 or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -671,7 +707,10 @@
         {
           "refId": "A",
           "legendFormat": "Part refusée",
-          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) / clamp_min(sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\"}[5m])), 1) or vector(0)"
+          "expr": "sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\",error!=\"\"}[5m])) / clamp_min(sum(rate(keycloak_user_events_total{job=\"keycloak\",event=\"login\"}[5m])), 1) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
