@@ -104,43 +104,82 @@ def grafana_query(authorization: str, expression: str) -> float:
     return numeric_result(item)
 
 
+def numeric_frame_points(result: dict) -> int:
+    """Compter les points numériques réels retournés par les frames Grafana."""
+    point_count = 0
+    for frame in result.get("frames", []):
+        fields = frame.get("schema", {}).get("fields", [])
+        values = frame.get("data", {}).get("values", [])
+        for index, field in enumerate(fields):
+            if field.get("type") == "number" and index < len(values):
+                point_count += len(values[index])
+    return point_count
+
+
 def validate_dashboard_queries(
     authorization: str,
     dashboard_uid: str,
     panels: list[dict],
 ) -> int:
-    """Faire valider par Grafana toutes les expressions PromQL d'un dashboard."""
+    """Exécuter les requêtes avec le mode réel du panneau et exiger des points numériques."""
     queries = []
+    query_owners = {}
     for panel in panels:
+        if panel.get("type") == "text":
+            continue
+        panel_type = panel.get("type")
+        if panel_type not in {"stat", "timeseries"}:
+            raise RuntimeError(
+                f"Type de panneau non contrôlé dans {dashboard_uid}: {panel_type!r}."
+            )
+        instant = panel_type == "stat"
+        expected_format = "table" if instant else "time_series"
         for target in panel.get("targets", []):
             expression = target.get("expr")
             if not isinstance(expression, str) or not expression.strip():
                 continue
+            if target.get("instant") is not instant or target.get("range") is not (not instant):
+                raise RuntimeError(
+                    f"Mode de requête incohérent dans {dashboard_uid}, "
+                    f"panneau {panel.get('title')!r}."
+                )
+            if target.get("format") != expected_format:
+                raise RuntimeError(
+                    f"Format de requête incohérent dans {dashboard_uid}, "
+                    f"panneau {panel.get('title')!r}."
+                )
             ref_index = len(queries)
             if ref_index >= 26:
                 raise RuntimeError(
                     f"Le dashboard {dashboard_uid} dépasse 26 requêtes PromQL ; "
                     "fractionner sa validation en lots."
                 )
+            ref_id = chr(ord("A") + ref_index)
             queries.append(
                 {
-                    "refId": chr(ord("A") + ref_index),
+                    "refId": ref_id,
                     "datasource": {"type": "prometheus", "uid": "prometheus"},
                     "expr": expression,
-                    "instant": True,
-                    "range": False,
-                    "format": "table",
+                    "instant": instant,
+                    "range": not instant,
+                    "format": expected_format,
                     "intervalMs": 15000,
                     "maxDataPoints": 1000,
                 }
+            )
+            query_owners[ref_id] = (
+                panel.get("title", "panneau sans titre"),
+                expression,
+                expected_format,
             )
 
     if not queries:
         raise RuntimeError(f"Le dashboard {dashboard_uid} ne contient aucune requête PromQL.")
 
-    # Grafana accepte plusieurs requêtes dans un même appel /api/ds/query.
+    # Les Stat sont vérifiés en instantané ; les graphiques utilisent une vraie
+    # plage temporelle, comme dans leur rendu normal dans Grafana.
     payload = {
-        "from": "now-1h",
+        "from": "now-6h",
         "to": "now",
         "queries": queries,
     }
@@ -155,13 +194,24 @@ def validate_dashboard_queries(
         result = results.get(query["refId"], {})
         status_code = int(result.get("status", 0))
         error = result.get("error")
+        title, expression, query_format = query_owners[query["refId"]]
         if status_code != 200 or error:
             raise RuntimeError(
                 f"PromQL invalide ou refusée dans {dashboard_uid} "
-                f"(panel ref {query['refId']}): HTTP {status_code}, erreur={error!r}"
+                f"(panneau {title!r}, format {query_format}): "
+                f"HTTP {status_code}, erreur={error!r}"
+            )
+        points = numeric_frame_points(result)
+        if points == 0:
+            raise RuntimeError(
+                f"Aucun point numérique retourné par Grafana dans {dashboard_uid}, "
+                f"panneau {title!r}, format {query_format}. Requête: {expression}"
             )
 
-    print(f"Requêtes PromQL valides : {dashboard_uid} ({len(queries)} expression(s)).")
+    print(
+        f"Requêtes PromQL avec points numériques : "
+        f"{dashboard_uid} ({len(queries)} expression(s))."
+    )
     return len(queries)
 
 
