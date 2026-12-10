@@ -96,7 +96,7 @@ Le taux d'erreurs utilise le ratio réel erreurs/requêtes et une garde de trafi
 
 Les règles sont visibles dans Prometheus → **Alerts**. Le tableau Grafana affiche un compteur des alertes à l'état `firing`. Cette version n'inclut toujours pas Alertmanager : aucune notification e-mail, Slack ou Teams n'est envoyée. Une alerte active est donc visible dans les interfaces, mais ne déclenche pas encore de notification externe.
 
-Le finding `CVE-2026-137181` de la dépendance OpenFGA 1.18.3 est traité par une exception Trivy limitée au PURL concerné et expirant le 2 janvier 2027. Zanzana est forcé à `false` et son cache est désactivé ; le finding reste visible dans SARIF. L'exception devra disparaître lors de la mise à jour d'OpenFGA vers 1.23.0 ou ultérieure.
+L'image Grafana 13.4.0 embarque OpenFGA 1.23.0 ou ultérieur. L'exception Trivy temporaire qui concernait OpenFGA 1.18.3 (`CVE-2026-137181`) a été supprimée ; aucun finding n'est ignoré pour cette dépendance.
 
 ## 5. Limites
 

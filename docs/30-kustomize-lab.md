@@ -48,7 +48,7 @@ Les images PME sont celles de la release stable `v0.1.0`, construites en multi-a
 | Frontend | `ghcr.io/ramsses-tining/petite-maison-epouvante-frontend:v0.1.0@sha256:58cb82758c072c2ccc06bd82a2e51e34b3cb7ac81f8c8bcab9353f99ea56bb37` |
 | PostgreSQL | `ghcr.io/ramsses-tining/petite-maison-epouvante-postgres:v0.1.0@sha256:bf5df3e0fde0eb76f6f783bcfbbcd035446ab9d30af17bd8f0ca0a6446ebc6bd` |
 | Keycloak | `ghcr.io/ramsses-tining/petite-maison-epouvante-keycloak:v0.1.0@sha256:6b8faa2616c7fb5858e10602573c07684b3e6631b48015434be18d8954894fc2` |
-| Grafana | `ghcr.io/ramsses-tining/petite-maison-epouvante-grafana:v0.1.0@sha256:97f033f2ceccb607a0a4948cb71dab0452ae2ad4c4e88d1fa4f857b8e911d907` |
+| Grafana | `ghcr.io/ramsses-tining/petite-maison-epouvante-grafana:sha-bd6ffe82308e9ba3af8af937cad6b122b02b0cbd@sha256:d07ec11b43a19c1b6ded39a8e0aaa139f6d66ff36bc54eb758a5e0909742dcc3` |
 | Kafka Native | `apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4` |
 | Prometheus | `prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a` |
 

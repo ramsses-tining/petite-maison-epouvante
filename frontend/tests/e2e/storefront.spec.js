@@ -54,6 +54,16 @@ test.describe("Parcours réels de la boutique", () => {
 
     await signIn(page, username, password);
 
+    // La session doit survivre au rechargement complet de l'application.
+    await page.reload();
+    await expect(page.locator(".account-name")).toContainText(username, {
+      timeout: 30_000,
+    });
+    await expect(page.locator(".profile-summary")).toContainText(
+      `Bienvenue, ${username}.`,
+      { timeout: 30_000 },
+    );
+
     await expect(
       page.getByRole("link", { name: "Administration" }),
     ).toHaveCount(0);
@@ -98,6 +108,21 @@ test.describe("Parcours réels de la boutique", () => {
     );
     await expect(page.locator("#espace-client .order-card")).toHaveCount(1);
 
+    await page.locator(".header-account").getByRole("button", {
+      name: "Déconnexion",
+    }).click();
+    await expect(
+      page.locator(".header-account").getByRole("button", {
+        name: /Se connecter/,
+      }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Une nouvelle authentification doit fonctionner après une déconnexion.
+    await signIn(page, username, password);
+    await expect(page.locator(".profile-summary")).toContainText(
+      `Bienvenue, ${username}.`,
+      { timeout: 30_000 },
+    );
     await page.locator(".header-account").getByRole("button", {
       name: "Déconnexion",
     }).click();

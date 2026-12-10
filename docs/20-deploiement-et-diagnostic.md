@@ -12,7 +12,7 @@ Ce document décrit comment le dépôt **La Petite Maison de l'Épouvante** est 
 | API FastAPI | 8000 | API métier, authentification JWT et Swagger sur `/docs` |
 | Keycloak 26.8.2 | 8081 | Fournisseur OpenID Connect et console d'administration |
 | PostgreSQL 18.7 | 5432 | Données métier |
-| Grafana 13.3.2 | 3000 | Tableau de bord de supervision |
+| Grafana 13.4.0 | 3000 | Tableau de bord de supervision |
 | Prometheus | 9090 | Collecte des métriques |
 | PostgreSQL Exporter | 9187 (interne) | Métriques PostgreSQL |
 

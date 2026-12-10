@@ -344,6 +344,7 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     application = (root / "deploy/k8s/base/application.yaml").read_text(encoding="utf-8")
     compose = (root / "compose.yaml").read_text(encoding="utf-8")
     auth_provider = (root / "frontend/src/auth/AuthProvider.jsx").read_text(encoding="utf-8")
+    frontend_app = (root / "frontend/src/App.jsx").read_text(encoding="utf-8")
     silent_callback = root / "frontend/public/silent-check-sso.html"
 
     assert 18765 in devcontainer["forwardPorts"]
@@ -372,7 +373,10 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert "key: FRONTEND_PUBLIC_URL" in application
     assert "VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}" in compose
     assert "silentCheckSsoRedirectUri:" in auth_provider
-    assert "silentCheckSsoFallback: false" in auth_provider
+    assert "silentCheckSsoFallback: true" in auth_provider
+    assert "KEYCLOAK_INIT_TIMEOUT_MS" in auth_provider
+    assert auth_provider.count("await initializeKeycloak()") >= 2
+    assert "!auth.ready ? (" in frontend_app
     assert "frontendRedirectUri()" in auth_provider
     assert silent_callback.is_file()
     callback_content = silent_callback.read_text(encoding="utf-8")
