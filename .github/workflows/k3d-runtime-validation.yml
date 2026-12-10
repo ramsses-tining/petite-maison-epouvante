@@ -59,7 +59,7 @@ jobs:
   k3d-runtime:
     name: Déployer et tester le laboratoire K3d réel
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Le runner GitHub hébergé est plus contraint que le Codespace de développement.
     # Il conserve les trois serveurs etcd, avec un agent pour valider la pile applicative.
     env:
@@ -78,6 +78,57 @@ jobs:
 
       - name: Créer le cluster K3d, déployer et vérifier le projet
         run: bash scripts/k8s-demo.sh
+
+      - name: Installer Node.js et Chromium Playwright
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.14.0"
+          check-latest: false
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installer les dépendances frontend et Chromium
+        working-directory: frontend
+        run: |
+          test "$(npm --version)" = "11.21.3"
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Tester le parcours OIDC réel à travers Traefik
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set -a
+          source .local/k8s-demo-secrets.env
+          set +a
+          KEYCLOAK_PUBLIC_URL=http://localhost:18765 \
+          KEYCLOAK_ADMIN_API_URL=http://localhost:8081 \
+          KEYCLOAK_ADMIN_USERNAME=admin \
+          FRONTEND_PUBLIC_URL=http://localhost:18765 \
+          E2E_BASE_URL=http://localhost:18765 \
+          E2E_API_URL=http://127.0.0.1:8000 \
+            npm run test:e2e --prefix frontend
+
+      - name: Produire du trafic API réel et attendre les compteurs Prometheus
+        env:
+          API_BASE_URL: http://127.0.0.1:8000
+          PROMETHEUS_URL: http://127.0.0.1:9090
+          PME_OBSERVABILITY_DEMO_ROUNDS: "3"
+        run: python3 scripts/load_observability_demo_data.py
+
+      - name: Vérifier les quatre dashboards Grafana dans Chromium
+        working-directory: frontend
+        env:
+          GRAFANA_URL: http://127.0.0.1:3000
+          GRAFANA_ADMIN_USERNAME: admin
+          PROMETHEUS_URL: http://127.0.0.1:9090
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set -a
+          source ../.local/k8s-demo-secrets.env
+          set +a
+          npm run test:observability
 
       - name: Vérifier le quorum etcd pendant la perte d'un serveur secondaire
         run: bash scripts/test_k3d_control_plane_failover.sh
