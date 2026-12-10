@@ -333,8 +333,8 @@ def test_k8s_runtime_services_keep_readonly_rootfs_with_scoped_writable_paths() 
     assert "path: /healthz" in application
 
 
-def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -> None:
-    """Le navigateur K3d doit passer par Traefik, jamais par le Vite direct."""
+def test_codespaces_k3d_uses_one_private_edge_origin_and_explicit_oidc_login() -> None:
+    """Le navigateur K3d passe par Traefik et lance OIDC en redirection de premier niveau."""
     root = REPOSITORY_ROOT
     devcontainer = json.loads(
         (root / ".devcontainer/devcontainer.json").read_text(encoding="utf-8")
@@ -345,7 +345,6 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     compose = (root / "compose.yaml").read_text(encoding="utf-8")
     auth_provider = (root / "frontend/src/auth/AuthProvider.jsx").read_text(encoding="utf-8")
     frontend_app = (root / "frontend/src/App.jsx").read_text(encoding="utf-8")
-    silent_callback = root / "frontend/public/silent-check-sso.html"
 
     assert 18765 in devcontainer["forwardPorts"]
     assert 8443 not in devcontainer["forwardPorts"]
@@ -362,9 +361,6 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     edge_middlewares = (root / "deploy/k8s/overlays/edge/middlewares.yaml").read_text(
         encoding="utf-8"
     )
-    assert "path: /silent-check-sso.html" in edge_ingress
-    assert "pathType: Exact" in edge_ingress
-    assert "pme-silent-sso-headers@kubernetescrd" in edge_ingress
     assert "customFrameOptionsValue: SAMEORIGIN" in edge_middlewares
     assert "frame-ancestors 'self'" in edge_middlewares
     assert "contentSecurityPolicy:" in edge_middlewares
@@ -372,17 +368,22 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
     assert "frameDeny: true" in edge_middlewares
     assert "key: FRONTEND_PUBLIC_URL" in application
     assert "VITE_FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-http://localhost:5173}" in compose
-    assert "silentCheckSsoRedirectUri:" in auth_provider
-    assert "silentCheckSsoFallback: true" in auth_provider
+
+    # Les ports restent privés : pas de check-sso caché qui passe par une iframe.
+    assert "checkLoginIframe: false" in auth_provider
+    assert 'pkceMethod: "S256"' in auth_provider
+    assert "silentCheckSsoRedirectUri" not in auth_provider
+    assert "silentCheckSsoFallback" not in auth_provider
+    assert 'onLoad: "check-sso"' not in auth_provider
+    assert "await keycloak.login({ redirectUri: frontendRedirectUri() })" in auth_provider
+    assert "await keycloak.logout({ redirectUri: frontendRedirectUri() })" in auth_provider
     assert "KEYCLOAK_INIT_TIMEOUT_MS" in auth_provider
     assert auth_provider.count("await initializeKeycloak()") >= 2
     assert "!auth.ready ? (" in frontend_app
     assert "frontendRedirectUri()" in auth_provider
-    assert silent_callback.is_file()
-    callback_content = silent_callback.read_text(encoding="utf-8")
-    assert "parent.postMessage(location.href, location.origin)" in callback_content
 
-    # /admin n'est pas couvert par l'Ingress public Keycloak : Traefik doit renvoyer 404.
+    # /admin n'est pas couvert par l'Ingress public Keycloak.
+    assert "path: /admin" not in edge_ingress
     assert "admin_console_code=" in k8s_script
     assert "--write-out '%{http_code}'" in k8s_script
     assert '[[ "$admin_console_code" == "404" ]]' in k8s_script
