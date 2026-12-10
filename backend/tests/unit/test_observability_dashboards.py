@@ -198,13 +198,21 @@ def test_infrastructure_dashboard_keeps_kpis_readable_in_four_columns() -> None:
     )
 
     assert len(kpis) == 8
-    assert [
-        (panel["gridPos"]["x"], panel["gridPos"]["y"], panel["gridPos"]["w"])
+    actual_layout = [
+        tuple(panel["gridPos"][key] for key in ("x", "y", "w"))
         for panel in kpis
-    ] == [
-        (0, 0, 6), (6, 0, 6), (12, 0, 6), (18, 0, 6),
-        (0, 4, 6), (6, 4, 6), (12, 4, 6), (18, 4, 6),
     ]
+    expected_layout = [
+        (0, 0, 6),
+        (6, 0, 6),
+        (12, 0, 6),
+        (18, 0, 6),
+        (0, 4, 6),
+        (6, 4, 6),
+        (12, 4, 6),
+        (18, 4, 6),
+    ]
+    assert actual_layout == expected_layout
 
     charts = [panel for panel in dashboard["panels"] if panel["type"] == "timeseries"]
     assert charts
