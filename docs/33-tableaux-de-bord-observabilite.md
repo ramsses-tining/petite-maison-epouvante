@@ -281,3 +281,16 @@ Après fusion dans `develop`, le workflow `.github/workflows/develop-images.yml`
 Les métriques Keycloak LOGIN_ERROR, elles, dépendent du serveur Keycloak et de sa configuration d'événements déjà activée ; elles ne nécessitent pas cette nouvelle image API.
 
 **État de cette PR :** aucun ConfigMap ni Deployment du Codespace/K3s utilisateur n'a été appliqué ou redémarré. L'actualisation des ressources du cluster est volontairement différée jusqu'à la reprise du Codespace, après fusion et publication de l'image API.
+
+
+## Modes de requête des panneaux et contrôle des données
+
+Les fichiers JSON déclarent explicitement le mode de chaque cible Prometheus pour éviter qu'un panneau dépende d'un défaut implicite du datasource plugin :
+
+- les panneaux **Stat** utilisent une requête instantanée (`instant: true`, `range: false`, `format: table`) ;
+- les panneaux **Time series** utilisent une plage temporelle (`instant: false`, `range: true`, `format: time_series`) ;
+- les expressions qui peuvent légitimement ne produire aucune série pendant une période calme utilisent `or vector(0)`, afin d'afficher zéro plutôt que l'état « No data ». Cette valeur de repli ne simule pas un événement ; elle indique seulement l'absence de série correspondante.
+
+Le contrôle `scripts/check_observability_stack.py` reproduit désormais les modes utilisés par les panneaux : il exécute les Stat en instantané et les graphiques sur une plage réelle de six heures. Pour chaque expression, il vérifie le statut Grafana, l'absence d'erreur, la présence d'une frame et d'au moins un point numérique. Un HTTP 200 sans valeur exploitable ne suffit donc plus à faire passer la recette.
+
+En cas d'écart entre l'API et l'interface, ouvrir un panneau Grafana → **Inspect → Data** et **Inspect → Query**. Comparer l'expression, la datasource `prometheus`, le mode instantané/plage, la période du tableau de bord et les valeurs brutes. Vérifier également que le navigateur est bien sur l'instance Grafana du Codespace courant. Le fait qu'une requête instantanée réponde correctement ne prouve pas à lui seul qu'une requête range/time-series fonctionne.
