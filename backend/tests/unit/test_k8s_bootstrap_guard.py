@@ -421,8 +421,8 @@ def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
     assert "--raw=/readyz --request-timeout=3s" in api_waiter
     assert "sleep 2" in api_waiter
     assert "local -A existing_deployments=()" in run_up
-    assert run_up.index("existing_deployments[\"$deployment\"]") < run_up.index(
-        "bash \"$ROOT_DIR/scripts/bootstrap-k8s-demo.sh\""
+    assert run_up.index('existing_deployments["$deployment"]') < run_up.index(
+        'bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"'
     )
     assert run_up.index("statefulset/postgres") < run_up.index(
         "rollout restart statefulset/keycloak"
@@ -430,4 +430,7 @@ def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
     assert "wait_for_kubernetes_api" in run_up
     assert 'if [[ "${existing_deployments[$deployment]:-false}" == "true" ]]' in run_up
     assert 'rollout status "deployment/$deployment"' in run_up
-    assert "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus" not in run_up
+    assert (
+        "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus"
+        not in run_up
+    )
