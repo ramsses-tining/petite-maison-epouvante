@@ -69,7 +69,7 @@ test.describe("Parcours réels de la boutique", () => {
     await usernameField.fill(username);
     await page.locator('input[name="password"]').fill(`${password}-incorrect`);
     await page.locator("#kc-login").click();
-    await expect(page.locator("#input-error")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Invalid username or password/i)).toBeVisible({ timeout: 20_000 });
   });
 
   test("un client se connecte, commande un article et ne peut pas accéder à l'administration", async ({
