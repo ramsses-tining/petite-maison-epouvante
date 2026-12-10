@@ -391,6 +391,7 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
         '${EDGE_LOCAL_PORT}/admin/realms/master"' not in k8s_script
     )
 
+
 def test_k3d_cluster_shape_waits_for_node_registration_before_rejecting_topology() -> None:
     """Le bootstrap tolère le délai d'enregistrement des objets Node après k3d create."""
     k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
