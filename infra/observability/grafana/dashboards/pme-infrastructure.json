@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Visibilité sur les cibles Prometheus, PostgreSQL, le serveur Keycloak et les métriques techniques de collecte. Les panneaux PostgreSQL utilisent postgres_exporter et le rôle de lecture pg_monitor ; aucun accès administrateur à la base n'est requis.",
+  "description": "Visibilité sur les cibles Prometheus, PostgreSQL, le serveur Keycloak et les métriques techniques de collecte. Les panneaux PostgreSQL utilisent postgres_exporter et le rôle de lecture pg_monitor ; aucun accès administrateur à la base n'est requis. Modes de requête explicites : instant/table pour les statistiques, range/time_series pour les graphiques ; les métriques momentanément absentes sont affichées à zéro lorsque cela est pertinent.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -41,8 +41,11 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(up)",
-          "legendFormat": "Cibles UP"
+          "expr": "sum(up) or vector(0)",
+          "legendFormat": "Cibles UP",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -90,7 +93,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"fastapi\"} or vector(0)",
-          "legendFormat": "API"
+          "legendFormat": "API",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -151,7 +157,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"postgres\"} or vector(0)",
-          "legendFormat": "PostgreSQL exporter"
+          "legendFormat": "PostgreSQL exporter",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -212,7 +221,10 @@
         {
           "refId": "A",
           "expr": "pg_up{job=\"postgres\"} or vector(0)",
-          "legendFormat": "PostgreSQL DB"
+          "legendFormat": "PostgreSQL DB",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -273,7 +285,10 @@
         {
           "refId": "A",
           "expr": "up{job=\"keycloak\"} or vector(0)",
-          "legendFormat": "Keycloak"
+          "legendFormat": "Keycloak",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -334,7 +349,10 @@
         {
           "refId": "A",
           "expr": "sum(pg_stat_database_numbackends{job=\"postgres\",datname!~\"template.*\"}) or vector(0)",
-          "legendFormat": "Connexions DB"
+          "legendFormat": "Connexions DB",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -382,7 +400,10 @@
         {
           "refId": "A",
           "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
-          "legendFormat": "Transactions / s"
+          "legendFormat": "Transactions / s",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -430,7 +451,10 @@
         {
           "refId": "A",
           "expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)",
-          "legendFormat": "Alertes actives"
+          "legendFormat": "Alertes actives",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -491,7 +515,10 @@
         {
           "refId": "A",
           "legendFormat": "{{datname}}",
-          "expr": "sum by (datname) (pg_stat_database_numbackends{job=\"postgres\",datname!~\"template.*\"})"
+          "expr": "sum by (datname) (pg_stat_database_numbackends{job=\"postgres\",datname!~\"template.*\"}) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -542,12 +569,18 @@
         {
           "refId": "A",
           "legendFormat": "Commit / s",
-          "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\",datname!~\"template.*\"}[5m]))"
+          "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Rollback / s",
-          "expr": "sum(rate(pg_stat_database_xact_rollback{job=\"postgres\",datname!~\"template.*\"}[5m]))"
+          "expr": "sum(rate(pg_stat_database_xact_rollback{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -598,12 +631,18 @@
         {
           "refId": "A",
           "legendFormat": "Cache hits / s",
-          "expr": "sum(rate(pg_stat_database_blks_hit{job=\"postgres\",datname!~\"template.*\"}[5m]))"
+          "expr": "sum(rate(pg_stat_database_blks_hit{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "Disk reads / s",
-          "expr": "sum(rate(pg_stat_database_blks_read{job=\"postgres\",datname!~\"template.*\"}[5m]))"
+          "expr": "sum(rate(pg_stat_database_blks_read{job=\"postgres\",datname!~\"template.*\"}[5m])) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -654,17 +693,26 @@
         {
           "refId": "A",
           "legendFormat": "p50",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))"
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "B",
           "legendFormat": "p95",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         },
         {
           "refId": "C",
           "legendFormat": "p99",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m])))"
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"fastapi\"}[5m]))) or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
@@ -715,7 +763,10 @@
         {
           "refId": "A",
           "legendFormat": "{{job}}",
-          "expr": "up{job=~\"fastapi|postgres|keycloak|prometheus|kafka-order-audit-consumer\"}"
+          "expr": "up{job=~\"fastapi|postgres|keycloak|prometheus|kafka-order-audit-consumer\"} or vector(0)",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
       ],
       "fieldConfig": {
