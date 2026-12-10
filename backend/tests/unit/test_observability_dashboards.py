@@ -65,7 +65,6 @@ def test_all_observability_dashboards_are_valid_and_have_unique_uids() -> None:
                 assert target.get("expr", "").strip()
 
 
-
 def test_dashboard_targets_declare_their_visualization_query_mode() -> None:
     """Les panneaux Stat utilisent l'instantané, les graphiques une plage temporelle."""
     for filename in DASHBOARD_FILES:
