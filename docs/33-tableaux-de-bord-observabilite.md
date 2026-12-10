@@ -18,6 +18,8 @@ Les tableaux de bord servent au pilotage opérationnel du laboratoire et à la v
 
 Les cinq fichiers JSON sont stockés sous \`infra/observability/grafana/dashboards/\`. Le fournisseur Grafana les charge depuis le répertoire monté ; il ne faut pas faire de modifications qui restent uniquement dans l'interface.
 
+Le dashboard **PME - Infrastructure & base de données** présente ses huit indicateurs principaux sur deux lignes de quatre cartes (largeur de six colonnes Grafana chacune). Les graphiques commencent sous ces KPI. Cette disposition évite des cartes trop étroites qui masqueraient les titres ou les valeurs sur un écran desktop standard ; le contrôle Chromium CI utilise une fenêtre de 1 600 × 1 080 pixels.
+
 La vue Kafka/Strimzi est complémentaire : elle est destinée à un environnement avec les métriques de l'opérateur Strimzi et des brokers en haute disponibilité. Le profil K3d de démonstration utilise actuellement Kafka mono-instance ; il ne faut donc pas s'attendre à des séries Strimzi actives dans ce profil.
 
 Tous les dashboards utilisent la datasource Prometheus de UID stable \`prometheus\`. Les fichiers sont chargés par le fournisseur \`PME\` dans le dossier \`Petite Maison\`.
