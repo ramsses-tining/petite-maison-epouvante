@@ -407,15 +407,16 @@ def test_k3d_cluster_shape_waits_for_node_registration_before_rejecting_topology
     assert ' | grep -Fxq "$node"' not in verifier
     assert "Aucune ressource ni aucun volume n'a été supprimé" in verifier
 
+
 def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
     """Évite une deuxième vague de démarrages simultanés pendant le bootstrap K3d."""
     k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     api_waiter = k8s_script.split("wait_for_kubernetes_api() {", maxsplit=1)[1].split(
         "\n}\n", maxsplit=1
     )[0]
-    run_up = k8s_script.split("run_up() {", maxsplit=1)[1].split(
-        '\ncase "$ACTION" in', maxsplit=1
-    )[0]
+    run_up = k8s_script.split("run_up() {", maxsplit=1)[1].split('\ncase "$ACTION" in', maxsplit=1)[
+        0
+    ]
 
     assert "for attempt in {1..60}" in api_waiter
     assert "--raw=/readyz --request-timeout=2s" in api_waiter
