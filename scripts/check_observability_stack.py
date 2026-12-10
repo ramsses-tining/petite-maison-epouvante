@@ -209,8 +209,8 @@ def validate_dashboard_queries(
             )
 
     print(
-        f"Requêtes PromQL avec points numériques : "
-        f"{dashboard_uid} ({len(queries)} expression(s))."
+        f"Requêtes PromQL avec points numériques : {dashboard_uid} "
+        f"({len(queries)} expression(s))."
     )
     return len(queries)
 
