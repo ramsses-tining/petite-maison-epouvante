@@ -199,8 +199,7 @@ def test_infrastructure_dashboard_keeps_kpis_readable_in_four_columns() -> None:
 
     assert len(kpis) == 8
     actual_layout = [
-        tuple(panel["gridPos"][key] for key in ("x", "y", "w"))
-        for panel in kpis
+        tuple(panel["gridPos"][key] for key in ("x", "y", "w")) for panel in kpis
     ]
     expected_layout = [
         (0, 0, 6),
