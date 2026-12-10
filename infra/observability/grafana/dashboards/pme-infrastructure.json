@@ -35,7 +35,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 3,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -84,9 +84,9 @@
       },
       "description": "Scrape /metrics FastAPI.",
       "gridPos": {
-        "x": 3,
+        "x": 6,
         "y": 0,
-        "w": 3,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -148,9 +148,9 @@
       },
       "description": "Scrape de postgres_exporter.",
       "gridPos": {
-        "x": 6,
+        "x": 12,
         "y": 0,
-        "w": 3,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -212,9 +212,9 @@
       },
       "description": "Connexion réelle de postgres_exporter à PostgreSQL.",
       "gridPos": {
-        "x": 9,
+        "x": 18,
         "y": 0,
-        "w": 3,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -276,9 +276,9 @@
       },
       "description": "Scrape du point de gestion Keycloak.",
       "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 3,
+        "x": 0,
+        "y": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -340,9 +340,9 @@
       },
       "description": "Connexions ouvertes sur les bases hors template.",
       "gridPos": {
-        "x": 15,
-        "y": 0,
-        "w": 3,
+        "x": 6,
+        "y": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -391,9 +391,9 @@
       },
       "description": "Débit des commits PostgreSQL.",
       "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 3,
+        "x": 12,
+        "y": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -442,9 +442,9 @@
       },
       "description": "Nombre d'alertes à l'état firing.",
       "gridPos": {
-        "x": 21,
-        "y": 0,
-        "w": 3,
+        "x": 18,
+        "y": 4,
+        "w": 6,
         "h": 4
       },
       "targets": [
@@ -507,7 +507,7 @@
       "description": "Nombre de sessions actives par base de données.",
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 8,
         "w": 12,
         "h": 8
       },
@@ -561,7 +561,7 @@
       "description": "Tendance des transactions validées et annulées.",
       "gridPos": {
         "x": 12,
-        "y": 4,
+        "y": 8,
         "w": 12,
         "h": 8
       },
@@ -623,7 +623,7 @@
       "description": "Activité des blocs lus depuis le cache partagé ou depuis le stockage.",
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -685,7 +685,7 @@
       "description": "Percentiles de latence HTTP FastAPI.",
       "gridPos": {
         "x": 12,
-        "y": 12,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -755,7 +755,7 @@
       "description": "Chaque série vaut 1 lorsque le scrape est sain, 0 lorsque la cible répond mais son scrape échoue.",
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 24,
         "w": 24,
         "h": 8
       },
@@ -804,7 +804,7 @@
       "type": "text",
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 32,
         "w": 24,
         "h": 8
       },
