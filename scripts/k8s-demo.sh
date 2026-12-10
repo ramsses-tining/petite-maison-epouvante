@@ -196,8 +196,29 @@ verify_local_cluster_shape() {
 
     for ((index = 0; index < K3D_SERVERS; index++)); do
       node="node/k3d-${CLUSTER_NAME}-server-${index}"
-      if [[ 
+      if ! grep -Fxq "$node" <<< "$node_names"; then
+        missing="${missing}${node#node/} "
+      fi
+    done
+    for ((index = 0; index < K3D_AGENTS; index++)); do
+      node="node/k3d-${CLUSTER_NAME}-agent-${index}"
+      if ! grep -Fxq "$node" <<< "$node_names"; then
+        missing="${missing}${node#node/} "
+      fi
+    done
 
+    if [[ -z "$missing" && "$actual_count" -eq "$expected_count" ]]; then
+      log "Les $expected_count nœuds K3d attendus sont enregistrés dans Kubernetes."
+      return 0
+    fi
+
+    if [[ "$attempt" -lt 20 ]]; then
+      sleep 2
+    fi
+  done
+
+  die "Le cluster K3d pme-demo n'a pas atteint la topologie attendue après la fenêtre d'attente (3 serveurs + $K3D_AGENTS agents ; $actual_count nœuds observés). Nœuds manquants : ${missing:-aucun}. ${query_error:+Dernière erreur kubectl : $query_error} Aucune ressource ni aucun volume n'a été supprimé. Si le cluster est un ancien cluster mono-serveur SQLite, il ne peut pas être converti en etcd HA ; vérifier et sauvegarder ses données avant toute décision de recréation."
+}
 label_local_cluster_nodes() {
   local index zone node
   for ((index = 0; index < K3D_SERVERS; index++)); do
