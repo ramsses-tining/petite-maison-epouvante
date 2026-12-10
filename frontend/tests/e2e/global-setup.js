@@ -12,7 +12,7 @@ function assertFrontendOriginMatchesBrowser() {
   const browserOrigin = new URL(E2E_BASE_URL).origin;
   if (browserOrigin !== configuredOrigin) {
     throw new Error(
-      `L'origine Playwright (${browserOrigin}) doit correspondre à FRONTEND_PUBLIC_URL (${configuredOrigin}) : le callback SSO silencieux doit rester same-origin.`,
+      `L'origine Playwright (${browserOrigin}) doit correspondre à FRONTEND_PUBLIC_URL (${configuredOrigin}) : le redirection OAuth doit rester same-origin.`,
     );
   }
 }
@@ -25,21 +25,23 @@ function requiredEnvironment(name) {
   return value;
 }
 
-async function verifySilentSsoCallback() {
-  const callbackUrl = new URL("/silent-check-sso.html", FRONTEND_PUBLIC_URL);
-  const response = await fetch(callbackUrl, {
+async function verifyFrontendEntryPoint() {
+  const response = await fetch(new URL("/", FRONTEND_PUBLIC_URL), {
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
     throw new Error(
-      `Le callback SSO silencieux est inaccessible sur ${callbackUrl} (HTTP ${response.status}).`,
+      `La page d'accueil frontend est inaccessible (HTTP ${response.status}).`,
     );
   }
+  const contentType = response.headers.get("content-type") || "";
   const html = await response.text();
-  if (!html.includes("parent.postMessage(location.href, location.origin)")) {
-    throw new Error("Le callback SSO silencieux servi par le frontend est incomplet.");
+  if (!contentType.includes("text/html") || !html.includes('<div id="root"></div>')) {
+    throw new Error(
+      "Le port frontend ne sert pas le document React attendu (possible page d'authentification du tunnel).",
+    );
   }
-  console.log("Origine Playwright et callback SSO silencieux : même origine vérifiée.");
+  console.log("Document React servi correctement sur l'origine de la boutique.");
 }
 
 async function waitForKeycloak() {
@@ -193,7 +195,7 @@ async function deleteTestUsers(users) {
 
 export default async function globalSetup() {
   assertFrontendOriginMatchesBrowser();
-  await verifySilentSsoCallback();
+  await verifyFrontendEntryPoint();
   await waitForKeycloak();
 
   const token = await getAdminToken();
