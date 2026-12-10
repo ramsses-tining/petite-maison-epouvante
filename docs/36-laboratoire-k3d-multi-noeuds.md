@@ -69,12 +69,13 @@ Le script :
  
 1. télécharge K3d et kubectl dans `.local/bin` et vérifie leurs empreintes SHA-256 ;
 2. crée ou redémarre le cluster unique `pme-demo` ;
-3. vérifie les trois serveurs et les agents attendus, puis attend que l'add-on Traefik fourni par K3s et ses CRD soient effectivement prêts (jusqu'à cinq minutes, car l'installation de l'add-on est asynchrone) ;
-4. applique les labels de rôles et les trois zones de laboratoire ;
-5. vérifie la version Kubernetes 1.36.x, le contrôle etcd `/readyz` et les CRD Traefik ;
-6. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ;
-7. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les bundles JavaScript/CSS issus de `dist/`, `/runtime-config.js`, les métriques, le catalogue et le placement des Pods ;
-8. ouvre le point d'entrée Traefik sur le port privé 18765 (configurable avec `PME_EDGE_PORT`) ainsi que les ports de diagnostic Codespaces en visibilité privée.
+3. attend l'enregistrement des objets Node correspondant exactement aux trois serveurs et aux agents attendus : la vérification est réessayée pendant une fenêtre bornée pour absorber le délai de propagation de l'API Kubernetes après la création ; si la topologie reste incorrecte, le script échoue sans supprimer le cluster ni ses volumes ;
+4. attend que l'add-on Traefik fourni par K3s et ses CRD soient effectivement prêts (jusqu'à cinq minutes, car l'installation de l'add-on est asynchrone) ;
+5. applique les labels de rôles et les trois zones de laboratoire ;
+6. vérifie la version Kubernetes 1.36.x, le contrôle etcd `/readyz` et les CRD Traefik ;
+7. déploie les composants applicatifs, les Ingress et les middlewares du point d'entrée ;
+8. contrôle l'issuer OIDC, les en-têtes HTTP, les refus d'accès anonymes, les bundles JavaScript/CSS issus de `dist/`, `/runtime-config.js`, les métriques, le catalogue et le placement des Pods ;
+9. ouvre le point d'entrée Traefik sur le port privé 18765 (configurable avec `PME_EDGE_PORT`) ainsi que les ports de diagnostic Codespaces en visibilité privée.
 
 Vérifier la topologie :
 

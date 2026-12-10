@@ -390,3 +390,19 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_silent_sso_callback() -
         'curl --fail --silent --show-error "http://127.0.0.1:'
         '${EDGE_LOCAL_PORT}/admin/realms/master"' not in k8s_script
     )
+
+
+def test_k3d_cluster_shape_waits_for_node_registration_before_rejecting_topology() -> None:
+    """Le bootstrap tolère le délai d'enregistrement des objets Node après k3d create."""
+    k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    verifier = k8s_script.split("verify_local_cluster_shape() {", maxsplit=1)[1].split(
+        "\n}\n", maxsplit=1
+    )[0]
+
+    assert "for attempt in {1..20}" in verifier
+    assert "--request-timeout=5s" in verifier
+    assert "sleep 2" in verifier
+    assert "return 0" in verifier
+    assert 'grep -Fxq "$node" <<< "$node_names"' in verifier
+    assert ' | grep -Fxq "$node"' not in verifier
+    assert "Aucune ressource ni aucun volume n'a été supprimé" in verifier

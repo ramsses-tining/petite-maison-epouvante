@@ -174,29 +174,51 @@ kube() {
 }
 
 verify_local_cluster_shape() {
-  local node_names actual_count expected_count missing index node
-  node_names="$(kube get nodes -o name --request-timeout=30s)"
-  actual_count="$(printf '%s\n' "$node_names" | sed '/^$/d' | wc -l | tr -d '[:space:]')"
+  local node_names="" actual_count=0 expected_count missing="" index node attempt
+  local query_error="" observed_nodes=""
   expected_count="$((K3D_SERVERS + K3D_AGENTS))"
 
-  for ((index = 0; index < K3D_SERVERS; index++)); do
-    node="node/k3d-${CLUSTER_NAME}-server-${index}"
-    if ! printf '%s\n' "$node_names" | grep -Fxq "$node"; then
-      missing="${missing:-}${node#node/} "
+  # Just after "k3d cluster create", the API server can be reachable before
+  # every K3s node has registered its Kubernetes Node object. Do not mistake
+  # that short registration window for an old SQLite/single-server cluster.
+  log "Attente de l'enregistrement des $expected_count nœuds K3d attendus"
+  for attempt in {1..20}; do
+    if observed_nodes="$(kube get nodes -o name --request-timeout=5s 2>&1)"; then
+      node_names="$observed_nodes"
+      query_error=""
+    else
+      node_names=""
+      query_error="$observed_nodes"
     fi
-  done
-  for ((index = 0; index < K3D_AGENTS; index++)); do
-    node="node/k3d-${CLUSTER_NAME}-agent-${index}"
-    if ! printf '%s\n' "$node_names" | grep -Fxq "$node"; then
-      missing="${missing:-}${node#node/} "
+
+    actual_count="$(awk 'NF { count += 1 } END { print count + 0 }' <<< "$node_names")"
+    missing=""
+
+    for ((index = 0; index < K3D_SERVERS; index++)); do
+      node="node/k3d-${CLUSTER_NAME}-server-${index}"
+      if ! grep -Fxq "$node" <<< "$node_names"; then
+        missing="${missing}${node#node/} "
+      fi
+    done
+    for ((index = 0; index < K3D_AGENTS; index++)); do
+      node="node/k3d-${CLUSTER_NAME}-agent-${index}"
+      if ! grep -Fxq "$node" <<< "$node_names"; then
+        missing="${missing}${node#node/} "
+      fi
+    done
+
+    if [[ -z "$missing" && "$actual_count" -eq "$expected_count" ]]; then
+      log "Les $expected_count nœuds K3d attendus sont enregistrés dans Kubernetes."
+      return 0
+    fi
+
+    if [[ "$attempt" -lt 20 ]]; then
+      sleep 2
     fi
   done
 
-  if [[ -n "${missing:-}" || "$actual_count" -ne "$expected_count" ]]; then
-    die "Le cluster pme-demo existant n'a pas la topologie attendue (3 serveurs + $K3D_AGENTS agents ; $actual_count nœuds présents). Nœuds manquants : ${missing:-aucun}. Un cluster initialisé avec un serveur SQLite ne peut pas être converti en etcd HA. Aucune ressource n'a été supprimée. Après sauvegarde des éventuelles données de démonstration, arrête-le puis recrée explicitement le même cluster : bash scripts/k8s-demo.sh stop ; .local/bin/k3d cluster delete pme-demo ; bash scripts/k8s-demo.sh"
-  fi
+  die "Le cluster K3d pme-demo n'a pas atteint la topologie attendue après la fenêtre d'attente (3 serveurs + $K3D_AGENTS agents ; $actual_count nœuds observés). Nœuds manquants : ${missing:-aucun}. ${query_error:+Dernière erreur kubectl : $query_error} Aucune ressource ni aucun volume n'a été supprimé. Si le cluster est un ancien cluster mono-serveur SQLite, il ne peut pas être converti en etcd HA ; vérifier et sauvegarder ses données avant toute décision de recréation."
 }
-
 label_local_cluster_nodes() {
   local index zone node
   for ((index = 0; index < K3D_SERVERS; index++)); do
