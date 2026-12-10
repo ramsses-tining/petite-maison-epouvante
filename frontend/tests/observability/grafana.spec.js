@@ -117,7 +117,10 @@ test("les quatre dashboards rendent leurs panneaux et leurs données dans Chromi
       await page.goto(`${dashboardPath}?orgId=1&from=now-6h&to=now`);
       await expect(page.getByText(definition.title, { exact: true }).first()).toBeVisible();
       for (const panel of panels) {
-        await expect(page.getByText(panel.title, { exact: true }).first()).toBeVisible();
+        const panelTitle = page.getByText(panel.title, { exact: true }).first();
+        // Grafana monte les panneaux à la demande : les faire défiler déclenche réellement leurs requêtes.
+        await panelTitle.scrollIntoViewIfNeeded();
+        await expect(panelTitle).toBeVisible();
       }
       await expect.poll(async () => {
         const captured = await Promise.all(batches);
