@@ -380,7 +380,10 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_explicit_oidc_login() -
     assert "KEYCLOAK_INIT_TIMEOUT_MS" in auth_provider
     assert "function hasAuthorizationResponse()" in auth_provider
     assert "if (hasAuthorizationResponse())" in auth_provider
-    assert "La boutique publique ne doit pas interroger Keycloak avant le clic utilisateur." in auth_provider
+    assert (
+        "La boutique publique ne doit pas interroger Keycloak avant le clic utilisateur."
+        in auth_provider
+    )
     assert auth_provider.count("await initializeKeycloak()") >= 2
     assert "!auth.ready ? (" in frontend_app
     assert "frontendRedirectUri()" in auth_provider
