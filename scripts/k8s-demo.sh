@@ -439,11 +439,11 @@ wait_for_traefik_addon() {
 
 wait_for_kubernetes_api() {
   local attempt
-  for attempt in {1..90}; do
-    if kube get --raw=/readyz --request-timeout=3s >/dev/null 2>&1; then
+  for attempt in {1..60}; do
+    if kube get --raw=/readyz --request-timeout=2s >/dev/null 2>&1; then
       return 0
     fi
-    sleep 2
+    sleep 1
   done
 
   echo "Le control plane Kubernetes n'a pas retrouvé son état Ready après 3 minutes." >&2
