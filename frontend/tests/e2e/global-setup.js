@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 
-const KEYCLOAK_URL = (
+const KEYCLOAK_PUBLIC_URL = (
   process.env.KEYCLOAK_PUBLIC_URL || "http://localhost:8081"
+).replace(/\/$/, "");
+const KEYCLOAK_ADMIN_API_URL = (
+  process.env.KEYCLOAK_ADMIN_API_URL || KEYCLOAK_PUBLIC_URL
 ).replace(/\/$/, "");
 const REALM = "pme";
 const FRONTEND_PUBLIC_URL = process.env.FRONTEND_PUBLIC_URL || "http://localhost:5173";
@@ -45,7 +48,7 @@ async function verifyFrontendEntryPoint() {
 }
 
 async function waitForKeycloak() {
-  const discoveryUrl = `${KEYCLOAK_URL}/realms/${REALM}/.well-known/openid-configuration`;
+  const discoveryUrl = `${KEYCLOAK_PUBLIC_URL}/realms/${REALM}/.well-known/openid-configuration`;
 
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {
@@ -71,7 +74,7 @@ async function getAdminToken() {
   });
 
   const response = await fetch(
-    `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
+    `${KEYCLOAK_ADMIN_API_URL}/realms/master/protocol/openid-connect/token`,
     {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -93,7 +96,7 @@ async function getAdminToken() {
 
 async function adminRequest(token, path, { method = "GET", body } = {}) {
   const response = await fetch(
-    `${KEYCLOAK_URL}/admin/realms/${REALM}/${path.replace(/^\//, "")}`,
+    `${KEYCLOAK_ADMIN_API_URL}/admin/realms/${REALM}/${path.replace(/^\//, "")}`,
     {
       method,
       headers: {
@@ -133,7 +136,7 @@ async function createTestUser(token, roleName, suffix, createdUsers) {
   if (!location) {
     throw new Error("Keycloak n'a pas fourni l'identifiant du compte E2E.");
   }
-  const userId = new URL(location, KEYCLOAK_URL).pathname
+  const userId = new URL(location, KEYCLOAK_ADMIN_API_URL).pathname
     .split("/")
     .filter(Boolean)
     .at(-1);
@@ -171,7 +174,7 @@ async function deleteTestUsers(users) {
   for (const user of users) {
     try {
       const response = await fetch(
-        `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${user.id}`,
+        `${KEYCLOAK_ADMIN_API_URL}/admin/realms/${REALM}/users/${user.id}`,
         {
           method: "DELETE",
           headers: { Authorization: `Bearer ${token}` },
