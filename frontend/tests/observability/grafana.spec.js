@@ -73,7 +73,14 @@ test("les quatre dashboards rendent leurs panneaux et leurs données dans Chromi
   await page.goto("/login");
   await page.locator('input[name="user"]').fill(GRAFANA_USERNAME);
   await page.locator('input[name="password"]').fill(GRAFANA_PASSWORD);
-  await page.getByRole("button", { name: /log in/i }).click();
+  await Promise.all([
+    page.waitForURL((url) => url.pathname !== "/login", { timeout: 30_000 }),
+    page.getByRole("button", { name: /log in/i }).click(),
+  ]);
+  await expect.poll(async () => {
+    const response = await page.request.get("/api/dashboards/uid/pme-overview");
+    return response.status();
+  }, { timeout: 20_000 }).toBe(200);
 
   for (const definition of DASHBOARDS) {
     const dashboard = JSON.parse(await readFile(
