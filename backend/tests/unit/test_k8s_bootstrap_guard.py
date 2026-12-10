@@ -417,9 +417,9 @@ def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
         '\ncase "$ACTION" in', maxsplit=1
     )[0]
 
-    assert "for attempt in {1..90}" in api_waiter
-    assert "--raw=/readyz --request-timeout=3s" in api_waiter
-    assert "sleep 2" in api_waiter
+    assert "for attempt in {1..60}" in api_waiter
+    assert "--raw=/readyz --request-timeout=2s" in api_waiter
+    assert "sleep 1" in api_waiter
     assert "local -A existing_deployments=()" in run_up
     assert run_up.index('existing_deployments["$deployment"]') < run_up.index(
         'bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"'
