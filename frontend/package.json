@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
-    "test:e2e:list": "playwright test --list"
+    "test:e2e:list": "playwright test --list",
+    "test:observability": "playwright test --config=playwright.observability.config.js"
   },
   "dependencies": {
     "keycloak-js": "26.2.5",

@@ -18,6 +18,8 @@ Les tableaux de bord servent au pilotage opérationnel du laboratoire et à la v
 
 Les cinq fichiers JSON sont stockés sous \`infra/observability/grafana/dashboards/\`. Le fournisseur Grafana les charge depuis le répertoire monté ; il ne faut pas faire de modifications qui restent uniquement dans l'interface.
 
+Le dashboard **PME - Infrastructure & base de données** présente ses huit indicateurs principaux sur deux lignes de quatre cartes (largeur de six colonnes Grafana chacune). Les graphiques commencent sous ces KPI. Cette disposition évite des cartes trop étroites qui masqueraient les titres ou les valeurs sur un écran desktop standard ; le contrôle Chromium CI utilise une fenêtre de 1 600 × 1 080 pixels.
+
 La vue Kafka/Strimzi est complémentaire : elle est destinée à un environnement avec les métriques de l'opérateur Strimzi et des brokers en haute disponibilité. Le profil K3d de démonstration utilise actuellement Kafka mono-instance ; il ne faut donc pas s'attendre à des séries Strimzi actives dans ce profil.
 
 Tous les dashboards utilisent la datasource Prometheus de UID stable \`prometheus\`. Les fichiers sont chargés par le fournisseur \`PME\` dans le dossier \`Petite Maison\`.
@@ -194,7 +196,7 @@ Après le démarrage de la pile de supervision, le workflow CI :
 - exécute des requêtes de santé représentatives via l'API Grafana et l'API Prometheus ;
 - vérifie que les compteurs Keycloak LOGIN_ERROR et FastAPI HTTP 401 ont progressé après la sonde réelle.
 
-Cette validation s'exécute dans le réseau local de la CI ; elle ne prétend pas valider le rendu visuel à travers le tunnel navigateur GitHub Codespaces. Le problème HTTP 404 du tunnel observé dans le laboratoire doit rester une vérification navigateur distincte.
+Le contrôle API est complété par Playwright/Chromium : les quatre dashboards sont ouverts dans l'interface Grafana, les réponses navigateur `/api/ds/query` sont contrôlées, chaque résultat doit contenir des points numériques et aucun panneau ne doit afficher « No data ». Le workflow K3d exécute aussi les parcours boutique/OIDC depuis l'origine Traefik commune, avec l'API d'administration Keycloak sur son port privé séparé. Le tunnel GitHub privé du Codespace utilisateur lui-même reste une frontière externe au runner CI et devra être confirmé dans le navigateur du Codespace après la mise à jour.
 
 ## Résultats de validation CI — 5 décembre 2026
 
