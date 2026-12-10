@@ -86,8 +86,8 @@ function describeInitializationError(error) {
     .slice(0, 140);
 
   return safeMessage
-    ? `L'initialisation OIDC a échoué : ${safeMessage}. Recharge la boutique pour réessayer.`
-    : "L'initialisation OIDC a échoué. Recharge la boutique puis relance la connexion.";
+    ? `La vérification de session OIDC a échoué : ${safeMessage}. Recharge la boutique pour réessayer.`
+    : "La vérification de session OIDC a échoué. Recharge la boutique puis relance la connexion.";
 }
 
 export function AuthProvider({ children }) {
