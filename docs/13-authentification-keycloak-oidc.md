@@ -89,15 +89,21 @@ Cette mise à jour par l'API d'administration fonctionne aussi lorsque le realm 
 
 Les ports transférés doivent rester en visibilité **Private**. Le document de découverte OIDC doit annoncer comme émetteur l'URL publique de Keycloak, suivie de `/realms/pme`. L'API récupère néanmoins les JWKS par le réseau interne Docker via `http://keycloak:8080`.
 
-### Initialisation du navigateur et reconnexion
+### Initialisation du navigateur et connexion dans Codespaces
 
-Le frontend K3d lit l'origine publique du Codespace depuis `/runtime-config.js`. L'adaptateur Keycloak est initialisé une seule fois avec `onLoad: "check-sso"`, PKCE S256 et le callback same-origin `/silent-check-sso.html`. Le callback silencieux n'est qu'un transport du résultat de l'iframe vers la fenêtre principale ; il ne remplace pas le traitement du retour Authorization Code par l'adaptateur.
+Le frontend K3d lit l'origine de la boutique depuis `/runtime-config.js`. L'adaptateur Keycloak est initialisé une seule fois avec PKCE S256 et `checkLoginIframe: false`, sans `onLoad: "check-sso"` et sans `silentCheckSsoRedirectUri`.
 
-Le bouton de connexion reste indisponible tant que l'initialisation Keycloak n'a pas terminé. Les fonctions `login()` et `logout()` attendent également cette initialisation avant d'appeler l'adaptateur. Cette règle évite qu'un clic dans la section client lance une seconde navigation pendant que `keycloak.init()` traite encore la session ou le retour OAuth.
+Ce choix est volontaire pour le laboratoire Codespaces : les ports transférés restent **Private**. Une requête d'iframe vers une URL privée peut être interceptée par la page d'authentification du tunnel GitHub au lieu de recevoir le document de l'application. Le contrôle silencieux de session ne peut alors pas terminer son échange de messages. Le frontend ne lance donc aucun contrôle SSO caché au chargement ; il affiche la boutique et attend une action explicite.
 
-Le fallback `silentCheckSsoFallback: true` conserve le comportement standard de Keycloak dans les navigateurs qui bloquent le check-sso silencieux en iframe : l'adaptateur peut effectuer un check-sso par redirection classique. Les restrictions de cookies tiers peuvent donc ajouter une redirection au chargement ; elles ne doivent pas être interprétées comme une déconnexion automatique. En cas d'échec d'initialisation, l'interface affiche un message explicite et propose de recharger complètement l'application au lieu de relancer `login()` sur un adaptateur dont l'initialisation a échoué. [Documentation officielle de l'adaptateur JavaScript Keycloak](https://www.keycloak.org/securing-apps/javascript-adapter).
+Lorsque l'utilisateur clique sur **Se connecter**, `keycloak.login()` lance une navigation de premier niveau vers Keycloak avec Authorization Code + PKCE S256. Le retour OAuth est traité par l'adaptateur lors de son initialisation sur l'origine de la boutique. Si une session SSO Keycloak existe déjà dans le navigateur, Keycloak peut renvoyer l'utilisateur sans demander à nouveau ses identifiants ; sinon, le formulaire de connexion est affiché.
 
-Le parcours Playwright client couvre maintenant la connexion, le rechargement complet de la boutique avec restauration du profil, la déconnexion et une nouvelle connexion dans le même contexte navigateur. La recette Codespaces doit conserver une seule origine pour la boutique, le callback silencieux et les redirections enregistrées dans `pme-web`.
+Les jetons d'accès restent en mémoire, conformément au fonctionnement de l'adaptateur JavaScript. Après un rechargement complet de la page, le bouton **Se connecter** réapparaît : l'utilisateur relance une redirection de premier niveau, qui réutilise éventuellement la session SSO côté Keycloak. Ce comportement est distinct d'une restauration automatique de jeton côté React.
+
+Les fonctions `login()` et `logout()` attendent la fin de l'initialisation unique de l'adaptateur. PKCE S256 est conservé ; `checkLoginIframe: false` désactive le contrôle périodique de session dans une iframe. Les erreurs d'initialisation restent visibles dans l'interface et proposent un rechargement complet plutôt qu'une seconde initialisation sur le même adaptateur. [Documentation officielle de l'adaptateur JavaScript Keycloak](https://www.keycloak.org/securing-apps/javascript-adapter).
+
+Les tests Playwright couvrent la redirection de connexion, l'authentification avec un compte éphémère, la commande client, le rechargement suivi d'une nouvelle redirection SSO, la déconnexion et une nouvelle connexion. Ils vérifient également que le chargement initial de la boutique ne contacte ni le contrôle `3p-cookies` ni le callback silencieux.
+
+Le fichier statique historique `/silent-check-sso.html` peut rester présent dans le frontend et dans les règles Traefik pour compatibilité, mais l'adaptateur ne l'utilise plus. Les ports de la boutique, de Keycloak, de l'API, de Grafana et de Prometheus restent privés ; aucune ouverture publique n'est requise pour le parcours OIDC.
 
 ## 4. Client et rôles du realm
 
