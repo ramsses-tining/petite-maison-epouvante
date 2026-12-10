@@ -403,5 +403,5 @@ def test_k3d_cluster_shape_waits_for_node_registration_before_rejecting_topology
     assert "sleep 2" in verifier
     assert "return 0" in verifier
     assert 'grep -Fxq "$node" <<< "$node_names"' in verifier
-    assert 'printf \'%s\\n\' "$node_names" | grep' not in verifier
+    assert ' | grep -Fxq "$node"' not in verifier
     assert "Aucune ressource ni aucun volume n'a été supprimé" in verifier
