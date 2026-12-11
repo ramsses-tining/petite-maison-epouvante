@@ -96,7 +96,7 @@ usage() {
   cat <<'HELP'
 Laboratoire Kubernetes PME — profil local compact par défaut
 
-  bash scripts/k8s-demo.sh          Crée/réutilise pme-local (1 seul nœud K3s), déploie et ouvre les interfaces
+  bash scripts/k8s-demo.sh          Crée/réutilise pme-local (1 seul nœud K3s, sans agent), déploie et ouvre les interfaces
   PME_K8S_PROFILE=multi-node bash scripts/k8s-demo.sh
                                    Lance le laboratoire complet (3 serveurs etcd + 3 agents)
   bash scripts/k8s-demo.sh status   Affiche les nœuds, les workers et les Pods
