@@ -642,6 +642,7 @@ import_k3d_images_with_retry() {
 
 image_needs_rebuild() {
   local image="$1" context_dir="$2" source_tree dirty_tree built_tree
+  [[ "${PME_FORCE_IMAGE_REBUILD:-false}" == "true" ]] && return 0
   command -v git >/dev/null 2>&1 || return 0
 
   # L'empreinte Git de chaque contexte change uniquement si son contenu suivi change.
