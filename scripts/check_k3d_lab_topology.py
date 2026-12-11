@@ -165,9 +165,7 @@ def validate_workload_placement(
             errors.append(f"Pod {pod_name} n'est pas opérationnel (phase={phase!r}).")
 
     spread: dict[str, int] = {}
-    minimum_hosts = (
-        1 if expected_agents == 0 else min(2, expected_agents, expected_replicas)
-    )
+    minimum_hosts = 1 if expected_agents == 0 else min(2, expected_agents, expected_replicas)
     for deployment in STATELESS_DEPLOYMENTS:
         matching = [
             pod
@@ -288,7 +286,7 @@ def main() -> int:
         return 1
 
     print(f"Contexte : {context}")
-    print(f"Control-plane/etcd Ready : {len(topology['control_plane'])}")
+    print(f"Control-plane K3s Ready : {len(topology['control_plane'])}")
     for name in topology["control_plane"]:
         print(f"  - {name}")
     print(
@@ -307,7 +305,7 @@ def main() -> int:
     if placement is not None:
         print("Placement applicatif sur le pool de nœuds autorisé : validé.")
         for name, hosts in sorted(placement.items()):
-            print(f"  - {name} : réparti sur {hosts} worker(s)")
+            print(f"  - {name} : placé sur {hosts} nœud(s)")
     print(
         "Limite : les nœuds K3d partagent un seul hôte Docker ; "
         "les zones sont des labels de laboratoire."
