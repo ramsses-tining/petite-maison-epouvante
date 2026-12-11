@@ -138,7 +138,7 @@ def validate_workload_placement(
     expected_agents: int,
     expected_replicas: int = 2,
 ) -> dict[str, int]:
-    """Ensure demo Pods run on workers and stateless replicas meet the selected profile."""
+    """Ensure Pods use the selected schedulable pool and replica counts are met."""
     if expected_replicas < 1:
         raise ValueError("expected_replicas doit être positif.")
     node_roles = {
@@ -302,7 +302,7 @@ def main() -> int:
     else:
         print("Datastore local SQLite : aucun quorum etcd revendiqué.")
     if placement is not None:
-        print("Placement applicatif sur les workers : validé.")
+        print("Placement applicatif sur le pool de nœuds autorisé : validé.")
         for name, hosts in sorted(placement.items()):
             print(f"  - {name} : réparti sur {hosts} worker(s)")
     print(
