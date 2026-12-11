@@ -20,6 +20,8 @@ case "$K8S_PROFILE" in
     DEFAULT_AGENTS=0
     K8S_OVERLAY="local"
     EXPECTED_REPLICAS=1
+    OBSERVABILITY_REQUEST_ROUNDS="${PME_OBSERVABILITY_REQUEST_ROUNDS:-5}"
+    OBSERVABILITY_EVENT_COUNT="${PME_OBSERVABILITY_EVENT_COUNT:-1}"
     DATASTORE_MODE="sqlite"
     ;;
   multi-node)
@@ -28,6 +30,8 @@ case "$K8S_PROFILE" in
     DEFAULT_AGENTS=3
     K8S_OVERLAY="demo"
     EXPECTED_REPLICAS=2
+    OBSERVABILITY_REQUEST_ROUNDS="${PME_OBSERVABILITY_REQUEST_ROUNDS:-30}"
+    OBSERVABILITY_EVENT_COUNT="${PME_OBSERVABILITY_EVENT_COUNT:-5}"
     DATASTORE_MODE="etcd"
     ;;
   *)
@@ -741,15 +745,15 @@ PY
 }
 
 seed_observability_metrics() {
-  log "Génération d'un trafic de lecture contrôlé pour les graphiques API"
-  for request in {1..30}; do
+  log "Génération de $OBSERVABILITY_REQUEST_ROUNDS cycles de lecture pour les graphiques API"
+  for ((request = 1; request <= OBSERVABILITY_REQUEST_ROUNDS; request++)); do
     curl --fail --silent --show-error "http://127.0.0.1:8000/products" >/dev/null
     curl --fail --silent --show-error "http://127.0.0.1:8000/stores" >/dev/null
   done
 
-  log "Publication de cinq événements de commande via la Transactional Outbox"
+  log "Publication de $OBSERVABILITY_EVENT_COUNT événement(s) de commande via la Transactional Outbox"
   local event_id
-  for event in {1..5}; do
+  for ((event = 1; event <= OBSERVABILITY_EVENT_COUNT; event++)); do
     event_id="$(kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke seed | tail -n 1)"
     [[ "$event_id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "L'outil Outbox n'a pas retourné un identifiant d'événement valide."
     kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke verify "$event_id"
@@ -759,7 +763,7 @@ seed_observability_metrics() {
   local targets_response discovery_ready="false"
   for attempt in {1..30}; do
     targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active" 2>/dev/null || true)"
-    if printf '%s' "$targets_response" | python3 -c '
+    if printf '%s' "$targets_response" | EXPECTED_REPLICAS="$EXPECTED_REPLICAS" python3 -c '
 import json, sys
 targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
 expected = {
@@ -772,10 +776,11 @@ for job, label in expected.items():
         if target.get("labels", {}).get("job") == job and target.get("health") == "up"
     ]
     addresses = {target.get("scrapeUrl") for target in selected}
-    if len(addresses) < 2:
+    expected_replicas = int(__import__("os").environ["EXPECTED_REPLICAS"])
+    if len(addresses) < expected_replicas:
         raise SystemExit(
             f"Prometheus doit scrapper chaque Pod {label} : "
-            f"{len(addresses)} cible(s) UP trouvée(s)."
+            f"{len(addresses)} cible(s) UP trouvée(s), {expected_replicas} attendue(s)."
         )
     print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
 ' >/dev/null 2>&1; then
@@ -785,7 +790,7 @@ for job, label in expected.items():
     sleep 2
   done
   [[ "$discovery_ready" == "true" ]] || {
-    printf '%s' "$targets_response" | python3 -c '
+  printf '%s' "$targets_response" | EXPECTED_REPLICAS="$EXPECTED_REPLICAS" python3 -c '
 import json, sys
 targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
 for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommateur Kafka")):
@@ -796,7 +801,7 @@ for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommat
     addresses = {target.get("scrapeUrl") for target in selected}
     print(f"{label} : {len(addresses)} cible(s) Prometheus UP.")
 ' 2>/dev/null || true
-    die "Prometheus n'a pas découvert séparément les deux réplicas API et les deux consommateurs Kafka après 60 secondes."
+    die "Prometheus n'a pas découvert les $EXPECTED_REPLICAS cible(s) API et consommateur Kafka attendues après 60 secondes."
   }
   printf '%s' "$targets_response" | python3 -c '
 import json, sys
@@ -810,16 +815,16 @@ for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommat
     print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
 '
 
-  log "Attente du scrape Prometheus des cinq événements Kafka"
+  log "Attente du scrape Prometheus des $OBSERVABILITY_EVENT_COUNT événement(s) Kafka"
   local observed="false"
   local metrics_response
   for attempt in {1..30}; do
     metrics_response="$(curl --fail --silent --show-error --get --data-urlencode 'query=sum(pme_order_events_processed_total{job="kafka-order-audit-consumer"})' "http://127.0.0.1:9090/api/v1/query" 2>/dev/null || true)"
-    if printf '%s' "$metrics_response" | python3 -c '
-import json, sys
+    if printf '%s' "$metrics_response" | EXPECTED_EVENT_COUNT="$OBSERVABILITY_EVENT_COUNT" python3 -c '
+import json, os, sys
 rows = json.load(sys.stdin).get("data", {}).get("result", [])
 value = sum((float(row["value"][1]) for row in rows), 0.0)
-if value < 5:
+if value < int(os.environ["EXPECTED_EVENT_COUNT"]):
     raise SystemExit(1)
 ' >/dev/null 2>&1; then
       observed="true"
@@ -827,7 +832,7 @@ if value < 5:
     fi
     sleep 2
   done
-  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka sur l'ensemble des Pods."
+  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les $OBSERVABILITY_EVENT_COUNT événement(s) Kafka traités sur l'ensemble des Pods."
 
   if [[ -n "${CODESPACE_NAME-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
