@@ -428,15 +428,27 @@ def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
     assert "for attempt in {1..60}" in api_waiter
     assert "--raw=/readyz --request-timeout=2s" in api_waiter
     assert "sleep 1" in api_waiter
-    assert "local -A existing_deployments=()" in run_up
-    assert run_up.index('existing_deployments["$deployment"]') < run_up.index(
+    # Les booléens explicites évitent les tableaux associatifs, absents de Bash 3.2.
+    for variable in (
+        "existing_api",
+        "existing_frontend",
+        "existing_outbox_relay",
+        "existing_order_audit_consumer",
+        "existing_prometheus",
+    ):
+        assert f'local {variable}=' in run_up
+    assert "local -A " not in run_up
+    assert run_up.index('get deployment api') < run_up.index(
         'bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"'
     )
+    assert 'case "$deployment" in' in run_up
+    assert 'api) existing_workload="$existing_api"' in run_up
+    assert 'frontend) existing_workload="$existing_frontend"' in run_up
     assert run_up.index("statefulset/postgres") < run_up.index(
         "rollout restart statefulset/keycloak"
     )
     assert "wait_for_kubernetes_api" in run_up
-    assert "existing_deployments[$deployment]:-false" in run_up
+    assert 'if [[ "$existing_workload" == "true" ]]' in run_up
     assert 'rollout status "deployment/$deployment"' in run_up
     assert (
         "Redémarrage contrôlé de Keycloak, de l'API, du frontend, des workers et de Prometheus"
