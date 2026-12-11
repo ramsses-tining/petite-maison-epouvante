@@ -451,15 +451,15 @@ def test_k3d_stateful_and_observability_workloads_allow_slow_cold_start() -> Non
     monitoring = (root / "deploy/k8s/base/monitoring.yaml").read_text(encoding="utf-8")
     exporter = (root / "deploy/k8s/base/postgres-exporter.yaml").read_text(encoding="utf-8")
 
-    assert 'startupProbe:' in postgres
+    assert "startupProbe:" in postgres
     assert 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' in postgres
-    assert 'startupProbe:' in monitoring
-    assert 'path: /-/ready' in monitoring
-    assert 'path: /api/health' in monitoring
+    assert "startupProbe:" in monitoring
+    assert "path: /-/ready" in monitoring
+    assert "path: /api/health" in monitoring
     assert monitoring.count("failureThreshold: 60") == 2
-    assert 'startupProbe:' in exporter
-    assert 'path: /metrics' in exporter
-    assert 'failureThreshold: 60' in exporter
+    assert "startupProbe:" in exporter
+    assert "path: /metrics" in exporter
+    assert "failureThreshold: 60" in exporter
 
 
 def test_k3d_orchestrator_retries_only_transient_apiserver_readiness_failures() -> None:
