@@ -65,22 +65,32 @@ def resources(path):
 
 demo, local = map(resources, sys.argv[1:])
 stateless = ("api", "frontend", "outbox-relay", "order-audit-consumer")
-for name in stateless:
-    for profile, docs, replicas, role in (
-        ("multi-node", demo, 2, "worker"),
-        ("local", local, 1, "control-plane"),
-    ):
+workloads = {
+    key: doc
+    for docs in (demo, local)
+    for key, doc in docs.items()
+    if key[0] in {"Deployment", "StatefulSet", "Job"}
+}
+for profile, docs, replicas, role in (
+    ("multi-node", demo, 2, "worker"),
+    ("local", local, 1, "control-plane"),
+):
+    for (kind, name), obj in docs.items():
+        if kind not in {"Deployment", "StatefulSet", "Job"}:
+            continue
+        pod_spec = obj.get("spec", {}).get("template", {}).get("spec", {})
+        selector = pod_spec.get("nodeSelector", {})
+        if selector.get("pme.io/role") != role:
+            raise SystemExit(
+                f"{profile}: {kind}/{name} doit cibler le rôle {role!r}, reçu {selector!r}."
+            )
+    for name in stateless:
         obj = docs.get(("Deployment", name))
         if obj is None:
             raise SystemExit(f"{profile}: Deployment/{name} absent.")
         actual = obj.get("spec", {}).get("replicas", 1)
-        selector = obj.get("spec", {}).get("template", {}).get("spec", {}).get("nodeSelector", {})
         if actual != replicas:
             raise SystemExit(f"{profile}: Deployment/{name} replicas={actual}, attendu={replicas}.")
-        if selector.get("pme.io/role") != role:
-            raise SystemExit(
-                f"{profile}: Deployment/{name} doit cibler le rôle {role!r}, reçu {selector!r}."
-            )
 required = {
     ("StatefulSet", "postgres"),
     ("StatefulSet", "keycloak"),
