@@ -24,6 +24,7 @@ test -x "$TEMP_DIR/kustomize"
 "$TEMP_DIR/kustomize" version
 
 "$TEMP_DIR/kustomize" build deploy/k8s/overlays/demo > "$TEMP_DIR/rendered.yaml"
+"$TEMP_DIR/kustomize" build deploy/k8s/overlays/local > "$TEMP_DIR/rendered-local.yaml"
 "$TEMP_DIR/kustomize" build deploy/k8s/overlays/edge-production > "$TEMP_DIR/rendered-edge-production.yaml"
 
 for expected_kind in Namespace ConfigMap StatefulSet Deployment Job Service; do
@@ -47,7 +48,48 @@ test -x "$TEMP_DIR/kubeconform"
 # Traefik ajoute des Middleware CRD : kubeconform valide les ressources natives
 # et le contrôle dédié vérifie ensuite le contrat exact des objets Traefik.
 "$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
+"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-local.yaml"
 "$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-edge-production.yaml"
+
+python3 - "$TEMP_DIR/rendered.yaml" "$TEMP_DIR/rendered-local.yaml" <<'PY'
+import sys
+import yaml
+
+def resources(path):
+    with open(path, encoding="utf-8") as stream:
+        return {
+            (doc.get("kind"), doc.get("metadata", {}).get("name")): doc
+            for doc in yaml.safe_load_all(stream)
+            if isinstance(doc, dict)
+        }
+
+demo, local = map(resources, sys.argv[1:])
+stateless = ("api", "frontend", "outbox-relay", "order-audit-consumer")
+for name in stateless:
+    for profile, docs, replicas in (("multi-node", demo, 2), ("local", local, 1)):
+        obj = docs.get(("Deployment", name))
+        if obj is None:
+            raise SystemExit(f"{profile}: Deployment/{name} absent.")
+        actual = obj.get("spec", {}).get("replicas", 1)
+        selector = obj.get("spec", {}).get("template", {}).get("spec", {}).get("nodeSelector", {})
+        if actual != replicas:
+            raise SystemExit(f"{profile}: Deployment/{name} replicas={actual}, attendu={replicas}.")
+        if selector.get("pme.io/role") != "worker":
+            raise SystemExit(f"{profile}: Deployment/{name} n'est pas limité aux workers.")
+required = {
+    ("StatefulSet", "postgres"),
+    ("StatefulSet", "keycloak"),
+    ("StatefulSet", "kafka"),
+    ("Deployment", "prometheus"),
+    ("Deployment", "grafana"),
+    ("Deployment", "postgres-exporter"),
+}
+for profile, docs in (("multi-node", demo), ("local", local)):
+    missing = required - set(docs)
+    if missing:
+        raise SystemExit(f"{profile}: composants obligatoires absents : {sorted(missing)}")
+print("Profils Kubernetes local et multi-nœuds : replicas, placement worker et composants validés.")
+PY
 python3 scripts/check_traefik_edge.py --demo "$TEMP_DIR/rendered.yaml" --production "$TEMP_DIR/rendered-edge-production.yaml"
 
 # La cible CNPG est validée séparément du StatefulSet PostgreSQL mono-instance du laboratoire.
