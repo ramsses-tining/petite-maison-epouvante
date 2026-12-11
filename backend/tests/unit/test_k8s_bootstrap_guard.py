@@ -467,11 +467,11 @@ def test_k3d_stateful_and_observability_workloads_allow_slow_cold_start() -> Non
 def test_k3d_orchestrator_retries_only_transient_apiserver_readiness_failures() -> None:
     """Un HTTP 503 du control-plane pendant un rollout ne doit pas abandonner le déploiement."""
     k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
-    retry_helper = k8s_script.split("kube_with_api_retry() {", maxsplit=1)[1].split(
-        "\\n}\\n", maxsplit=1
-    )[0]
+    retry_start = k8s_script.index("kube_with_api_retry() {")
+    retry_end = k8s_script.index("wait_http() {", retry_start)
+    retry_helper = k8s_script[retry_start:retry_end]
     run_up_start = k8s_script.index("run_up() {")
-    run_up_end = k8s_script.index('\\ncase "$ACTION" in', run_up_start)
+    run_up_end = k8s_script.index('case "$ACTION" in', run_up_start)
     run_up = k8s_script[run_up_start:run_up_end]
 
     expected_rollouts = (
