@@ -100,7 +100,7 @@ jobs:
           /bin/bash -n scripts/k8s-demo.sh
           /bin/bash -n scripts/bootstrap-k8s-demo.sh
           /bin/bash -n scripts/test_k8s_host_platform.sh
-          /bin/bash scripts/test_k8s_host_platform.sh
+          /bin/bash -x scripts/test_k8s_host_platform.sh
 
   k3d-runtime:
     name: Déployer et tester le laboratoire K3d réel
