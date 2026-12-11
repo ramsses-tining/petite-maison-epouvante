@@ -449,7 +449,9 @@ def test_k3d_stateful_and_observability_workloads_allow_slow_cold_start() -> Non
     root = REPOSITORY_ROOT
     postgres = (root / "deploy/k8s/base/postgres.yaml").read_text(encoding="utf-8")
     monitoring = (root / "deploy/k8s/base/monitoring.yaml").read_text(encoding="utf-8")
-    exporter = (root / "deploy/k8s/base/postgres-exporter.yaml").read_text(encoding="utf-8")
+    exporter = (
+        root / "deploy/k8s/base/postgres-exporter.yaml"
+    ).read_text(encoding="utf-8")
 
     assert "startupProbe:" in postgres
     assert 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' in postgres
@@ -466,16 +468,19 @@ def test_k3d_orchestrator_retries_only_transient_apiserver_readiness_failures() 
     """Un HTTP 503 du control-plane pendant un rollout ne doit pas abandonner le déploiement."""
     k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     retry_helper = k8s_script.split("kube_with_api_retry() {", maxsplit=1)[1].split(
-        "\n}\n", maxsplit=1
+        "\\n}\\n", maxsplit=1
     )[0]
     run_up_start = k8s_script.index("run_up() {")
-    run_up_end = k8s_script.index('\ncase "$ACTION" in', run_up_start)
+    run_up_end = k8s_script.index('\\ncase "$ACTION" in', run_up_start)
     run_up = k8s_script[run_up_start:run_up_end]
 
+    expected_rollouts = (
+        'kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/postgres',
+        'kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/keycloak',
+        'kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/kafka',
+        'kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment"',
+    )
     assert "ServiceUnavailable|apiserver not ready" in retry_helper
     assert "for attempt in {1..5}" in retry_helper
     assert "wait_for_kubernetes_api" in retry_helper
-    assert 'kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/postgres' in run_up
-    assert 'kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/keycloak' in run_up
-    assert 'kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/kafka' in run_up
-    assert 'kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment"' in run_up
+    assert all(command in run_up for command in expected_rollouts)
