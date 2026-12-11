@@ -17,7 +17,7 @@ case "$K8S_PROFILE" in
   local)
     DEFAULT_CLUSTER_NAME="pme-local"
     DEFAULT_SERVERS=1
-    DEFAULT_AGENTS=1
+    DEFAULT_AGENTS=0
     K8S_OVERLAY="local"
     EXPECTED_REPLICAS=1
     DATASTORE_MODE="sqlite"
@@ -55,13 +55,18 @@ if [[ ! "$K3D_SERVERS" =~ ^[1-9][0-9]*$ ]]; then
   exit 2
 fi
 
-if [[ ! "$K3D_AGENTS" =~ ^[1-9][0-9]*$ ]]; then
-  echo "PME_K3D_AGENTS doit être un entier positif (valeur reçue : $K3D_AGENTS)." >&2
+if [[ ! "$K3D_AGENTS" =~ ^[0-9]+$ ]]; then
+  echo "PME_K3D_AGENTS doit être un entier positif ou nul (valeur reçue : $K3D_AGENTS)." >&2
   exit 2
 fi
 
-if [[ "$K8S_PROFILE" == "local" && "$K3D_SERVERS" != "1" ]]; then
-  echo "Le profil local utilise un seul serveur K3s SQLite. Pour un control plane etcd, utilise PME_K8S_PROFILE=multi-node." >&2
+if [[ "$K8S_PROFILE" == "local" && ( "$K3D_SERVERS" != "1" || "$K3D_AGENTS" != "0" ) ]]; then
+  echo "Le profil local exige exactement un serveur K3s SQLite et aucun agent. Pour la topologie etcd, utilise PME_K8S_PROFILE=multi-node." >&2
+  exit 2
+fi
+
+if [[ "$K8S_PROFILE" == "multi-node" && "$K3D_AGENTS" -lt 1 ]]; then
+  echo "Le profil multi-node exige au moins un agent." >&2
   exit 2
 fi
 
@@ -91,21 +96,21 @@ usage() {
   cat <<'HELP'
 Laboratoire Kubernetes PME — profil local compact par défaut
 
-  bash scripts/k8s-demo.sh          Crée/réutilise pme-local (1 serveur + 1 worker), déploie et ouvre les interfaces
+  bash scripts/k8s-demo.sh          Crée/réutilise pme-local (1 seul nœud K3s), déploie et ouvre les interfaces
   PME_K8S_PROFILE=multi-node bash scripts/k8s-demo.sh
                                    Lance le laboratoire complet (3 serveurs etcd + 3 agents)
   bash scripts/k8s-demo.sh status   Affiche les nœuds, les workers et les Pods
   bash scripts/k8s-demo.sh stop     Arrête les port-forward et le cluster sans supprimer les données
   bash scripts/k8s-demo.sh help     Affiche cette aide
 
-Profil local : 1 serveur K3s/SQLite + 1 agent, un seul replica par service stateless.
+Profil local : 1 seul nœud K3s/SQLite qui héberge le plan de contrôle et les workloads, un replica par service.
 Profil multi-node : 3 serveurs K3s/etcd + 3 agents, deux replicas des services stateless.
 Entrée navigateur Traefik : port privé ${PME_EDGE_PORT:-18765} (modifiable via PME_EDGE_PORT).
 Pour la CI à ressources limitées, PME_K3D_AGENTS peut réduire le nombre d’agents.
 
 Un autre contexte local peut être choisi avec PME_KUBE_CONTEXT, à condition
 que ses nœuds de travail portent le label pme.io/role=worker.
-Sans PME_KUBE_CONTEXT, le script utilise uniquement le cluster k3d nommé pme-demo.
+Sans PME_KUBE_CONTEXT, le script utilise le cluster k3d nommé selon le profil (pme-local ou pme-demo).
 Aucun cluster distant, serveur cloud ou service payant n’est utilisé.
 HELP
 }
