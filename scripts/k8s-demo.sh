@@ -79,6 +79,11 @@ if [[ "$K8S_PROFILE" == "multi-node" ]] && (( K3D_SERVERS < 3 || K3D_SERVERS % 2
   exit 2
 fi
 
+if [[ ! "$OBSERVABILITY_REQUEST_ROUNDS" =~ ^[1-9][0-9]*$ || ! "$OBSERVABILITY_EVENT_COUNT" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Les cycles de trafic et le nombre d'événements de démonstration doivent être des entiers strictement positifs." >&2
+  exit 2
+fi
+
 LOCAL_ROOT="$ROOT_DIR/.local/k8s-demo"
 TOOL_BIN="$ROOT_DIR/.local/bin"
 PID_DIR="$LOCAL_ROOT/pids"
