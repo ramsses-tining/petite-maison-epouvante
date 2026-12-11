@@ -63,6 +63,7 @@ jobs:
     # Le runner GitHub hébergé est plus contraint que le Codespace de développement.
     # Il conserve les trois serveurs etcd, avec un agent pour valider la pile applicative.
     env:
+      PME_K8S_PROFILE: multi-node
       PME_K3D_AGENTS: "1"
 
     steps:
