@@ -436,9 +436,9 @@ def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
         "existing_order_audit_consumer",
         "existing_prometheus",
     ):
-        assert f'local {variable}=' in run_up
+        assert f"local {variable}=" in run_up
     assert "local -A " not in run_up
-    assert run_up.index('get deployment api') < run_up.index(
+    assert run_up.index("get deployment api") < run_up.index(
         'bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"'
     )
     assert 'case "$deployment" in' in run_up
