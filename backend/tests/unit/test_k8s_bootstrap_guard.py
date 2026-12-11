@@ -468,9 +468,9 @@ def test_k3d_orchestrator_retries_only_transient_apiserver_readiness_failures() 
     retry_helper = k8s_script.split("kube_with_api_retry() {", maxsplit=1)[1].split(
         "\n}\n", maxsplit=1
     )[0]
-    run_up = k8s_script.split("run_up() {", maxsplit=1)[1].split(
-        '\ncase "$ACTION" in', maxsplit=1
-    )[0]
+    run_up_start = k8s_script.index("run_up() {")
+    run_up_end = k8s_script.index('\ncase "$ACTION" in', run_up_start)
+    run_up = k8s_script[run_up_start:run_up_end]
 
     assert "ServiceUnavailable|apiserver not ready" in retry_helper
     assert "for attempt in {1..5}" in retry_helper
