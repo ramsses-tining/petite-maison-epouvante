@@ -145,6 +145,10 @@ def validate_workload_placement(
         _name(node): node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL) for node in nodes
     }
     errors: list[str] = []
+    allowed_node_roles = {WORKER_ROLE}
+    if expected_agents == 0:
+        allowed_node_roles.add(CONTROL_PLANE_ROLE)
+
     for pod in pods:
         pod_name = pod.get("metadata", {}).get("name", "<unnamed>")
         node_name = pod.get("spec", {}).get("nodeName")
@@ -152,8 +156,11 @@ def validate_workload_placement(
         if not node_name:
             errors.append(f"Pod {pod_name} n'est pas encore planifié.")
             continue
-        if node_roles.get(node_name) != WORKER_ROLE:
-            errors.append(f"Pod {pod_name} est planifié sur {node_name}, qui n'est pas un worker.")
+        if node_roles.get(node_name) not in allowed_node_roles:
+            expected_role = "control-plane" if expected_agents == 0 else "worker"
+            errors.append(
+                f"Pod {pod_name} est planifié sur {node_name}, rôle attendu : {expected_role}."
+            )
         if phase not in {"Running", "Succeeded"}:
             errors.append(f"Pod {pod_name} n'est pas opérationnel (phase={phase!r}).")
 
@@ -248,8 +255,8 @@ def main() -> int:
     context = args.context.strip()
     if not context:
         parser.error("--context ne peut pas être vide.")
-    if args.expected_servers < 1 or args.expected_agents < 1 or args.expected_replicas < 1:
-        parser.error("Les nombres de serveurs, d'agents et de réplicas doivent être positifs.")
+    if args.expected_servers < 1 or args.expected_agents < 0 or args.expected_replicas < 1:
+        parser.error("Le nombre de serveurs et de réplicas doit être positif ; le nombre d'agents peut être nul.")
     require_etcd = None if args.datastore is None else args.datastore == "etcd"
 
     try:
