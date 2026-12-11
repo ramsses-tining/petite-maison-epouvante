@@ -42,9 +42,12 @@ def validate_topology(
     readyz_output: str,
     expected_servers: int = 3,
     expected_agents: int = 3,
+    require_etcd: bool | None = None,
 ) -> dict[str, Any]:
-    """Validate embedded-etcd servers, worker labels, readiness and lab zones."""
+    """Validate the control plane, workers, datastore readiness and lab zones."""
     errors: list[str] = []
+    if require_etcd is None:
+        require_etcd = expected_servers > 1
     if not server_version.startswith("v1.36."):
         errors.append(
             f"Kubernetes 1.36.x est attendu pour ce laboratoire, reçu : {server_version!r}."
@@ -74,10 +77,11 @@ def validate_topology(
             f"{expected_agents} workers Ready et planifiables attendus, {len(workers)} détectés."
         )
 
-    for node in control_plane:
-        labels = node.get("metadata", {}).get("labels", {})
-        if "node-role.kubernetes.io/etcd" not in labels:
-            errors.append(f"{_name(node)} n'est pas identifié comme membre etcd.")
+    if require_etcd:
+        for node in control_plane:
+            labels = node.get("metadata", {}).get("labels", {})
+            if "node-role.kubernetes.io/etcd" not in labels:
+                errors.append(f"{_name(node)} n'est pas identifié comme membre etcd.")
 
     def collect_zones(pool: list[dict[str, Any]], label: str) -> set[str]:
         zones: set[str] = set()
@@ -113,7 +117,7 @@ def validate_topology(
         "etcd" in line.lower() and line.strip().lower().endswith("ok")
         for line in readyz_output.splitlines()
     )
-    if not etcd_ready:
+    if require_etcd and not etcd_ready:
         errors.append("Le contrôle etcd de l'API /readyz?verbose n'est pas OK.")
 
     if errors:
@@ -132,8 +136,11 @@ def validate_workload_placement(
     nodes: list[dict[str, Any]],
     pods: list[dict[str, Any]],
     expected_agents: int,
+    expected_replicas: int = 2,
 ) -> dict[str, int]:
-    """Ensure demo Pods run on workers and stateless replicas spread across hosts."""
+    """Ensure demo Pods run on workers and stateless replicas meet the selected profile."""
+    if expected_replicas < 1:
+        raise ValueError("expected_replicas doit être positif.")
     node_roles = {
         _name(node): node.get("metadata", {}).get("labels", {}).get(ROLE_LABEL) for node in nodes
     }
@@ -151,7 +158,7 @@ def validate_workload_placement(
             errors.append(f"Pod {pod_name} n'est pas opérationnel (phase={phase!r}).")
 
     spread: dict[str, int] = {}
-    minimum_hosts = min(2, expected_agents)
+    minimum_hosts = min(2, expected_agents, expected_replicas)
     for deployment in STATELESS_DEPLOYMENTS:
         matching = [
             pod
@@ -168,9 +175,9 @@ def validate_workload_placement(
             if pod.get("spec", {}).get("nodeName")
         }
         spread[deployment] = len(hosts)
-        if len(matching) < 2:
+        if len(matching) < expected_replicas:
             errors.append(
-                f"Le déploiement {deployment} doit avoir deux Pods Ready ; "
+                f"Le déploiement {deployment} doit avoir {expected_replicas} Pod(s) Ready ; "
                 f"{len(matching)} détecté(s)."
             )
         if len(hosts) < minimum_hosts:
@@ -199,6 +206,8 @@ def run_check(
     context: str,
     expected_servers: int,
     expected_agents: int,
+    expected_replicas: int,
+    require_etcd: bool | None,
     namespace: str | None,
 ) -> tuple[dict[str, Any], dict[str, int] | None]:
     version = json.loads(kubectl_output(context, "version", "-o", "json"))
@@ -206,13 +215,17 @@ def run_check(
     nodes_data = json.loads(kubectl_output(context, "get", "nodes", "-o", "json"))
     nodes = nodes_data.get("items", [])
     readyz = kubectl_output(context, "get", "--raw=/readyz?verbose")
-    topology = validate_topology(server_version, nodes, readyz, expected_servers, expected_agents)
+    topology = validate_topology(
+        server_version, nodes, readyz, expected_servers, expected_agents, require_etcd
+    )
     placement = None
     if namespace:
         pods_data = json.loads(
             kubectl_output(context, "get", "pods", "-n", namespace, "-o", "json")
         )
-        placement = validate_workload_placement(nodes, pods_data.get("items", []), expected_agents)
+        placement = validate_workload_placement(
+            nodes, pods_data.get("items", []), expected_agents, expected_replicas
+        )
     return topology, placement
 
 
@@ -221,6 +234,12 @@ def main() -> int:
     parser.add_argument("--context", required=True, help="Contexte Kubernetes exact.")
     parser.add_argument("--expected-servers", type=int, default=3)
     parser.add_argument("--expected-agents", type=int, default=3)
+    parser.add_argument("--expected-replicas", type=int, default=2)
+    parser.add_argument(
+        "--datastore",
+        choices=("sqlite", "etcd"),
+        help="Type de datastore attendu ; par défaut, etcd est exigé à partir de deux serveurs.",
+    )
     parser.add_argument(
         "--namespace",
         help="Vérifier aussi le placement et les réplicas de ce namespace applicatif.",
@@ -229,12 +248,18 @@ def main() -> int:
     context = args.context.strip()
     if not context:
         parser.error("--context ne peut pas être vide.")
-    if args.expected_servers < 1 or args.expected_agents < 1:
-        parser.error("Les nombres de serveurs et d'agents doivent être positifs.")
+    if args.expected_servers < 1 or args.expected_agents < 1 or args.expected_replicas < 1:
+        parser.error("Les nombres de serveurs, d'agents et de réplicas doivent être positifs.")
+    require_etcd = None if args.datastore is None else args.datastore == "etcd"
 
     try:
         topology, placement = run_check(
-            context, args.expected_servers, args.expected_agents, args.namespace
+            context,
+            args.expected_servers,
+            args.expected_agents,
+            args.expected_replicas,
+            require_etcd,
+            args.namespace,
         )
     except subprocess.CalledProcessError as exc:
         command = " ".join(str(part) for part in (exc.cmd or []))
@@ -263,7 +288,10 @@ def main() -> int:
         f"control-plane={', '.join(topology['control_plane_zones'])}; "
         f"workers={', '.join(topology['worker_zones'])}"
     )
-    print("API /readyz : contrôle etcd OK.")
+    if topology["etcd_ready"]:
+        print("API /readyz : contrôle etcd OK.")
+    else:
+        print("Datastore local SQLite : aucun quorum etcd revendiqué.")
     if placement is not None:
         print("Placement applicatif sur les workers : validé.")
         for name, hosts in sorted(placement.items()):
