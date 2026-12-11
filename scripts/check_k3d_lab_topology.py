@@ -258,7 +258,10 @@ def main() -> int:
     if not context:
         parser.error("--context ne peut pas être vide.")
     if args.expected_servers < 1 or args.expected_agents < 0 or args.expected_replicas < 1:
-        parser.error("Le nombre de serveurs et de réplicas doit être positif ; le nombre d'agents peut être nul.")
+        parser.error(
+            "Le nombre de serveurs et de réplicas doit être positif ; "
+            "le nombre d'agents peut être nul."
+        )
     require_etcd = None if args.datastore is None else args.datastore == "etcd"
 
     try:
