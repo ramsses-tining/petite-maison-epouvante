@@ -5,6 +5,7 @@ set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
+source "$ROOT_DIR/scripts/k8s-host-platform.sh"
 
 NAMESPACE="pme-demo"
 K3D_VERSION="v5.9.0"
@@ -170,65 +171,49 @@ esac
 mkdir -p "$TOOL_BIN" "$PID_DIR" "$LOG_DIR"
 chmod 700 "$LOCAL_ROOT" "$PID_DIR" "$LOG_DIR"
 
-ensure_linux() {
-  [[ "$(uname -s)" == "Linux" ]] || die "Ce script doit être lancé depuis Ubuntu/WSL2 ou un terminal Linux."
-}
-
 ensure_kubectl() {
-  ensure_linux
   command -v curl >/dev/null 2>&1 || die "curl est requis."
-  command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
   command -v python3 >/dev/null 2>&1 || die "python3 est requis."
+
+  local platform host_os arch tmp expected
+  platform="$(detect_k8s_host_platform)" || die "Impossible de déterminer la plateforme hôte."
+  read -r host_os arch <<< "$platform"
 
   if [[ -x "$KUBECTL_BIN" ]] && "$KUBECTL_BIN" version --client 2>/dev/null | grep -Fq "$KUBECTL_VERSION"; then
     return
   fi
 
-  local arch tmp expected
-  case "$(uname -m)" in
-    x86_64) arch="amd64" ;;
-    aarch64|arm64) arch="arm64" ;;
-    *) die "Architecture Linux non prise en charge : $(uname -m)." ;;
-  esac
-
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' RETURN
-  log "Installation locale de kubectl $KUBECTL_VERSION (vérification SHA-256 officielle)"
-  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$arch/kubectl" --output "$tmp/kubectl"
-  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$arch/kubectl.sha256" --output "$tmp/kubectl.sha256"
+  log "Installation locale de kubectl $KUBECTL_VERSION pour $host_os/$arch (SHA-256 officiel)"
+  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/$host_os/$arch/kubectl" --output "$tmp/kubectl"
+  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/$host_os/$arch/kubectl.sha256" --output "$tmp/kubectl.sha256"
   expected="$(tr -d '[:space:]' < "$tmp/kubectl.sha256")"
-  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Le checksum officiel de kubectl a un format invalide."
-  printf '%s  %s\n' "$expected" "$tmp/kubectl" | sha256sum --check --status || die "Checksum SHA-256 kubectl invalide."
+  verify_sha256_file "$expected" "$tmp/kubectl" || die "Checksum SHA-256 kubectl invalide."
   install -m 0755 "$tmp/kubectl" "$KUBECTL_BIN"
   rm -rf "$tmp"
   trap - RETURN
 }
 
 ensure_k3d() {
-  ensure_linux
   command -v curl >/dev/null 2>&1 || die "curl est requis."
-  command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
 
-  local arch asset tmp expected
-  case "$(uname -m)" in
-    x86_64) arch="amd64" ;;
-    aarch64|arm64) arch="arm64" ;;
-    *) die "Architecture Linux non prise en charge pour k3d : $(uname -m)." ;;
-  esac
-  asset="k3d-linux-$arch"
+  local platform host_os arch asset tmp
+  platform="$(detect_k8s_host_platform)" || die "Impossible de déterminer la plateforme hôte."
+  read -r host_os arch <<< "$platform"
+  asset="k3d-$host_os-$arch"
 
   if [[ -x "$K3D_BIN" ]] && "$K3D_BIN" version 2>/dev/null | grep -Fq "$K3D_VERSION"; then
     return
   fi
 
   tmp="$(mktemp -d)"
-  log "Installation locale de k3d $K3D_VERSION (binaire contrôlé par SHA-256)"
+  log "Installation locale de k3d $K3D_VERSION pour $host_os/$arch (SHA-256 officiel)"
   local release_url="https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/$asset" --output "$tmp/$asset"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/checksums.txt" --output "$tmp/checksums.txt"
   expected="$(awk -v asset="$asset" '$2 == asset || $2 == "_dist/" asset { print $1 }' "$tmp/checksums.txt")"
-  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Checksum SHA-256 officiel introuvable pour $asset."
-  printf '%s  %s\n' "$expected" "$tmp/$asset" | sha256sum --check --status || die "Checksum SHA-256 k3d invalide."
+  verify_sha256_file "$expected" "$tmp/$asset" || die "Checksum SHA-256 k3d invalide pour $asset."
   install -m 0755 "$tmp/$asset" "$K3D_BIN"
   rm -rf "$tmp"
 }
@@ -323,8 +308,8 @@ cluster_exists() {
 
 ensure_cluster() {
   ensure_k3d
-  command -v docker >/dev/null 2>&1 || die "Docker CLI introuvable dans ce Codespace."
-  docker info >/dev/null 2>&1 || die "Le moteur Docker n'est pas disponible. Vérifie que le Codespace a bien son moteur Docker."
+  command -v docker >/dev/null 2>&1 || die "Docker CLI introuvable. Installe Docker Desktop et vérifie que le moteur Docker est démarré."
+  docker info >/dev/null 2>&1 || die "Le moteur Docker n'est pas disponible. Démarre Docker Desktop (macOS) ou le moteur Docker de ton environnement Linux/WSL2."
 
   if cluster_exists; then
     log "Réutilisation du cluster K3d unique $CLUSTER_NAME"
@@ -1018,17 +1003,17 @@ run_up() {
   build_local_application_images
 
   # Capture les workloads déjà présents AVANT le bootstrap et le apply.
-  # Un nouveau Pod créé par le premier apply n'a pas besoin d'un rollout restart.
-  local -A existing_deployments=()
-  local existing_keycloak="false"
-  local deployment
-  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
-    if kube -n "$NAMESPACE" get deployment "$deployment" >/dev/null 2>&1; then
-      existing_deployments["$deployment"]="true"
-    else
-      existing_deployments["$deployment"]="false"
-    fi
-  done
+  # Les booléens explicites gardent le script compatible avec Bash 3.2 macOS.
+  local existing_api="false" existing_frontend="false"
+  local existing_outbox_relay="false" existing_order_audit_consumer="false"
+  local existing_prometheus="false" existing_keycloak="false"
+  local deployment existing_workload="false"
+
+  kube -n "$NAMESPACE" get deployment api >/dev/null 2>&1 && existing_api="true"
+  kube -n "$NAMESPACE" get deployment frontend >/dev/null 2>&1 && existing_frontend="true"
+  kube -n "$NAMESPACE" get deployment outbox-relay >/dev/null 2>&1 && existing_outbox_relay="true"
+  kube -n "$NAMESPACE" get deployment order-audit-consumer >/dev/null 2>&1 && existing_order_audit_consumer="true"
+  kube -n "$NAMESPACE" get deployment prometheus >/dev/null 2>&1 && existing_prometheus="true"
   if kube -n "$NAMESPACE" get statefulset keycloak >/dev/null 2>&1; then
     existing_keycloak="true"
   fi
@@ -1083,7 +1068,15 @@ run_up() {
   log "Attente séquentielle de l'API, du frontend, des workers et de la supervision"
   for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
     wait_for_kubernetes_api
-    if [[ "${existing_deployments[$deployment]:-false}" == "true" ]]; then
+    existing_workload="false"
+    case "$deployment" in
+      api) existing_workload="$existing_api" ;;
+      frontend) existing_workload="$existing_frontend" ;;
+      outbox-relay) existing_workload="$existing_outbox_relay" ;;
+      order-audit-consumer) existing_workload="$existing_order_audit_consumer" ;;
+      prometheus) existing_workload="$existing_prometheus" ;;
+    esac
+    if [[ "$existing_workload" == "true" ]]; then
       # Les tags d'images restent stables : un workload déjà présent doit être
       # recréé pour consommer l'image locale du commit courant et les nouvelles
       # variables de ConfigMap. On attend chaque rollout avant le suivant.
