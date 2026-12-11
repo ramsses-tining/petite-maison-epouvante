@@ -449,9 +449,8 @@ def test_k3d_stateful_and_observability_workloads_allow_slow_cold_start() -> Non
     root = REPOSITORY_ROOT
     postgres = (root / "deploy/k8s/base/postgres.yaml").read_text(encoding="utf-8")
     monitoring = (root / "deploy/k8s/base/monitoring.yaml").read_text(encoding="utf-8")
-    exporter = (
-        root / "deploy/k8s/base/postgres-exporter.yaml"
-    ).read_text(encoding="utf-8")
+    exporter_path = root / "deploy/k8s/base/postgres-exporter.yaml"
+    exporter = exporter_path.read_text(encoding="utf-8")
 
     assert "startupProbe:" in postgres
     assert 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' in postgres
