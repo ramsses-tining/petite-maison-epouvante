@@ -10,7 +10,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -31,7 +31,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -52,7 +52,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -73,7 +73,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -94,7 +94,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -108,7 +108,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -122,7 +122,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -136,7 +136,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -150,7 +150,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -164,7 +164,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: batch/v1
 kind: Job
@@ -178,7 +178,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: batch/v1
 kind: Job
@@ -192,7 +192,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: batch/v1
 kind: Job
@@ -206,7 +206,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: batch/v1
 kind: Job
@@ -220,7 +220,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
 ---
 apiVersion: batch/v1
 kind: Job
@@ -234,4 +234,4 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       nodeSelector:
-        pme.io/role: worker
+        pme.io/role: control-plane
