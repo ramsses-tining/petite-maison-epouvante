@@ -16,11 +16,11 @@ bash scripts/k8s-demo.sh
 
 Le script crée ou réutilise le cluster `pme-local` avec :
 
-- 1 seul nœud K3s utilisant SQLite, qui assure le plan de contrôle et exécute les workloads ;
+- 1 seul serveur K3s utilisant SQLite ; le serveur reste planifiable et exécute aussi les workloads ;
 - 1 replica pour l'API, le frontend, le relais Outbox et le consommateur Kafka ;
 - PostgreSQL, Keycloak, Kafka, Prometheus, Grafana, Postgres Exporter et Traefik conservés.
 
-Le control plane local et le stockage SQLite sont concentrés sur un seul nœud : ils ne sont pas hautement disponibles et ne revendiquent aucun quorum etcd. Les données persistantes restent dans les volumes Kubernetes du cluster local. Le script ne supprime pas les volumes ni un autre cluster.
+Le control plane local et le stockage SQLite sont concentrés sur un seul nœud : ils ne sont pas hautement disponibles et ne revendiquent aucun quorum etcd. Le serveur K3s reste planifiable par défaut ; le profil n'a donc pas besoin d'un conteneur agent supplémentaire. 【Voir la documentation K3s sur la planification des workloads sur les serveurs.】 Les données persistantes restent dans les volumes Kubernetes du cluster local. Le script ne supprime pas les volumes ni un autre cluster.
 
 ## Profil multi-nœuds — recette et soutenance
 
