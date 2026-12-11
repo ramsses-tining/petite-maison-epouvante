@@ -6,13 +6,40 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-CLUSTER_NAME="pme-demo"
-DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
 NAMESPACE="pme-demo"
 K3D_VERSION="v5.9.0"
-K3D_SERVERS=3
-K3D_AGENTS="${PME_K3D_AGENTS:-3}"
 K3S_IMAGE="rancher/k3s:v1.36.7-k3s1"
+
+# Le poste local utilise le profil compact. Le profil multi-nœuds reste disponible
+# pour la recette etcd et les démonstrations de placement réparti.
+K8S_PROFILE="${PME_K8S_PROFILE:-local}"
+case "$K8S_PROFILE" in
+  local)
+    DEFAULT_CLUSTER_NAME="pme-local"
+    DEFAULT_SERVERS=1
+    DEFAULT_AGENTS=1
+    K8S_OVERLAY="local"
+    EXPECTED_REPLICAS=1
+    DATASTORE_MODE="sqlite"
+    ;;
+  multi-node)
+    DEFAULT_CLUSTER_NAME="pme-demo"
+    DEFAULT_SERVERS=3
+    DEFAULT_AGENTS=3
+    K8S_OVERLAY="demo"
+    EXPECTED_REPLICAS=2
+    DATASTORE_MODE="etcd"
+    ;;
+  *)
+    echo "PME_K8S_PROFILE doit valoir 'local' ou 'multi-node' (valeur reçue : $K8S_PROFILE)." >&2
+    exit 2
+    ;;
+esac
+
+CLUSTER_NAME="${PME_K3D_CLUSTER_NAME:-$DEFAULT_CLUSTER_NAME}"
+DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
+K3D_SERVERS="${PME_K3D_SERVERS:-$DEFAULT_SERVERS}"
+K3D_AGENTS="${PME_K3D_AGENTS:-$DEFAULT_AGENTS}"
 KUBECTL_VERSION="v1.36.7"
 API_IMAGE="petite-maison-epouvante-api:0.1.0"
 FRONTEND_IMAGE="petite-maison-epouvante-frontend:0.1.0"
@@ -23,8 +50,23 @@ if [[ ! "$EDGE_LOCAL_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( EDGE_LOCAL_PORT < 1024 
   exit 2
 fi
 
+if [[ ! "$K3D_SERVERS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PME_K3D_SERVERS doit être un entier positif (valeur reçue : $K3D_SERVERS)." >&2
+  exit 2
+fi
+
 if [[ ! "$K3D_AGENTS" =~ ^[1-9][0-9]*$ ]]; then
   echo "PME_K3D_AGENTS doit être un entier positif (valeur reçue : $K3D_AGENTS)." >&2
+  exit 2
+fi
+
+if [[ "$K8S_PROFILE" == "local" && "$K3D_SERVERS" != "1" ]]; then
+  echo "Le profil local utilise un seul serveur K3s SQLite. Pour un control plane etcd, utilise PME_K8S_PROFILE=multi-node." >&2
+  exit 2
+fi
+
+if [[ "$K8S_PROFILE" == "multi-node" ]] && (( K3D_SERVERS < 3 || K3D_SERVERS % 2 == 0 )); then
+  echo "Le profil multi-node exige un nombre impair de serveurs supérieur ou égal à 3 pour le quorum etcd." >&2
   exit 2
 fi
 
@@ -47,14 +89,17 @@ fi
 
 usage() {
   cat <<'HELP'
-Laboratoire Kubernetes PME — un seul cluster K3d multi-nœuds
+Laboratoire Kubernetes PME — profil local compact par défaut
 
-  bash scripts/k8s-demo.sh          Crée/réutilise pme-demo, déploie et ouvre les interfaces
-  bash scripts/k8s-demo.sh status   Affiche le control plane, les workers et les Pods
+  bash scripts/k8s-demo.sh          Crée/réutilise pme-local (1 serveur + 1 worker), déploie et ouvre les interfaces
+  PME_K8S_PROFILE=multi-node bash scripts/k8s-demo.sh
+                                   Lance le laboratoire complet (3 serveurs etcd + 3 agents)
+  bash scripts/k8s-demo.sh status   Affiche les nœuds, les workers et les Pods
   bash scripts/k8s-demo.sh stop     Arrête les port-forward et le cluster sans supprimer les données
   bash scripts/k8s-demo.sh help     Affiche cette aide
 
-Topologie Codespaces par défaut : 3 serveurs K3s/etcd et 3 agents.
+Profil local : 1 serveur K3s/SQLite + 1 agent, un seul replica par service stateless.
+Profil multi-node : 3 serveurs K3s/etcd + 3 agents, deux replicas des services stateless.
 Entrée navigateur Traefik : port privé ${PME_EDGE_PORT:-18765} (modifiable via PME_EDGE_PORT).
 Pour la CI à ressources limitées, PME_K3D_AGENTS peut réduire le nombre d’agents.
 
@@ -107,7 +152,7 @@ mkdir -p "$TOOL_BIN" "$PID_DIR" "$LOG_DIR"
 chmod 700 "$LOCAL_ROOT" "$PID_DIR" "$LOG_DIR"
 
 ensure_linux() {
-  [[ "$(uname -s)" == "Linux" ]] || die "Ce script est prévu pour le Linux du Codespace. Lance-le depuis le terminal du Codespace."
+  [[ "$(uname -s)" == "Linux" ]] || die "Ce script doit être lancé depuis Ubuntu/WSL2 ou un terminal Linux."
 }
 
 ensure_kubectl() {
@@ -217,7 +262,7 @@ verify_local_cluster_shape() {
     fi
   done
 
-  die "Le cluster K3d pme-demo n'a pas atteint la topologie attendue après la fenêtre d'attente (3 serveurs + $K3D_AGENTS agents ; $actual_count nœuds observés). Nœuds manquants : ${missing:-aucun}. ${query_error:+Dernière erreur kubectl : $query_error} Aucune ressource ni aucun volume n'a été supprimé. Si le cluster est un ancien cluster mono-serveur SQLite, il ne peut pas être converti en etcd HA ; vérifier et sauvegarder ses données avant toute décision de recréation."
+  die "Le cluster K3d $CLUSTER_NAME n'a pas atteint la topologie attendue après la fenêtre d'attente ($K3D_SERVERS serveur(s) + $K3D_AGENTS agent(s) ; $actual_count nœuds observés). Nœuds manquants : ${missing:-aucun}. ${query_error:+Dernière erreur kubectl : $query_error} Aucune ressource ni aucun volume n'a été supprimé. Si ce cluster a été créé avec un autre profil, choisis un autre PME_K3D_CLUSTER_NAME plutôt que de supprimer ses données."
 }
 label_local_cluster_nodes() {
   local index zone node
@@ -242,7 +287,9 @@ validate_lab_topology() {
   PATH="$TOOL_BIN:$PATH" python3 "$ROOT_DIR/scripts/check_k3d_lab_topology.py" \
     --context "$TARGET_CONTEXT" \
     --expected-servers "$K3D_SERVERS" \
-    --expected-agents "$K3D_AGENTS" "$@"
+    --expected-agents "$K3D_AGENTS" \
+    --expected-replicas "$EXPECTED_REPLICAS" \
+    --datastore "$DATASTORE_MODE" "$@"
 }
 
 verify_custom_worker_nodes() {
@@ -264,7 +311,7 @@ ensure_cluster() {
     log "Réutilisation du cluster K3d unique $CLUSTER_NAME"
     "$K3D_BIN" cluster start "$CLUSTER_NAME"
   else
-    log "Création du cluster K3d $CLUSTER_NAME : $K3D_SERVERS serveurs etcd + $K3D_AGENTS agents"
+    log "Création du cluster K3d $CLUSTER_NAME : $K3D_SERVERS serveur(s) ($DATASTORE_MODE) + $K3D_AGENTS agent(s), profil $K8S_PROFILE"
     "$K3D_BIN" cluster create "$CLUSTER_NAME" \
       --image "$K3S_IMAGE" \
       --servers "$K3D_SERVERS" \
@@ -937,7 +984,7 @@ run_up() {
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   wait_for_kubernetes_api
-  kube apply -k deploy/k8s/overlays/demo
+  kube apply -k "deploy/k8s/overlays/$K8S_OVERLAY"
   wait_for_kubernetes_api
 
   # Lors d'une première installation, les workloads viennent d'être créés :
@@ -1092,7 +1139,11 @@ if missing:
   verify_catalogue_and_stock
   if [[ "$CUSTOM_CONTEXT" == "false" ]]; then
     seed_observability_metrics
-  log "Vérification finale de la topologie, du quorum etcd et du placement des workloads"
+    if [[ "$DATASTORE_MODE" == "etcd" ]]; then
+      log "Vérification finale du quorum etcd et du placement des workloads"
+    else
+      log "Vérification finale du control plane SQLite et du placement des workloads"
+    fi
     validate_lab_topology --namespace "$NAMESPACE"
   fi
   kube -n "$NAMESPACE" get pods -o wide
