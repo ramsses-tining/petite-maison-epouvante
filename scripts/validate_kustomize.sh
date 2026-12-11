@@ -66,7 +66,10 @@ def resources(path):
 demo, local = map(resources, sys.argv[1:])
 stateless = ("api", "frontend", "outbox-relay", "order-audit-consumer")
 for name in stateless:
-    for profile, docs, replicas in (("multi-node", demo, 2), ("local", local, 1)):
+    for profile, docs, replicas, role in (
+        ("multi-node", demo, 2, "worker"),
+        ("local", local, 1, "control-plane"),
+    ):
         obj = docs.get(("Deployment", name))
         if obj is None:
             raise SystemExit(f"{profile}: Deployment/{name} absent.")
@@ -74,8 +77,10 @@ for name in stateless:
         selector = obj.get("spec", {}).get("template", {}).get("spec", {}).get("nodeSelector", {})
         if actual != replicas:
             raise SystemExit(f"{profile}: Deployment/{name} replicas={actual}, attendu={replicas}.")
-        if selector.get("pme.io/role") != "worker":
-            raise SystemExit(f"{profile}: Deployment/{name} n'est pas limité aux workers.")
+        if selector.get("pme.io/role") != role:
+            raise SystemExit(
+                f"{profile}: Deployment/{name} doit cibler le rôle {role!r}, reçu {selector!r}."
+            )
 required = {
     ("StatefulSet", "postgres"),
     ("StatefulSet", "keycloak"),
@@ -88,7 +93,7 @@ for profile, docs in (("multi-node", demo), ("local", local)):
     missing = required - set(docs)
     if missing:
         raise SystemExit(f"{profile}: composants obligatoires absents : {sorted(missing)}")
-print("Profils Kubernetes local et multi-nœuds : replicas, placement worker et composants validés.")
+print("Profils Kubernetes local et multi-nœuds : replicas, placement des nœuds et composants validés.")
 PY
 python3 scripts/check_traefik_edge.py --demo "$TEMP_DIR/rendered.yaml" --production "$TEMP_DIR/rendered-edge-production.yaml"
 
