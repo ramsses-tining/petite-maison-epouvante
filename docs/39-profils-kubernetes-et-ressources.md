@@ -47,6 +47,16 @@ Le profil local réduit de 6 à 1 le nombre de conteneurs de nœuds K3d (soit ci
 
 Les `limits` Kubernetes sont des plafonds pour les conteneurs, pas une réservation permanente. Une limite mémoire élevée ne signifie pas que le conteneur utilise en continu toute cette mémoire.
 
+## Démarrages suivants et images Docker
+
+Au premier lancement, les images API et frontend sont construites puis importées dans K3d. Aux démarrages suivants, le script compare l'empreinte Git de chaque dossier source avec celle enregistrée dans l'image :
+
+- si le dossier est inchangé et que l'image correspondante est déjà présente dans containerd, la compilation et l'import sont ignorés ;
+- si le code du dossier a changé ou si le cluster ne possède pas encore l'image, le script reconstruit et/ou importe l'image ;
+- si le dossier contient des modifications locales non commitées, l'image est reconstruite pour ne pas masquer les changements.
+
+Cela évite de relancer inutilement les compilations Docker, notamment celle du frontend, à chaque réouverture du cluster.
+
 ## Arrêter proprement le laboratoire
 
 ```bash
