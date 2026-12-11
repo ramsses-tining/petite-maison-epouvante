@@ -1003,17 +1003,17 @@ run_up() {
   build_local_application_images
 
   # Capture les workloads déjà présents AVANT le bootstrap et le apply.
-  # Un nouveau Pod créé par le premier apply n'a pas besoin d'un rollout restart.
-  local -A existing_deployments=()
-  local existing_keycloak="false"
-  local deployment
-  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
-    if kube -n "$NAMESPACE" get deployment "$deployment" >/dev/null 2>&1; then
-      existing_deployments["$deployment"]="true"
-    else
-      existing_deployments["$deployment"]="false"
-    fi
-  done
+  # Les booléens explicites gardent le script compatible avec Bash 3.2 macOS.
+  local existing_api="false" existing_frontend="false"
+  local existing_outbox_relay="false" existing_order_audit_consumer="false"
+  local existing_prometheus="false" existing_keycloak="false"
+  local deployment existing_workload="false"
+
+  kube -n "$NAMESPACE" get deployment api >/dev/null 2>&1 && existing_api="true"
+  kube -n "$NAMESPACE" get deployment frontend >/dev/null 2>&1 && existing_frontend="true"
+  kube -n "$NAMESPACE" get deployment outbox-relay >/dev/null 2>&1 && existing_outbox_relay="true"
+  kube -n "$NAMESPACE" get deployment order-audit-consumer >/dev/null 2>&1 && existing_order_audit_consumer="true"
+  kube -n "$NAMESPACE" get deployment prometheus >/dev/null 2>&1 && existing_prometheus="true"
   if kube -n "$NAMESPACE" get statefulset keycloak >/dev/null 2>&1; then
     existing_keycloak="true"
   fi
@@ -1068,7 +1068,15 @@ run_up() {
   log "Attente séquentielle de l'API, du frontend, des workers et de la supervision"
   for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
     wait_for_kubernetes_api
-    if [[ "${existing_deployments[$deployment]:-false}" == "true" ]]; then
+    existing_workload="false"
+    case "$deployment" in
+      api) existing_workload="$existing_api" ;;
+      frontend) existing_workload="$existing_frontend" ;;
+      outbox-relay) existing_workload="$existing_outbox_relay" ;;
+      order-audit-consumer) existing_workload="$existing_order_audit_consumer" ;;
+      prometheus) existing_workload="$existing_prometheus" ;;
+    esac
+    if [[ "$existing_workload" == "true" ]]; then
       # Les tags d'images restent stables : un workload déjà présent doit être
       # recréé pour consommer l'image locale du commit courant et les nouvelles
       # variables de ConfigMap. On attend chaque rollout avant le suivant.
