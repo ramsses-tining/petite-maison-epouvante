@@ -430,10 +430,7 @@ def test_k3d_startup_waits_for_api_and_serializes_existing_workloads() -> None:
     assert "sleep 1" in api_waiter
     # Les booléens explicites évitent les tableaux associatifs, absents de Bash 3.2.
     assert 'local existing_api="false" existing_frontend="false"' in run_up
-    assert (
-        'local existing_outbox_relay="false" '
-        'existing_order_audit_consumer="false"'
-    ) in run_up
+    assert 'local existing_outbox_relay="false" existing_order_audit_consumer="false"' in run_up
     assert 'local existing_prometheus="false" existing_keycloak="false"' in run_up
     assert "local -A " not in run_up
     assert run_up.index("get deployment api") < run_up.index(
