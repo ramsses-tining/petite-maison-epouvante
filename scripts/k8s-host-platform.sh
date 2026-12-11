@@ -48,7 +48,10 @@ verify_sha256_file() {
     return 1
   }
 
-  if command -v sha256sum >/dev/null 2>&1; then
+  # macOS fournit shasum nativement ; Linux fournit généralement sha256sum.
+  if [[ "$(uname -s)" == "Darwin" ]] && command -v shasum >/dev/null 2>&1; then
+    actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+  elif command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$file" | awk '{print $1}')"
   elif command -v shasum >/dev/null 2>&1; then
     actual="$(shasum -a 256 "$file" | awk '{print $1}')"
