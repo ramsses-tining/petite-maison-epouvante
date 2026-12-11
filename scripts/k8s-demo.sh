@@ -635,20 +635,62 @@ import_k3d_images_with_retry() {
   return 1
 }
 
+image_needs_rebuild() {
+  local image="$1" context_dir="$2" source_tree dirty_tree built_tree
+  command -v git >/dev/null 2>&1 || return 0
+
+  # L'empreinte Git de chaque contexte change uniquement si son contenu suivi change.
+  source_tree="$(git rev-parse "HEAD:$context_dir" 2>/dev/null || true)"
+  [[ -n "$source_tree" ]] || return 0
+  dirty_tree="$(git status --porcelain --untracked-files=normal -- "$context_dir" 2>/dev/null || true)"
+  [[ -z "$dirty_tree" ]] || return 0
+  docker image inspect "$image" >/dev/null 2>&1 || return 0
+
+  built_tree="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.source-tree-sha" }}' "$image" 2>/dev/null || true)"
+  [[ "$built_tree" != "$source_tree" ]]
+}
+
+build_image_if_stale() {
+  local image="$1" context_dir="$2" dockerfile="$3" description="$4"
+  local source_tree
+  local -a labels=()
+
+  if image_needs_rebuild "$image" "$context_dir"; then
+    source_tree="$(git rev-parse "HEAD:$context_dir" 2>/dev/null || true)"
+    if [[ -n "$source_tree" ]]; then
+      labels+=(--label "org.opencontainers.image.source-tree-sha=$source_tree")
+    fi
+    log "Construction de l'image $description (sources nouvelles ou modifiées)"
+    docker build --tag "$image" "${labels[@]}" --file "$dockerfile" "$context_dir"
+    return 0
+  fi
+
+  log "Image $description déjà à jour : compilation ignorée"
+  return 1
+}
+
 build_local_application_images() {
   command -v docker >/dev/null 2>&1 || die "Docker est requis pour construire les images locales du projet."
-  # Le laboratoire doit tester les images du commit courant, jamais une image distante potentiellement obsolète.
-  log "Construction des images API et frontend depuis la branche courante"
-  docker build --tag "$API_IMAGE" --file backend/Dockerfile backend
-  log "Compilation du frontend statique pour K3d (Vite n'est pas exposé en mode développement)"
-  docker build --tag "$FRONTEND_IMAGE" --file frontend/Dockerfile.k8s frontend
+  local images_changed="false"
+
+  # Ne reconstruit pas les couches applicatives quand les dossiers sources n'ont pas changé.
+  if build_image_if_stale "$API_IMAGE" backend backend/Dockerfile "API"; then
+    images_changed="true"
+  fi
+  if build_image_if_stale "$FRONTEND_IMAGE" frontend frontend/Dockerfile.k8s "frontend"; then
+    images_changed="true"
+  fi
 
   case "$TARGET_CONTEXT" in
     k3d-*)
       [[ -x "$K3D_BIN" ]] || die "Le binaire k3d local est introuvable pour importer les images."
       if [[ "${TARGET_CONTEXT#k3d-}" == "$CLUSTER_NAME" ]]; then
         wait_for_k3d_containerd || die "Containerd n'est pas prêt sur tous les nœuds K3d."
-        import_k3d_images_with_retry || die "Échec de l'import vérifié des images K3d."
+        if [[ "$images_changed" == "false" ]] && verify_k3d_images_on_all_nodes >/dev/null 2>&1; then
+          log "Images déjà présentes dans containerd : import K3d ignoré"
+        else
+          import_k3d_images_with_retry || die "Échec de l'import vérifié des images K3d."
+        fi
       else
         "$K3D_BIN" image import --cluster "${TARGET_CONTEXT#k3d-}" "$API_IMAGE" "$FRONTEND_IMAGE"
       fi
@@ -666,7 +708,7 @@ build_local_application_images() {
       die "Import d'images locales non pris en charge pour le contexte $TARGET_CONTEXT."
       ;;
   esac
-  log "Images locales importées : API et frontend issus du code de cette branche."
+  log "Images API et frontend prêtes dans le cluster $TARGET_CONTEXT."
 }
 
 verify_catalogue_and_stock() {
