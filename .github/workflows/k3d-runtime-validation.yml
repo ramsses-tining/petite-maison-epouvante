@@ -71,9 +71,11 @@ jobs:
           - runner: macos-15
             architecture: Apple Silicon ARM64
             expected_arch: arm64
+            binary_arch: arm64
           - runner: macos-15-intel
             architecture: Intel AMD64
             expected_arch: x86_64
+            binary_arch: amd64
 
     steps:
       - name: Récupérer le dépôt
@@ -93,14 +95,14 @@ jobs:
 
           source scripts/k8s-host-platform.sh
           detected="$(detect_k8s_host_platform)"
-          test "$detected" = "darwin ${{ matrix.expected_arch }}"
+          test "$detected" = "darwin ${{ matrix.binary_arch }}"
           echo "Plateforme détectée : $detected"
 
           /bin/bash -n scripts/k8s-host-platform.sh
           /bin/bash -n scripts/k8s-demo.sh
           /bin/bash -n scripts/bootstrap-k8s-demo.sh
           /bin/bash -n scripts/test_k8s_host_platform.sh
-          /bin/bash -x scripts/test_k8s_host_platform.sh
+          /bin/bash scripts/test_k8s_host_platform.sh
 
   k3d-runtime:
     name: Déployer et tester le laboratoire K3d réel
