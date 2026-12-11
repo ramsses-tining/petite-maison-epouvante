@@ -649,3 +649,36 @@ Une étape ne passe à **Réussi** qu'après réception et examen de sa preuve. 
 - [#91 — Protection des branches et tags](https://github.com/ramsses-tining/petite-maison-epouvante/issues/91) : chantier de gouvernance GitHub indépendant des tests applicatifs.
 - [#102 — Architecture K3s HA](https://github.com/ramsses-tining/petite-maison-epouvante/issues/102) et [#93 — Déploiement K3s HA](https://github.com/ramsses-tining/petite-maison-epouvante/issues/93) : travaux futurs, sans provisionnement d'infrastructure payante pendant la présente recette.
 
+
+## Démarrage lent et indisponibilité transitoire de l'API Kubernetes
+
+Sur un Codespace chargé, PostgreSQL, Grafana, Prometheus et postgres-exporter peuvent mettre plus de temps à ouvrir leur endpoint de santé lors d'un démarrage à froid. Les manifests donnent maintenant jusqu'à cinq minutes à ces composants avec une `startupProbe` avant d'activer leurs sondes de vie et de disponibilité. Keycloak, Kafka, l'API et le frontend possèdent déjà leur propre fenêtre de démarrage.
+
+L'orchestrateur relance également les commandes d'attente de rollout et de fin de Jobs uniquement lorsqu'elles échouent explicitement avec `ServiceUnavailable` ou `apiserver not ready`. Il vérifie d'abord le endpoint Kubernetes `/readyz`, puis retente la même attente. Une vraie erreur de Pod, un délai de rollout dépassé ou un Job en échec reste bloquant : ces résultats ne sont pas masqués.
+
+Si un démarrage s'interrompt encore, **ne pas supprimer le cluster, les PVC, le namespace ou les Secrets** et ne pas relancer immédiatement l'orchestrateur. Conserver le cluster en place, puis relever ces diagnostics sans mutation :
+
+~~~bash
+cd /workspaces/petite-maison-epouvante
+echo "=== Ressources du Codespace ==="
+free -h
+nproc
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}'
+
+echo "=== Santé du control-plane ==="
+.local/bin/kubectl --context k3d-pme-demo get --raw='/readyz?verbose' || true
+.local/bin/kubectl --context k3d-pme-demo get nodes -o wide
+
+echo "=== Pods, redémarrages et événements ==="
+.local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -o wide
+.local/bin/kubectl --context k3d-pme-demo -n pme-demo get events --sort-by=.lastTimestamp | tail -n 40
+
+echo "=== Mémoire et état des nœuds K3d ==="
+docker inspect --format '{{.Name}} OOM={{.State.OOMKilled}} Exit={{.State.ExitCode}}' \\
+  k3d-pme-demo-server-0 k3d-pme-demo-server-1 k3d-pme-demo-server-2 \\
+  k3d-pme-demo-agent-0 k3d-pme-demo-agent-1 k3d-pme-demo-agent-2
+~~~
+
+Ces sorties permettent de distinguer une surcharge mémoire/CPU du Codespace, un redémarrage de containerd ou une indisponibilité temporaire de l'API Kubernetes. Elles ne contiennent pas les mots de passe du fichier `.local/k8s-demo-secrets.env` ; ne pas ajouter le contenu de ce fichier aux diagnostics.
+
+Le nombre d'agents est configurable avec `PME_K3D_AGENTS` lors de la création d'un nouveau cluster. La CI utilise un seul agent pour limiter les ressources du runner GitHub. Ne pas modifier ce nombre sur un cluster existant sans vérifier sa topologie : le script attend une correspondance exacte entre les nœuds K3d et le nombre d'agents configuré.

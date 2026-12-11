@@ -451,6 +451,33 @@ wait_for_kubernetes_api() {
   die "API Kubernetes indisponible : aucun redémarrage applicatif supplémentaire ne sera lancé."
 }
 
+kube_with_api_retry() {
+  local attempt output status
+  for attempt in {1..5}; do
+    if output="$(kube "$@" 2>&1)"; then
+      [[ -z "$output" ]] || printf '%s\n' "$output"
+      return 0
+    else
+      status=$?
+    fi
+
+    if ! grep -Eiq 'ServiceUnavailable|apiserver not ready' <<< "$output"; then
+      printf '%s\n' "$output" >&2
+      return "$status"
+    fi
+
+    printf '%s\n' "$output" >&2
+    log "API Kubernetes temporairement indisponible pendant une attente ; vérification de /readyz avant une nouvelle tentative."
+    wait_for_kubernetes_api || return 1
+    if [[ "$attempt" -lt 5 ]]; then
+      sleep "$attempt"
+    fi
+  done
+
+  echo "ERREUR : l'API Kubernetes est restée indisponible après cinq tentatives de la commande kubectl." >&2
+  return 1
+}
+
 wait_http() {
   local url="$1"
   for _ in {1..40}; do
@@ -919,29 +946,29 @@ run_up() {
   # que PostgreSQL a confirmé sa disponibilité.
   log "Attente de PostgreSQL, Keycloak et Kafka"
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
+  kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
   if [[ "$existing_keycloak" == "true" ]]; then
     log "Redémarrage séquentiel de Keycloak pour charger la configuration publique actualisée"
-    kube -n "$NAMESPACE" rollout restart statefulset/keycloak
+    kube_with_api_retry -n "$NAMESPACE" rollout restart statefulset/keycloak
   fi
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
+  kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
+  kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
 
   log "Attente de l'initialisation du compte de métriques PostgreSQL"
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-postgres-exporter-init --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-postgres-exporter-init --timeout=600s
 
   log "Attente des migrations, de la configuration OIDC et des topics Kafka"
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
   wait_for_kubernetes_api
-  kube -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 
   log "Attente séquentielle de l'API, du frontend, des workers et de la supervision"
   for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
@@ -953,11 +980,11 @@ run_up() {
       case "$deployment" in
         api|frontend|outbox-relay|order-audit-consumer|prometheus)
           log "Redémarrage séquentiel de deployment/$deployment"
-          kube -n "$NAMESPACE" rollout restart "deployment/$deployment"
+          kube_with_api_retry -n "$NAMESPACE" rollout restart "deployment/$deployment"
           ;;
       esac
     fi
-    kube -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
+    kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
   done
 
   log "Création idempotente des données de démonstration"

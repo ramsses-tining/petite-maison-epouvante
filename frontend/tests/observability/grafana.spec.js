@@ -14,6 +14,23 @@ const DASHBOARDS = [
   { uid: "pme-infrastructure", title: "PME - Infrastructure & base de données", file: "pme-infrastructure.json" },
 ];
 
+async function scrollPanelTitleIntoView(page, title) {
+  const panelTitle = page.getByText(title, { exact: true }).first();
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      await panelTitle.scrollIntoViewIfNeeded({ timeout: 5_000 });
+      await expect(panelTitle).toBeVisible({ timeout: 5_000 });
+      return;
+    } catch (error) {
+      const wasDetached = error instanceof Error
+        && error.message.includes("Element is not attached to the DOM");
+      if (!wasDetached || attempt === 4) throw error;
+      await page.waitForTimeout(150);
+    }
+  }
+}
+
 function numericPointCount(result) {
   let total = 0;
   for (const frame of result.frames || []) {
@@ -117,10 +134,9 @@ test("les quatre dashboards rendent leurs panneaux et leurs données dans Chromi
       await page.goto(`${dashboardPath}?orgId=1&from=now-6h&to=now`);
       await expect(page.getByText(definition.title, { exact: true }).first()).toBeVisible();
       for (const panel of panels) {
-        const panelTitle = page.getByText(panel.title, { exact: true }).first();
-        // Grafana monte les panneaux à la demande : les faire défiler déclenche réellement leurs requêtes.
-        await panelTitle.scrollIntoViewIfNeeded();
-        await expect(panelTitle).toBeVisible();
+        // Grafana monte/démonte les panneaux à la demande pendant le défilement.
+        // On ne retente que cette course DOM ; les erreurs de données restent bloquantes.
+        await scrollPanelTitleIntoView(page, panel.title);
       }
       await expect.poll(async () => {
         const captured = await Promise.all(batches);
