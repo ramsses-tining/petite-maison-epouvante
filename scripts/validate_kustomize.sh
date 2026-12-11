@@ -65,12 +65,6 @@ def resources(path):
 
 demo, local = map(resources, sys.argv[1:])
 stateless = ("api", "frontend", "outbox-relay", "order-audit-consumer")
-workloads = {
-    key: doc
-    for docs in (demo, local)
-    for key, doc in docs.items()
-    if key[0] in {"Deployment", "StatefulSet", "Job"}
-}
 for profile, docs, replicas, role in (
     ("multi-node", demo, 2, "worker"),
     ("local", local, 1, "control-plane"),
