@@ -34,7 +34,7 @@ openssl version
 uname -m
 ```
 
-`xcode-select --install` installe les outils de ligne de commande Apple si nécessaire. Bash, curl, awk et shasum sont utilisés par les scripts ; aucune installation globale de `kubectl` ou de `k3d` via Homebrew n'est nécessaire, car le script gère leurs binaires locaux dans `.local/bin`.
+`xcode-select --install` installe les outils de ligne de commande Apple si nécessaire. Bash, curl, awk et shasum sont utilisés par les scripts ; aucune installation globale de `kubectl` ou de `k3d` via Homebrew n'est nécessaire, car le script gère leurs binaires locaux dans `.local/bin`. Le Bash système de macOS suffit : le script n'utilise pas les tableaux associatifs de Bash 4+. Si `python3` est absent, l'installer avec `brew install python@3.12` ou depuis python.org.
 
 4. Cloner le dépôt dans le système de fichiers du Mac, par exemple :
 
@@ -86,7 +86,7 @@ bash scripts/k8s-demo.sh stop
 
 ## Profil local — recommandé pour le travail quotidien
 
-Depuis Ubuntu/WSL2, à la racine du dépôt :
+Depuis un terminal macOS, Linux ou Ubuntu/WSL2, à la racine du dépôt :
 
 ```bash
 bash scripts/k8s-demo.sh
@@ -176,8 +176,8 @@ docker stats --no-stream
 
 `kubectl top` dépend de Metrics Server et peut ne pas être disponible immédiatement après la création du cluster. `docker stats` permet de comparer la mémoire et le CPU réellement utilisés par les conteneurs K3d.
 
-## Réglage WSL2 / Docker Desktop
+## Réglage WSL2 / Docker Desktop sous Windows
 
-Ne fixe pas arbitrairement une limite de mémoire ou de CPU dans `%UserProfile%\\.wslconfig` : la valeur appropriée dépend de la RAM physique et des processeurs de la machine, et Windows doit conserver suffisamment de ressources. Le moteur WSL2 de Docker Desktop utilise une allocation dynamique ; un plafonnement WSL peut être ajouté après vérification des caractéristiques du poste.
+Ne fixe pas arbitrairement une limite de mémoire ou de CPU dans `%UserProfile%\\.wslconfig` : la valeur appropriée dépend de la RAM physique et des processeurs de la machine, et Windows doit conserver suffisamment de ressources. Le moteur WSL2 de Docker Desktop utilise une allocation dynamique ; un plafonnement WSL peut être ajouté après vérification des caractéristiques du poste. Sur macOS, régler les ressources directement dans Docker Desktop comme indiqué plus haut ; le fichier `.wslconfig` ne s'applique pas.
 
 Le dépôt ne lance pas automatiquement un deuxième cluster et ne démarre pas `bootstrap-k8s-demo.sh` comme service. Ce second script est appelé une fois par le script principal pour préparer les Secrets et ConfigMaps Kubernetes ; il n'ajoute aucun nœud ni processus permanent.
