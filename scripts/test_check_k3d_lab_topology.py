@@ -77,6 +77,22 @@ class ValidateTopologyTests(unittest.TestCase):
         result = validate_topology("v1.36.7+k3s1", self.nodes[:4], "[+]etcd ok", 3, 1)
         self.assertEqual(len(result["workers"]), 1)
 
+    def test_accepts_single_server_sqlite_profile(self) -> None:
+        server = make_node("server-0", "control-plane", "lab-zone-1")
+        server["metadata"]["labels"].pop("node-role.kubernetes.io/etcd")
+        worker = make_node("agent-0", "worker", "lab-zone-1")
+        result = validate_topology(
+            "v1.36.7+k3s1",
+            [server, worker],
+            "[+]api ok",
+            expected_servers=1,
+            expected_agents=1,
+            require_etcd=False,
+        )
+        self.assertEqual(result["control_plane"], ["server-0"])
+        self.assertEqual(result["workers"], ["agent-0"])
+        self.assertFalse(result["etcd_ready"])
+
 
 class ValidateWorkloadPlacementTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -114,6 +130,17 @@ class ValidateWorkloadPlacementTests(unittest.TestCase):
         pods[1] = make_pod("api-b", "api", "agent-0")
         with self.assertRaises(LabTopologyError):
             validate_workload_placement(self.nodes, pods, 3)
+
+    def test_accepts_one_replica_per_service_on_one_worker(self) -> None:
+        server = make_node("server-0", "control-plane", "lab-zone-1")
+        server["metadata"]["labels"].pop("node-role.kubernetes.io/etcd")
+        worker = make_node("agent-0", "worker", "lab-zone-1")
+        nodes = [server, worker]
+        apps = ("api", "frontend", "outbox-relay", "order-audit-consumer")
+        pods = [make_pod(f"{app}-0", app, "agent-0") for app in apps]
+        pods.append(make_pod("postgres-0", "postgres", "agent-0"))
+        result = validate_workload_placement(nodes, pods, expected_agents=1, expected_replicas=1)
+        self.assertEqual(result, {app: 1 for app in apps})
 
 
 if __name__ == "__main__":
