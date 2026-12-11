@@ -98,7 +98,7 @@ def validate_topology(
 
     if len(control_plane_zones) != expected_servers:
         errors.append(
-            "Les serveurs doivent porter trois labels de zone distincts ; "
+            f"Les serveurs doivent porter {expected_servers} label(s) de zone distinct(s) ; "
             f"zones observées : {sorted(control_plane_zones)}."
         )
     required_worker_zones = min(expected_agents, 3)
@@ -165,7 +165,9 @@ def validate_workload_placement(
             errors.append(f"Pod {pod_name} n'est pas opérationnel (phase={phase!r}).")
 
     spread: dict[str, int] = {}
-    minimum_hosts = min(2, expected_agents, expected_replicas)
+    minimum_hosts = (
+        1 if expected_agents == 0 else min(2, expected_agents, expected_replicas)
+    )
     for deployment in STATELESS_DEPLOYMENTS:
         matching = [
             pod
