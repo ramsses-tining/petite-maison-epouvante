@@ -60,6 +60,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  macos-platform-compatibility:
+    name: Compatibilité macOS (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: Apple Silicon ARM64
+            expected_arch: arm64
+          - runner: macos-15-intel
+            architecture: Intel AMD64
+            expected_arch: x86_64
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Vérifier le Bash système et la plateforme native
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          test "$(uname -s)" = "Darwin"
+          test "$(uname -m)" = "${{ matrix.expected_arch }}"
+          /bin/bash --version | head -n 1
+          command -v shasum
+
+          source scripts/k8s-host-platform.sh
+          detected="$(detect_k8s_host_platform)"
+          test "$detected" = "darwin ${{ matrix.expected_arch }}"
+          echo "Plateforme détectée : $detected"
+
+          /bin/bash -n scripts/k8s-host-platform.sh
+          /bin/bash -n scripts/k8s-demo.sh
+          /bin/bash -n scripts/bootstrap-k8s-demo.sh
+          /bin/bash -n scripts/test_k8s_host_platform.sh
+          /bin/bash scripts/test_k8s_host_platform.sh
+
   k3d-runtime:
     name: Déployer et tester le laboratoire K3d réel
     runs-on: ubuntu-24.04
