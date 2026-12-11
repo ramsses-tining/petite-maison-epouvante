@@ -466,10 +466,10 @@ def test_k3d_orchestrator_retries_only_transient_apiserver_readiness_failures() 
     """Un HTTP 503 du control-plane pendant un rollout ne doit pas abandonner le déploiement."""
     k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     retry_helper = k8s_script.split("kube_with_api_retry() {", maxsplit=1)[1].split(
-        "\\n}\\n", maxsplit=1
+        "\n}\n", maxsplit=1
     )[0]
     run_up = k8s_script.split("run_up() {", maxsplit=1)[1].split(
-        '\\ncase "$ACTION" in', maxsplit=1
+        '\ncase "$ACTION" in', maxsplit=1
     )[0]
 
     assert "ServiceUnavailable|apiserver not ready" in retry_helper
