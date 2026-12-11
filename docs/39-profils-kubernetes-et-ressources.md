@@ -16,12 +16,11 @@ bash scripts/k8s-demo.sh
 
 Le script crée ou réutilise le cluster `pme-local` avec :
 
-- 1 serveur K3s utilisant SQLite ;
-- 1 agent K3s qui exécute les workloads applicatifs ;
+- 1 seul nœud K3s utilisant SQLite, qui assure le plan de contrôle et exécute les workloads ;
 - 1 replica pour l'API, le frontend, le relais Outbox et le consommateur Kafka ;
 - PostgreSQL, Keycloak, Kafka, Prometheus, Grafana, Postgres Exporter et Traefik conservés.
 
-Le control plane local n'est pas hautement disponible et ne revendique aucun quorum etcd. Les données persistantes restent dans les volumes Kubernetes du cluster local. Le script ne supprime pas les volumes ni un autre cluster.
+Le control plane local et le stockage SQLite sont concentrés sur un seul nœud : ils ne sont pas hautement disponibles et ne revendiquent aucun quorum etcd. Les données persistantes restent dans les volumes Kubernetes du cluster local. Le script ne supprime pas les volumes ni un autre cluster.
 
 ## Profil multi-nœuds — recette et soutenance
 
@@ -41,10 +40,10 @@ Les valeurs ci-dessous sont calculées à partir des `requests` et `limits` des 
 
 | Profil | Nœuds K3d | Réplicas stateless | CPU demandé | Mémoire demandée |
 |---|---:|---:|---:|---:|
-| Local | 2 (1 serveur + 1 agent) | 1 | 1,075 CPU | 1 712 MiB |
+| Local | 1 nœud (serveur + workloads) | 1 | 1,075 CPU | 1 712 MiB |
 | Multi-nœuds | 6 (3 serveurs + 3 agents) | 2 | 1,325 CPU | 2 096 MiB |
 
-Le profil local réduit de 6 à 2 le nombre de conteneurs de nœuds K3d (soit quatre conteneurs de nœud en moins) et supprime quatre réplicas applicatifs supplémentaires. Les demandes CPU/mémoire ne comptent pas les composants système K3s, le load balancer K3d, Docker Desktop, les tâches de compilation ni les Jobs temporaires.
+Le profil local réduit de 6 à 1 le nombre de conteneurs de nœuds K3d (soit cinq conteneurs de nœud en moins) et supprime quatre réplicas applicatifs supplémentaires. Les demandes CPU/mémoire ne comptent pas les composants système K3s, le load balancer K3d, Docker Desktop, les tâches de compilation ni les Jobs temporaires.
 
 Les `limits` Kubernetes sont des plafonds pour les conteneurs, pas une réservation permanente. Une limite mémoire élevée ne signifie pas que le conteneur utilise en continu toute cette mémoire.
 
