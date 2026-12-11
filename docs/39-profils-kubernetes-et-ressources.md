@@ -57,6 +57,13 @@ Au premier lancement, les images API et frontend sont construites puis importée
 
 Cela évite de relancer inutilement les compilations Docker, notamment celle du frontend, à chaque réouverture du cluster.
 
+Pour reconstruire volontairement les deux images malgré une empreinte inchangée :
+
+```bash
+PME_FORCE_IMAGE_REBUILD=true bash scripts/k8s-demo.sh
+```
+
+
 ## Ne pas lancer deux environnements en même temps
 
 `scripts/dev-up.sh` est une autre voie de lancement : il démarre une pile complète avec Docker Compose. Ce n'est pas le script appelé par Kubernetes et il ne sert pas au profil K3d.
