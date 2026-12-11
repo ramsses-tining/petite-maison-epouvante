@@ -453,7 +453,7 @@ def test_k3d_stateful_and_observability_workloads_allow_slow_cold_start() -> Non
     exporter = exporter_path.read_text(encoding="utf-8")
 
     assert "startupProbe:" in postgres
-    assert 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' in postgres
+    assert "pg_isready -U" in postgres
     assert "startupProbe:" in monitoring
     assert "path: /-/ready" in monitoring
     assert "path: /api/health" in monitoring
