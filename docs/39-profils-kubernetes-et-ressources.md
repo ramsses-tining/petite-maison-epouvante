@@ -57,6 +57,20 @@ Au premier lancement, les images API et frontend sont construites puis importée
 
 Cela évite de relancer inutilement les compilations Docker, notamment celle du frontend, à chaque réouverture du cluster.
 
+## Ne pas lancer deux environnements en même temps
+
+`scripts/dev-up.sh` est une autre voie de lancement : il démarre une pile complète avec Docker Compose. Ce n'est pas le script appelé par Kubernetes et il ne sert pas au profil K3d.
+
+Pour travailler avec Kubernetes localement, lance uniquement :
+
+```bash
+bash scripts/k8s-demo.sh
+```
+
+Ne lance pas `scripts/dev-up.sh` en parallèle : Compose démarrerait une deuxième copie de l'API, du frontend, de PostgreSQL, de Keycloak et des composants d'observabilité, ce qui ferait double emploi et augmenterait la consommation CPU/mémoire.
+
+Le script `scripts/bootstrap-k8s-demo.sh`, lui, est appelé une seule fois par `k8s-demo.sh` pour préparer les Secrets et ConfigMaps Kubernetes. Il ne démarre pas une deuxième pile applicative.
+
 ## Arrêter proprement le laboratoire
 
 ```bash
