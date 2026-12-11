@@ -30,7 +30,7 @@ assert_rejected MINGW64_NT-10.0 x86_64
 assert_rejected FreeBSD amd64
 assert_rejected Darwin ppc64
 
-tmp="$(mktemp)"
+tmp="$(mktemp "${TMPDIR:-/tmp}/pme-platform-check.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 printf 'pme-platform-check\n' > "$tmp"
 if command -v sha256sum >/dev/null 2>&1; then
