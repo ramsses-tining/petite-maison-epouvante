@@ -183,7 +183,7 @@ ensure_kubectl() {
     return
   fi
 
-  tmp="$(mktemp -d)"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/pme-k8s-tools.XXXXXX")"
   trap 'rm -rf "$tmp"' RETURN
   log "Installation locale de kubectl $KUBECTL_VERSION pour $host_os/$arch (SHA-256 officiel)"
   curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/$host_os/$arch/kubectl" --output "$tmp/kubectl"
@@ -207,7 +207,7 @@ ensure_k3d() {
     return
   fi
 
-  tmp="$(mktemp -d)"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/pme-k8s-tools.XXXXXX")"
   log "Installation locale de k3d $K3D_VERSION pour $host_os/$arch (SHA-256 officiel)"
   local release_url="https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/$asset" --output "$tmp/$asset"
