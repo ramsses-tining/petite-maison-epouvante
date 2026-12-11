@@ -198,7 +198,7 @@ ensure_kubectl() {
 ensure_k3d() {
   command -v curl >/dev/null 2>&1 || die "curl est requis."
 
-  local platform host_os arch asset tmp expected
+  local platform host_os arch asset tmp
   platform="$(detect_k8s_host_platform)" || die "Impossible de déterminer la plateforme hôte."
   read -r host_os arch <<< "$platform"
   asset="k3d-$host_os-$arch"
