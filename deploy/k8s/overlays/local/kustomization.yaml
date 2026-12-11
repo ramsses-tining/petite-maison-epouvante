@@ -3,7 +3,6 @@ kind: Kustomization
 namespace: pme-demo
 resources:
   - ../../base
-  - ../demo/availability.yaml
   - ../edge
 patches:
   - path: local-placement.yaml
