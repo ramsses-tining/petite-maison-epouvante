@@ -155,6 +155,11 @@ if [[ -n "$REQUESTED_CONTEXT" ]]; then
   fi
   TARGET_CONTEXT="$REQUESTED_CONTEXT"
   CUSTOM_CONTEXT="true"
+
+  # Un cluster externe au script doit conserver le contrat de placement sur workers
+  # du profil de démonstration ; le profil mono-nœud ne vise que pme-local.
+  K8S_OVERLAY="demo"
+  EXPECTED_REPLICAS=2
 fi
 
 case "$ACTION" in
