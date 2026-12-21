@@ -37,14 +37,14 @@ jobs:
           persist-credentials: false
 
       - name: Initialiser CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: python
           build-mode: none
           queries: security-extended
 
       - name: Analyser le code Python
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:python
 
@@ -257,81 +257,81 @@ jobs:
 
       - name: Publier le rapport SARIF Trivy - filesystem
         if: always() && hashFiles('security-reports/trivy-filesystem.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-filesystem.sarif
           category: trivy-filesystem
 
       - name: Publier le rapport SARIF Trivy - IaC
         if: always() && hashFiles('security-reports/trivy-config.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-config.sarif
           category: trivy-config
 
       - name: Publier le rapport SARIF Trivy - API
         if: always() && hashFiles('security-reports/trivy-image-api.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-api.sarif
           category: trivy-image-api
 
       - name: Publier le rapport SARIF Trivy - Keycloak
         if: always() && hashFiles('security-reports/trivy-image-keycloak.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-keycloak.sarif
           category: trivy-image-keycloak
 
       - name: Publier le rapport SARIF Trivy - PostgreSQL
         if: always() && hashFiles('security-reports/trivy-image-postgres.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-postgres.sarif
           category: trivy-image-postgres
 
       - name: Publier le rapport SARIF Trivy - initialisation Keycloak
         if: always() && hashFiles('security-reports/trivy-image-keycloak-init.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-keycloak-init.sarif
           category: trivy-image-keycloak-init
       - name: Publier le rapport SARIF Trivy - Prometheus
         if: always() && hashFiles('security-reports/trivy-image-prometheus.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-prometheus.sarif
           category: trivy-image-prometheus
 
       - name: Publier le rapport SARIF Trivy - Grafana
         if: always() && hashFiles('security-reports/trivy-image-grafana.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-grafana.sarif
           category: trivy-image-grafana
 
       - name: Publier le rapport SARIF Trivy - PostgreSQL Exporter
         if: always() && hashFiles('security-reports/trivy-image-postgres-exporter.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-postgres-exporter.sarif
           category: trivy-image-postgres-exporter
       - name: Publier le rapport SARIF Trivy - Kafka
         if: always() && hashFiles('security-reports/trivy-image-kafka.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-kafka.sarif
           category: trivy-image-kafka
       - name: Publier le rapport SARIF Trivy - frontend
         if: always() && hashFiles('security-reports/trivy-image-frontend.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-frontend.sarif
           category: trivy-image-frontend
 
       - name: Publier le rapport SARIF Trivy - frontend K3d statique
         if: always() && hashFiles('security-reports/trivy-image-frontend-k3d.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: security-reports/trivy-image-frontend-k3d.sarif
           category: trivy-image-frontend-k3d
