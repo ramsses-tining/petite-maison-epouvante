@@ -8,13 +8,13 @@ version = "0.1.0"
 description = "API de démonstration de la plateforme La Petite Maison de l'Épouvante"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "fastapi[standard]==0.163.1",
+    "fastapi[standard]==0.168.0",
     "kafka-python==3.0.13",
     "SQLAlchemy>=2.1,<2.2",
     "alembic>=1.20,<1.21",
     "psycopg[binary]>=3.3,<3.4",
     "PyJWT[crypto]>=2.10,<3",
-    "prometheus-fastapi-instrumentator==8.1.0",
+    "prometheus-fastapi-instrumentator==8.1.1",
     "prometheus-client==0.26.0",
 ]
 
