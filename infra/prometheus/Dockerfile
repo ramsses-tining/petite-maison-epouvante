@@ -26,7 +26,7 @@ RUN git init \
     && test "$(git rev-parse HEAD)" = "$PROMETHEUS_COMMIT"
 
 # Build the web UI and modules from the exact source release before compiling the Go binary.
-RUN make assets
+RUN make assets-compress
 
 # The upstream 3.17.0 release pins older Go/x-net versions; keep the exact release
 # source while applying the security-fixed x/net module version at build time.
