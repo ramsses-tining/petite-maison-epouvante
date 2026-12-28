@@ -137,6 +137,12 @@ jobs:
           - component: grafana
             context: ./infra/observability/grafana
             dockerfile: ./infra/observability/grafana/Dockerfile
+          - component: prometheus
+            context: ./infra/prometheus
+            dockerfile: ./infra/prometheus/Dockerfile
+          - component: postgres-exporter
+            context: ./infra/postgres-exporter
+            dockerfile: ./infra/postgres-exporter/Dockerfile
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
