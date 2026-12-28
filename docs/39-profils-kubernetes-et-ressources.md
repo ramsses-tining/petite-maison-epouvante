@@ -6,9 +6,87 @@ Le lancement Kubernetes ne doit pas consommer toutes les ressources de la machin
 
 Les deux profils déploient la même application et les mêmes composants métier. Le profil local réduit uniquement la topologie du cluster et le nombre de réplicas applicatifs ; il ne remplace pas Kubernetes par Docker Compose.
 
+## Prérequis et lancement selon le système
+
+Le même script `scripts/k8s-demo.sh` est utilisé sur macOS et Linux. Il détecte l'OS et l'architecture du poste pour installer localement la version correspondante de `kubectl` et de `k3d`, puis vérifie leurs SHA-256 avant installation.
+
+| Poste | Plateforme détectée | Binaires téléchargés |
+|---|---|---|
+| Mac Intel | `darwin/amd64` | `kubectl` macOS AMD64 et `k3d-darwin-amd64` |
+| Mac Apple Silicon (M1/M2/M3/M4…) | `darwin/arm64` | `kubectl` macOS ARM64 et `k3d-darwin-arm64` |
+| Linux Intel/AMD | `linux/amd64` | `kubectl` Linux AMD64 et `k3d-linux-amd64` |
+| Linux ARM64 / Ubuntu WSL2 ARM64 | `linux/arm64` | `kubectl` Linux ARM64 et `k3d-linux-arm64` |
+
+### macOS — Intel et Apple Silicon
+
+1. Installer Docker Desktop depuis la [documentation officielle Docker Desktop pour Mac](https://docs.docker.com/desktop/setup/install/mac-install/), en choisissant la variante Intel ou Apple Silicon adaptée.
+2. Démarrer Docker Desktop et attendre que le moteur soit opérationnel.
+3. Vérifier les prérequis locaux :
+
+```bash
+xcode-select --install
+docker version
+docker info
+git --version
+curl --version
+python3 --version
+openssl version
+uname -m
+```
+
+`xcode-select --install` installe les outils de ligne de commande Apple si nécessaire. Bash, curl, awk et shasum sont utilisés par les scripts ; aucune installation globale de `kubectl` ou de `k3d` via Homebrew n'est nécessaire, car le script gère leurs binaires locaux dans `.local/bin`. Le Bash système de macOS suffit : le script n'utilise pas les tableaux associatifs de Bash 4+. Si `python3` est absent, l'installer avec `brew install python@3.12` ou depuis python.org.
+
+4. Cloner le dépôt dans le système de fichiers du Mac, par exemple :
+
+```bash
+mkdir -p ~/Developer
+cd ~/Developer
+git clone https://github.com/ramsses-tining/petite-maison-epouvante.git
+cd petite-maison-epouvante
+git switch develop
+```
+
+5. Lancer le profil Kubernetes local :
+
+```bash
+bash scripts/k8s-demo.sh
+```
+
+L'interface Traefik sera disponible sur `http://localhost:18765`, Grafana sur `http://localhost:3000`, Prometheus sur `http://localhost:9090` et l'API sur `http://localhost:8000/docs`.
+
+### Linux et Windows avec WSL2
+
+Sur Linux, installer Docker Engine et le plugin Compose, puis lancer les mêmes commandes de vérification et de lancement. Sur Windows, lancer le script depuis Ubuntu/WSL2 avec l'intégration Docker Desktop activée ; PowerShell et Git Bash ne sont pas des environnements d'exécution pris en charge par ce script.
+
+### Architecture des images de conteneurs
+
+Les binaires clients sont adaptés à macOS ou Linux, mais les nœuds K3s restent des conteneurs Linux fournis par Docker Desktop (sur Mac) ou Docker Engine (sur Linux). K3d n'exécute pas de nœud Kubernetes macOS natif.
+
+Les images multi-plateformes doivent fournir la variante `linux/arm64` sur Apple Silicon et `linux/amd64` sur Mac Intel. Docker sélectionne la plateforme de l'hôte pendant la construction et le téléchargement. Les bases Node et K3s utilisées dans le dépôt publient des variantes ARM64 et AMD64 ; la prise en charge macOS doit néanmoins être confirmée par le build et la recette de démarrage sur le Mac cible, car les runners CI Linux ne constituent pas une validation d'exécution native macOS.
+
+### Ressources Docker Desktop sur Mac
+
+Le profil local crée un seul nœud K3s et conserve toute la pile PME. Docker Desktop doit donc disposer d'assez de mémoire pour le nœud et les Pods. Dans Docker Desktop, régler les CPU et la mémoire dans **Settings → Resources** en conservant une marge pour macOS et les applications ouvertes. Ne pas attribuer toute la RAM au moteur Docker.
+
+La valeur exacte dépend de la mémoire et du nombre de cœurs du Mac ; ne pas appliquer un réglage WSL2 ou Windows à macOS. Pour connaître le matériel :
+
+```bash
+sysctl -n hw.memsize
+sysctl -n hw.ncpu
+uname -m
+```
+
+Après lancement, contrôler la consommation réelle avec `docker stats --no-stream` et `kubectl --context k3d-pme-local -n pme-demo top pods` lorsque Metrics Server est disponible.
+
+Pour mettre le cluster en pause sans supprimer les données :
+
+```bash
+bash scripts/k8s-demo.sh stop
+```
+
 ## Profil local — recommandé pour le travail quotidien
 
-Depuis Ubuntu/WSL2, à la racine du dépôt :
+Depuis un terminal macOS, Linux ou Ubuntu/WSL2, à la racine du dépôt :
 
 ```bash
 bash scripts/k8s-demo.sh
@@ -98,8 +176,8 @@ docker stats --no-stream
 
 `kubectl top` dépend de Metrics Server et peut ne pas être disponible immédiatement après la création du cluster. `docker stats` permet de comparer la mémoire et le CPU réellement utilisés par les conteneurs K3d.
 
-## Réglage WSL2 / Docker Desktop
+## Réglage WSL2 / Docker Desktop sous Windows
 
-Ne fixe pas arbitrairement une limite de mémoire ou de CPU dans `%UserProfile%\\.wslconfig` : la valeur appropriée dépend de la RAM physique et des processeurs de la machine, et Windows doit conserver suffisamment de ressources. Le moteur WSL2 de Docker Desktop utilise une allocation dynamique ; un plafonnement WSL peut être ajouté après vérification des caractéristiques du poste.
+Ne fixe pas arbitrairement une limite de mémoire ou de CPU dans `%UserProfile%\\.wslconfig` : la valeur appropriée dépend de la RAM physique et des processeurs de la machine, et Windows doit conserver suffisamment de ressources. Le moteur WSL2 de Docker Desktop utilise une allocation dynamique ; un plafonnement WSL peut être ajouté après vérification des caractéristiques du poste. Sur macOS, régler les ressources directement dans Docker Desktop comme indiqué plus haut ; le fichier `.wslconfig` ne s'applique pas.
 
 Le dépôt ne lance pas automatiquement un deuxième cluster et ne démarre pas `bootstrap-k8s-demo.sh` comme service. Ce second script est appelé une fois par le script principal pour préparer les Secrets et ConfigMaps Kubernetes ; il n'ajoute aucun nœud ni processus permanent.
