@@ -10,6 +10,8 @@ RUN apt-get update \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         libssl3t64=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
+        login.defs=1:4.17.5-0+deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/dist \
     && chown -R node:node /app
