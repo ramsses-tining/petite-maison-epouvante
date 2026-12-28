@@ -61,8 +61,18 @@ class MonitoringImageDigestTests(unittest.TestCase):
             update_container_image(self.path, "missing", "example/image:tag")
 
     def test_fails_when_container_has_two_image_fields(self) -> None:
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write("          image: example/duplicate:v1\n")
+        self.path.write_text(
+            "spec:\\n"
+            "  template:\\n"
+            "    spec:\\n"
+            "      containers:\\n"
+            "        - name: prometheus\\n"
+            "          image: first:v1\\n"
+            "          image: second:v1\\n"
+            "        - name: sidecar\\n"
+            "          image: sidecar:v1\\n",
+            encoding="utf-8",
+        )
         with self.assertRaises(ValueError):
             update_container_image(
                 self.path,
