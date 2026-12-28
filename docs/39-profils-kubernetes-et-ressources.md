@@ -54,12 +54,12 @@ Dans Docker Desktop, ouvre **Settings → Resources** et commence avec :
 | Ressource Docker Desktop | Valeur de départ |
 |---|---:|
 | CPU | 2 (sur les 8 processeurs logiques reportés par ce Mac) |
-| Memory | 3,5 Gio |
+| Memory | 4 Gio pour le premier démarrage |
 | Swap | 1 Gio |
 
-Cela laisse environ 4,5 Gio de RAM à macOS et aux autres applications, au lieu de réserver la moitié du processeur logique à Docker. Les deux cœurs attribués à Docker sont un plafond global : les Pods partagent ce budget, ils ne disposent pas chacun de deux cœurs. Au repos, ils ne consomment pas automatiquement tout ce budget.
+Cela laisse environ 4 Gio de RAM à macOS et aux autres applications, tout en limitant Docker à deux processeurs logiques. Après un premier démarrage stable et une mesure réelle de la consommation, essayer de réduire la mémoire Docker à 3,5 Gio pour laisser davantage de marge à macOS. Les deux cœurs attribués à Docker sont un plafond global : les Pods partagent ce budget, ils ne disposent pas chacun de deux cœurs. Au repos, ils ne consomment pas automatiquement tout ce budget.
 
-Le premier build des images peut provoquer un pic temporaire. Ferme les applications très gourmandes uniquement pendant cette étape. Si un Pod redémarre avec `OOMKilled` ou si le Mac manque de mémoire, remonte provisoirement la mémoire Docker à 4 Gio ; ne monte pas le nombre de CPU. Le réglage final doit être validé avec `docker stats --no-stream` et les événements Kubernetes après le premier démarrage.
+Le premier build des images peut provoquer un pic temporaire. Ferme les applications très gourmandes uniquement pendant cette étape. Si un Pod redémarre avec `OOMKilled` ou si le Mac manque de mémoire, conserve 4 Gio et mesure les conteneurs avant tout autre changement ; ne monte pas le nombre de CPU. Le réglage final doit être validé avec `docker stats --no-stream` et les événements Kubernetes après le premier démarrage.
 
 Pour réduire encore la charge lorsque le laboratoire n'est pas utilisé, arrête-le sans supprimer les volumes :
 
