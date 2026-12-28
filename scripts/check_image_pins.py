@@ -54,6 +54,41 @@ def require_digest(reference: str, source: str) -> None:
         raise ValueError(f"{source}: digest SHA-256 invalide : {reference}")
 
 
+
+def validate_copy_stage_references(dockerfile: Path) -> int:
+    """Vérifier que COPY --from référence uniquement des stages antérieurs."""
+    aliases: dict[str, int] = {}
+    current_stage = -1
+    checked = 0
+
+    for line_number, line in enumerate(
+        dockerfile.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        from_match = FROM_RE.match(line)
+        if from_match:
+            current_stage += 1
+            alias_match = FROM_ALIAS_RE.match(line)
+            if alias_match:
+                aliases[alias_match.group(1).lower()] = current_stage
+            continue
+
+        copy_match = COPY_FROM_RE.search(line)
+        if not copy_match:
+            continue
+
+        source = copy_match.group(1).lower()
+        if source not in aliases:
+            # COPY peut également référencer une image externe ou un named context.
+            continue
+        if current_stage < 0 or aliases[source] >= current_stage:
+            raise ValueError(
+                f"{dockerfile}:{line_number}: COPY --from={source} "
+                "must reference an earlier build stage"
+            )
+        checked += 1
+
+    return checked
+
 def validate_devcontainer_feature_lock(
     devcontainer: dict[str, object],
     lockfile: dict[str, object],
@@ -155,6 +190,10 @@ def main() -> int:
         if not dockerfile.is_file():
             errors.append(f"{dockerfile}: fichier introuvable")
             continue
+        try:
+            checked += validate_copy_stage_references(dockerfile)
+        except ValueError as exc:
+            errors.append(str(exc))
         stage_aliases: set[str] = set()
         for line_number, line in enumerate(
             dockerfile.read_text(encoding="utf-8").splitlines(), start=1
