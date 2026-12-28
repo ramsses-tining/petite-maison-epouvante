@@ -153,6 +153,7 @@ python3 -m unittest discover -s scripts -p "test_check_k3s_ha_prerequisites.py" 
 python3 -m unittest discover -s scripts -p "test_check_k3s_csi_runtime.py" -v
 
 python3 scripts/check_image_pins.py
+python3 -m unittest discover -s scripts -p "test_update_k3s_monitoring_image_digests.py" -v
 python3 scripts/check_k8s_storage.py
 bash -n scripts/bootstrap-k8s-demo.sh
 bash -n scripts/k8s-demo.sh
