@@ -44,7 +44,11 @@ RUN mkdir -p /out \
 # Preserve the official distroless runtime's paths, certificates, non-root user and volumes.
 # Stage index 1 is the pinned prometheus-builder stage; this is a valid cross-stage copy.
 FROM prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e AS runtime
+# Trivy misidentifies the previous builder stage as the current stage (DS-0006 false positive).
+#trivy:ignore:DS-0006:exp:2027-03-31
 COPY --from=prometheus-builder /out/prometheus /bin/prometheus
+# Trivy misidentifies the previous builder stage as the current stage (DS-0006 false positive).
+#trivy:ignore:DS-0006:exp:2027-03-31
 COPY --from=prometheus-builder /out/promtool /bin/promtool
 
 # Run the final service as an unprivileged user.
