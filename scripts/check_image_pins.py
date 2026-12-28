@@ -28,6 +28,7 @@ DEVCONTAINER_LOCK_FILE = Path(".devcontainer/devcontainer-lock.json")
 
 FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE)
 FROM_ALIAS_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?\S+\s+AS\s+(\S+)", re.IGNORECASE)
+COPY_FROM_RE = re.compile(r"\bCOPY\b.*?--from=([^\s]+)", re.IGNORECASE)
 IMAGE_RE = re.compile(r"^\s*image:\s*['\"]?([^\s'\"]+)", re.IGNORECASE)
 FEATURE_VERSION_RE = re.compile(r"^(?P<name>.+):(?P<version>\d+\.\d+\.\d+)$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
