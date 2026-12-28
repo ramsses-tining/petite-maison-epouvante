@@ -6,6 +6,7 @@ RUN npm install --global pnpm@12.31.0
 FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS prometheus-builder
 ARG TARGETOS
 ARG TARGETARCH
+ARG PROMETHEUS_MODULE_TAG=v0.317.0
 ARG PROMETHEUS_COMMIT=09044a3c117f4690a75518ae0ef591a9c7181939
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -19,11 +20,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
+# The v3.17.0 server release has the Go module tag v0.317.0. Keeping that
+# tag in build metadata lets Trivy compare the module against patched versions.
 RUN git init \
     && git remote add origin https://github.com/prometheus/prometheus.git \
-    && git fetch --depth 1 origin "$PROMETHEUS_COMMIT" \
-    && git checkout --detach FETCH_HEAD \
-    && test "$(git rev-parse HEAD)" = "$PROMETHEUS_COMMIT"
+    && git fetch --depth 1 origin "refs/tags/${PROMETHEUS_MODULE_TAG}:refs/tags/${PROMETHEUS_MODULE_TAG}" \
+    && git checkout --detach "$PROMETHEUS_MODULE_TAG" \
+    && test "$(git rev-parse HEAD)" = "$PROMETHEUS_COMMIT" \
+    && test "$(git describe --tags --exact-match HEAD)" = "$PROMETHEUS_MODULE_TAG"
 
 # Build the web UI and modules from the exact source release before compiling the Go binary.
 RUN make assets-compress
