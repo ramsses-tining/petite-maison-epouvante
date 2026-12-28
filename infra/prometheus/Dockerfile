@@ -3,7 +3,7 @@
 FROM --platform=$BUILDPLATFORM node:24.21.0-trixie-slim@sha256:db3ae80f5d8df06e04dabdf7b44cbf008d32de168205fa0294444aabbc08c590 AS node
 RUN npm install --global pnpm@12.31.0
 
-FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS prometheus-builder
 ARG TARGETOS
 ARG TARGETARCH
 ARG PROMETHEUS_COMMIT=09044a3c117f4690a75518ae0ef591a9c7181939
@@ -43,8 +43,8 @@ RUN mkdir -p /out \
 
 # Preserve the official distroless runtime's paths, certificates, non-root user and volumes.
 FROM prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
-COPY --from=build /out/prometheus /bin/prometheus
-COPY --from=build /out/promtool /bin/promtool
+COPY --from=prometheus-builder /out/prometheus /bin/prometheus
+COPY --from=prometheus-builder /out/promtool /bin/promtool
 
 # Run the final service as an unprivileged user.
 USER nobody
