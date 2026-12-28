@@ -11,11 +11,11 @@ spec:
         - name: api
           resources:
             requests:
-              cpu: 50m
-              memory: 96Mi
+              cpu: 25m
+              memory: 64Mi
             limits:
-              cpu: 250m
-              memory: 320Mi
+              cpu: 150m
+              memory: 256Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -28,11 +28,11 @@ spec:
         - name: frontend
           resources:
             requests:
-              cpu: 10m
-              memory: 48Mi
+              cpu: 5m
+              memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -45,11 +45,11 @@ spec:
         - name: outbox-relay
           resources:
             requests:
-              cpu: 20m
-              memory: 64Mi
+              cpu: 10m
+              memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 128Mi
+              cpu: 50m
+              memory: 96Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -62,11 +62,11 @@ spec:
         - name: order-audit-consumer
           resources:
             requests:
-              cpu: 20m
-              memory: 64Mi
+              cpu: 10m
+              memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 128Mi
+              cpu: 50m
+              memory: 96Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -79,11 +79,11 @@ spec:
         - name: postgres-exporter
           resources:
             requests:
-              cpu: 10m
-              memory: 32Mi
+              cpu: 5m
+              memory: 24Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -96,10 +96,10 @@ spec:
         - name: prometheus
           resources:
             requests:
-              cpu: 50m
-              memory: 96Mi
+              cpu: 25m
+              memory: 64Mi
             limits:
-              cpu: 250m
+              cpu: 150m
               memory: 192Mi
 ---
 apiVersion: apps/v1
@@ -113,11 +113,11 @@ spec:
         - name: grafana
           resources:
             requests:
-              cpu: 50m
-              memory: 96Mi
+              cpu: 25m
+              memory: 64Mi
             limits:
-              cpu: 250m
-              memory: 320Mi
+              cpu: 150m
+              memory: 192Mi
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -130,10 +130,10 @@ spec:
         - name: postgres
           resources:
             requests:
-              cpu: 50m
-              memory: 96Mi
+              cpu: 25m
+              memory: 128Mi
             limits:
-              cpu: 250m
+              cpu: 150m
               memory: 320Mi
 ---
 apiVersion: apps/v1
@@ -156,10 +156,10 @@ spec:
         - name: keycloak
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 256Mi
             limits:
-              cpu: 750m
+              cpu: 350m
               memory: 640Mi
 ---
 apiVersion: apps/v1
@@ -182,10 +182,10 @@ spec:
         - name: kafka
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 384Mi
             limits:
-              cpu: 750m
+              cpu: 350m
               memory: 512Mi
 ---
 apiVersion: batch/v1
@@ -202,8 +202,8 @@ spec:
               cpu: 10m
               memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
 ---
 apiVersion: batch/v1
 kind: Job
@@ -219,8 +219,8 @@ spec:
               cpu: 10m
               memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
 ---
 apiVersion: batch/v1
 kind: Job
@@ -236,8 +236,8 @@ spec:
               cpu: 10m
               memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
 ---
 apiVersion: batch/v1
 kind: Job
@@ -253,8 +253,8 @@ spec:
               cpu: 10m
               memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
 ---
 apiVersion: batch/v1
 kind: Job
@@ -270,5 +270,5 @@ spec:
               cpu: 10m
               memory: 32Mi
             limits:
-              cpu: 100m
-              memory: 96Mi
+              cpu: 50m
+              memory: 64Mi
