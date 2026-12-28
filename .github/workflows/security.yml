@@ -112,8 +112,12 @@ jobs:
       - name: Scanner les configurations IaC et Docker
         shell: bash
         run: |
+          # local-resources.yaml est un fragment strategic-merge Kustomize, pas
+          # un manifeste autonome. Son contenu effectif est analysé dans les
+          # manifests rendus par la validation Kustomize et son budget est testé.
           trivy config \
             --ignorefile .trivyignore.yaml \
+            --skip-files ./deploy/k8s/overlays/local/local-resources.yaml \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
             --format sarif \
