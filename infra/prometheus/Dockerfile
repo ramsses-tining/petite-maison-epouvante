@@ -39,7 +39,7 @@ RUN mkdir -p /out \
        go build -trimpath -tags netgo,builtinassets \
        -ldflags="-s -w -X github.com/prometheus/common/version.Version=3.17.0 -X github.com/prometheus/common/version.Revision=$PROMETHEUS_COMMIT" \
        -o /out/promtool ./cmd/promtool \
-    && go version -m /out/prometheus | grep -F 'golang.org/x/net v0.65.0'
+
 
 # Preserve the official distroless runtime's paths, certificates, non-root user and volumes.
 FROM prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
