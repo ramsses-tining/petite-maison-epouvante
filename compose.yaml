@@ -363,7 +363,10 @@ services:
       - no-new-privileges:true
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
+    image: petite-maison-epouvante-postgres-exporter:0.21.1-pme.1
+    build:
+      context: ./infra/postgres-exporter
+      dockerfile: Dockerfile
     profiles:
       - observability
     command:
@@ -382,7 +385,10 @@ services:
     mem_limit: 128m
 
   prometheus:
-    image: prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a
+    image: petite-maison-epouvante-prometheus:3.17.0-pme.1
+    build:
+      context: ./infra/prometheus
+      dockerfile: Dockerfile
     profiles:
       - observability
     command:
@@ -432,7 +438,7 @@ services:
       - ALL
 
   grafana:
-    image: petite-maison-epouvante-grafana:13.4.0-pme.4
+    image: petite-maison-epouvante-grafana:13.4.1-pme.1
     build:
       context: ./infra/observability/grafana
       dockerfile: Dockerfile
