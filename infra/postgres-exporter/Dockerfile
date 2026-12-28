@@ -20,7 +20,7 @@ RUN go mod edit -require=golang.org/x/net@v0.65.0 \
     && mkdir -p /out \
     && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
        go build -trimpath -tags netgo -ldflags="-s -w" \
-       -o /out/postgres_exporter . \
+       -o /out/postgres_exporter ./cmd/postgres_exporter \
     && go version -m /out/postgres_exporter | grep -F 'golang.org/x/net v0.65.0'
 
 # Retain the upstream image's minimal BusyBox runtime, certificates, nobody user and entrypoint.
