@@ -9,7 +9,6 @@ ARG TARGETARCH
 ARG PROMETHEUS_COMMIT=09044a3c117f4690a75518ae0ef591a9c7181939
 
 COPY --from=node /usr/local/ /usr/local/
-ENV PATH="/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git make ca-certificates \
