@@ -132,8 +132,8 @@ def main(path: str) -> None:
         ("long-running memory requests", long_running["memory_request"], 1280),
         ("one-shot Job CPU requests", jobs["cpu_request"], 75),
         ("one-shot Job memory requests", jobs["memory_request"], 200),
-        ("all workload CPU limits", long_running["cpu_limit"] + jobs["cpu_limit"], 3500),
-        ("all workload memory limits", long_running["memory_limit"] + jobs["memory_limit"], 3400),
+        ("all workload CPU limits", long_running["cpu_limit"] + jobs["cpu_limit"], 1800),
+        ("all workload memory limits", long_running["memory_limit"] + jobs["memory_limit"], 2900),
     )
     for label, actual, maximum in budgets:
         if actual > maximum:
