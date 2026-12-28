@@ -17,6 +17,8 @@ DOCKERFILES = (
     Path("frontend/Dockerfile.k8s"),
     Path("infra/observability/grafana/Dockerfile"),
     Path("infra/kafka/Dockerfile"),
+    Path("infra/prometheus/Dockerfile"),
+    Path("infra/postgres-exporter/Dockerfile"),
 )
 
 COMPOSE_FILE = Path("compose.yaml")
@@ -34,7 +36,9 @@ LOCAL_IMAGES = {
     "petite-maison-epouvante-keycloak:26.8.2-pme.2",
     "petite-maison-epouvante-postgres:18.7.0-pme.1",
     "petite-maison-epouvante-frontend:0.1.0",
-    "petite-maison-epouvante-grafana:13.4.0-pme.4",
+    "petite-maison-epouvante-grafana:13.4.1-pme.1",
+    "petite-maison-epouvante-prometheus:3.17.0-pme.1",
+    "petite-maison-epouvante-postgres-exporter:0.21.1-pme.1",
     "petite-maison-epouvante-kafka:4.4.0-pme.1",
 }
 
