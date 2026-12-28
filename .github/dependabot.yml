@@ -1,12 +1,14 @@
 version: 2
 
 updates:
-  # Les versions des images Docker et du Dev Container sont volontairement
-  # épinglées (tag + digest) et validées par le projet. Leur évolution est
-  # pilotée manuellement après tests ; Dependabot ne doit pas ouvrir de PR Docker.
+  # Dependabot suit le flux d'intégration ; les versions arrivent sur develop
+  # puis sont propagées vers main via une PR de synchronisation validée.
+  # Les images restent explicitement épinglées par digest et sont mises à jour
+  # dans des PR techniques après analyse des SBOM et tests runtime.
 
-  - package-ecosystem: pip
+  - package-ecosystem: uv
     directory: /backend
+    target-branch: develop
     schedule:
       interval: weekly
       day: monday
@@ -22,6 +24,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
       day: monday
