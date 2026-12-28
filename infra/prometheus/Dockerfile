@@ -8,7 +8,11 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG PROMETHEUS_COMMIT=09044a3c117f4690a75518ae0ef591a9c7181939
 
-COPY --from=node /usr/local/ /usr/local/
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/bin/npm /usr/local/bin/npm
+COPY --from=node /usr/local/bin/npx /usr/local/bin/npx
+COPY --from=node /usr/local/bin/pnpm /usr/local/bin/pnpm
+COPY --from=node /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git make ca-certificates \
