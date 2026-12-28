@@ -66,7 +66,17 @@ Les images multi-plateformes doivent fournir la variante `linux/arm64` sur Apple
 
 ### Ressources Docker Desktop sur Mac
 
-Le profil local crée un seul nœud K3s et conserve toute la pile PME. Docker Desktop doit donc disposer d'assez de mémoire pour le nœud et les Pods. Dans Docker Desktop, régler les CPU et la mémoire dans **Settings → Resources** en conservant une marge pour macOS et les applications ouvertes. Ne pas attribuer toute la RAM au moteur Docker.
+Pour le MacBook Pro Intel du laboratoire (8 Gio de RAM, 8 processeurs logiques), commencer avec les valeurs suivantes dans **Settings → Resources** :
+
+| Ressource Docker Desktop | Réglage initial |
+|---|---:|
+| CPU | 2 |
+| Memory | 4 Gio |
+| Swap | 1 Gio |
+
+Cela limite Docker à deux processeurs logiques et laisse environ 4 Gio de mémoire à macOS et aux autres applications. Une fois la pile stable, essayer une baisse à 3,5 Gio de mémoire Docker, puis conserver ce réglage uniquement si aucun Pod ne redémarre avec `OOMKilled` et si Grafana/Keycloak restent réactifs. Ne pas augmenter le nombre de CPU pour accélérer une compilation ; effectuer les builds initiaux seuls, quand le Mac est disponible.
+
+Le profil local crée un seul nœud K3s et conserve toute la pile PME. Les limites Kubernetes plafonnent les pics de chaque conteneur ; elles ne réservent pas en permanence toutes ces ressources. Docker Desktop conserve son propre budget global, afin que le reste du Mac demeure utilisable.
 
 La valeur exacte dépend de la mémoire et du nombre de cœurs du Mac ; ne pas appliquer un réglage WSL2 ou Windows à macOS. Pour connaître le matériel :
 
