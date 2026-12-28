@@ -17,6 +17,24 @@ services:
     cap_add:
       - CHOWN
 
+  prometheus-data-permissions:
+    image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - chown -R 65534:65534 /prometheus-data
+    volumes:
+      - prometheus_data:/prometheus-data
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+
   keycloak:
     image: petite-maison-epouvante-keycloak:26.8.2-pme.2
     build:
@@ -418,6 +436,8 @@ services:
         condition: service_started
       postgres-exporter:
         condition: service_started
+      prometheus-data-permissions:
+        condition: service_completed_successfully
     mem_limit: 256m
 
   grafana-credentials-check:
