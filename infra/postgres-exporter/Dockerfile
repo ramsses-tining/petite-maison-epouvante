@@ -26,3 +26,6 @@ RUN go mod edit -require=golang.org/x/net@v0.65.0 \
 # Retain the upstream image's minimal BusyBox runtime, certificates, nobody user and entrypoint.
 FROM prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
 COPY --from=build /out/postgres_exporter /bin/postgres_exporter
+
+# Run the final service as an unprivileged user.
+USER nobody
