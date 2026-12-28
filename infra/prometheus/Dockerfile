@@ -1,6 +1,6 @@
 # Build Prometheus from the pinned upstream v3.17.0 source with patched Go and x/net.
 # UI assets are built from the release's own lockfiles; only runtime binaries are copied.
-FROM node:24.21.0-trixie-slim@sha256:db3ae80f5d8df06e04dabdf7b44cbf008d32de168205fa0294444aabbc08c590 AS node
+FROM --platform=$BUILDPLATFORM node:24.21.0-trixie-slim@sha256:db3ae80f5d8df06e04dabdf7b44cbf008d32de168205fa0294444aabbc08c590 AS node
 RUN npm install --global pnpm@12.31.0
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
