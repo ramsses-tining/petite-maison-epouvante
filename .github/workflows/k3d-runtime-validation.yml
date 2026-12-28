@@ -194,15 +194,24 @@ jobs:
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get jobs || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe pod keycloak-0 || true
             for selector in \
+              'app.kubernetes.io/name=api' \
+              'app.kubernetes.io/name=postgres' \
+              'app.kubernetes.io/name=postgres-exporter' \
+              'app.kubernetes.io/name=prometheus' \
+              'app.kubernetes.io/name=grafana' \
               'app.kubernetes.io/name=keycloak' \
               'app.kubernetes.io/name=kafka' \
               'app.kubernetes.io/name=frontend' \
+              'app.kubernetes.io/name=outbox-relay' \
+              'app.kubernetes.io/name=order-audit-consumer' \
               'app.kubernetes.io/name=pme-kafka-init' \
               'app.kubernetes.io/name=pme-keycloak-client-config' \
               'app.kubernetes.io/name=pme-keycloak-demo-users'; do
               pod_names="$(.local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -l "$selector" -o name 2>/dev/null || true)"
               while IFS= read -r pod; do
                 [[ -n "$pod" ]] || continue
+                echo "===== Description Kubernetes : $pod ====="
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe pod "$pod" || true
                 echo "===== Logs courants : $pod ====="
                 .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs "$pod" --all-containers=true --tail=120 || true
                 echo "===== Logs précédents : $pod ====="
@@ -269,6 +278,18 @@ jobs:
             .local/bin/kubectl --context k3d-pme-local get nodes -o wide || true
             .local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -o wide || true
             .local/bin/kubectl --context k3d-pme-local -n pme-demo get events --sort-by=.lastTimestamp | tail -n 50 || true
+            for selector in 'app.kubernetes.io/name=prometheus' 'app.kubernetes.io/name=grafana'; do
+              pod_names="$(.local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -l "$selector" -o name 2>/dev/null || true)"
+              while IFS= read -r pod; do
+                [[ -n "$pod" ]] || continue
+                echo "===== Description Kubernetes : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo describe pod "$pod" || true
+                echo "===== Logs courants : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo logs "$pod" --all-containers=true --tail=160 || true
+                echo "===== Logs précédents : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo logs "$pod" --all-containers=true --previous --tail=160 || true
+              done <<< "$pod_names"
+            done
           fi
           docker stats --no-stream || true
 
