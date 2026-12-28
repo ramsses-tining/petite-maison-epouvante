@@ -45,11 +45,37 @@ printf '%s  %s\n' "$KUBECONFORM_SHA256" "$TEMP_DIR/$KUBECONFORM_ARCHIVE" | sha25
 tar -xzf "$TEMP_DIR/$KUBECONFORM_ARCHIVE" -C "$TEMP_DIR"
 
 test -x "$TEMP_DIR/kubeconform"
+
+# Retenter uniquement les erreurs réseau de téléchargement des schémas distants.
+# Une erreur de validation de manifeste reste bloquante dès le premier passage.
+KUBECONFORM_LOG="$TEMP_DIR/kubeconform.log"
+run_kubeconform() {
+  local attempt status
+  for attempt in 1 2 3; do
+    if "$TEMP_DIR/kubeconform" "$@" >"$KUBECONFORM_LOG" 2>&1; then
+      cat "$KUBECONFORM_LOG"
+      return 0
+    else
+      status=$?
+    fi
+
+    cat "$KUBECONFORM_LOG" >&2
+    if ! grep -Eiq 'failed downloading schema|Get "https?://|TLS handshake|i/o timeout|connection reset|no such host|temporary failure in name resolution' "$KUBECONFORM_LOG"; then
+      return "$status"
+    fi
+
+    if [[ "$attempt" -lt 3 ]]; then
+      echo "Schéma Kubernetes distant inaccessible (tentative $attempt/3) ; nouvel essai ciblé." >&2
+      sleep "$((attempt * 5))"
+    fi
+  done
+  return "$status"
+}
 # Traefik ajoute des Middleware CRD : kubeconform valide les ressources natives
 # et le contrôle dédié vérifie ensuite le contrat exact des objets Traefik.
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-local.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-edge-production.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-local.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-edge-production.yaml"
 
 python3 - "$TEMP_DIR/rendered.yaml" "$TEMP_DIR/rendered-local.yaml" <<'PY'
 import sys
@@ -103,22 +129,23 @@ python3 scripts/check_traefik_edge.py --demo "$TEMP_DIR/rendered.yaml" --product
 
 # La cible CNPG est validée séparément du StatefulSet PostgreSQL mono-instance du laboratoire.
 "$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha > "$TEMP_DIR/rendered-postgres-ha.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-postgres-ha.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-postgres-ha.yaml"
 "$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha/recovery > "$TEMP_DIR/rendered-postgres-recovery.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-postgres-recovery.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-postgres-recovery.yaml"
 
 # La cible Kafka/Strimzi utilise des CRD tierces : kubeconform ignore leur schema,
 # tandis que le contrôle PyYAML vérifie les contraintes métiers du cluster.
 "$TEMP_DIR/kustomize" build deploy/k3s/kafka-ha > "$TEMP_DIR/rendered-kafka-ha.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-kafka-ha.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-kafka-ha.yaml"
 python3 scripts/check_k3s_kafka_ha.py
 "$TEMP_DIR/kustomize" build deploy/k3s/kafka-clients > "$TEMP_DIR/rendered-kafka-clients.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-kafka-clients.yaml"
+run_kubeconform -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-kafka-clients.yaml"
 python3 scripts/check_k3s_kafka_clients.py
 "$TEMP_DIR/kustomize" build deploy/k3s/app-runtime > "$TEMP_DIR/rendered-app-runtime.yaml"
-"$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-app-runtime.yaml"
+run_kubeconform -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-app-runtime.yaml"
 python3 scripts/check_k3s_app_runtime.py
 python3 scripts/check_k3s_context_safety.py
+python3 scripts/check_k3s_local_resources.py "$TEMP_DIR/rendered-local.yaml"
 bash -n scripts/k8s-host-platform.sh
 bash -n scripts/test_k8s_host_platform.sh
 bash scripts/test_k8s_host_platform.sh
