@@ -2,13 +2,13 @@
 
 ## Objectif
 
-Le lancement Kubernetes ne doit pas consommer toutes les ressources de la machine. Le profil local est maintenant le réglage par défaut ; le laboratoire multi-nœuds reste disponible à la demande pour les démonstrations d'etcd et de répartition.
+Le lancement Kubernetes doit laisser des ressources disponibles pour macOS et les autres applications. Le profil local est le réglage par défaut ; ses demandes et plafonds sont réduits spécifiquement pour une machine de 8 Gio. Le laboratoire multi-nœuds reste disponible à la demande pour les démonstrations d'etcd et de répartition.
 
 Les deux profils déploient la même application et les mêmes composants métier. Le profil local réduit uniquement la topologie du cluster et le nombre de réplicas applicatifs ; il ne remplace pas Kubernetes par Docker Compose.
 
 ## Profil local — recommandé pour le travail quotidien
 
-Depuis Ubuntu/WSL2, à la racine du dépôt :
+Depuis le Terminal macOS, Linux ou Ubuntu/WSL2, à la racine du dépôt :
 
 ```bash
 bash scripts/k8s-demo.sh
@@ -40,12 +40,34 @@ Les valeurs ci-dessous sont calculées à partir des `requests` et `limits` des 
 
 | Profil | Nœuds K3d | Réplicas stateless | CPU demandé | Mémoire demandée |
 |---|---:|---:|---:|---:|
-| Local | 1 nœud (serveur + workloads) | 1 | 1,075 CPU | 1 712 MiB |
+| Local | 1 nœud (serveur + workloads) | 1 | 460m CPU | 1 232 MiB |
 | Multi-nœuds | 6 (3 serveurs + 3 agents) | 2 | 1,325 CPU | 2 096 MiB |
 
-Le profil local réduit de 6 à 1 le nombre de conteneurs de nœuds K3d (soit cinq conteneurs de nœud en moins) et supprime quatre réplicas applicatifs supplémentaires. Les demandes CPU/mémoire ne comptent pas les composants système K3s, le load balancer K3d, Docker Desktop, les tâches de compilation ni les Jobs temporaires.
+Le profil local réduit de 6 à 1 le nombre de conteneurs de nœuds K3d et conserve un seul replica par service stateless. Les requests permanentes passent de 1,075 CPU / 1 712 MiB à 460m CPU / 1 232 MiB (environ 57 % de CPU demandé et 28 % de mémoire demandée en moins). Les cinq Jobs de préparation ajoutent au plus 50m CPU / 160 MiB de requests lorsqu'ils s'exécutent. Le budget statique est contrôlé par `scripts/check_k3s_local_resources.py`. Ces valeurs sont des demandes Kubernetes, pas une mesure de consommation réelle ; elles n'incluent pas le processus K3s, containerd, le système hôte ni les compilations.
 
 Les `limits` Kubernetes sont des plafonds pour les conteneurs, pas une réservation permanente. Une limite mémoire élevée ne signifie pas que le conteneur utilise en continu toute cette mémoire.
+
+## Allocation conseillée sur un Mac Intel avec 8 Gio de RAM
+
+Dans Docker Desktop, ouvre **Settings → Resources** et commence avec :
+
+| Ressource Docker Desktop | Valeur de départ |
+|---|---:|
+| CPU | 2 (sur les 8 processeurs logiques reportés par ce Mac) |
+| Memory | 3,5 Gio |
+| Swap | 1 Gio |
+
+Cela laisse environ 4,5 Gio de RAM à macOS et aux autres applications, au lieu de réserver la moitié du processeur logique à Docker. Les deux cœurs attribués à Docker sont un plafond global : les Pods partagent ce budget, ils ne disposent pas chacun de deux cœurs. Au repos, ils ne consomment pas automatiquement tout ce budget.
+
+Le premier build des images peut provoquer un pic temporaire. Ferme les applications très gourmandes uniquement pendant cette étape. Si un Pod redémarre avec `OOMKilled` ou si le Mac manque de mémoire, remonte provisoirement la mémoire Docker à 4 Gio ; ne monte pas le nombre de CPU. Le réglage final doit être validé avec `docker stats --no-stream` et les événements Kubernetes après le premier démarrage.
+
+Pour réduire encore la charge lorsque le laboratoire n'est pas utilisé, arrête-le sans supprimer les volumes :
+
+```bash
+bash scripts/k8s-demo.sh stop
+```
+
+Le redémarrage réutilise le cluster et ses données.
 
 ## Démarrages suivants et images Docker
 
