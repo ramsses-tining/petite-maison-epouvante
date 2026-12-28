@@ -119,6 +119,7 @@ python3 scripts/check_k3s_kafka_clients.py
 "$TEMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-app-runtime.yaml"
 python3 scripts/check_k3s_app_runtime.py
 python3 scripts/check_k3s_context_safety.py
+python3 scripts/check_k3s_local_resources.py "$TEMP_DIR/rendered-local.yaml"
 python3 -m unittest discover -s scripts -p "test_check_k3s_ha_prerequisites.py" -v
 python3 -m unittest discover -s scripts -p "test_check_k3s_csi_runtime.py" -v
 
