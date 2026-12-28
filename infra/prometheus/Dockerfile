@@ -38,7 +38,7 @@ RUN mkdir -p /out \
     && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
        go build -trimpath -tags netgo,builtinassets \
        -ldflags="-s -w -X github.com/prometheus/common/version.Version=3.17.0 -X github.com/prometheus/common/version.Revision=$PROMETHEUS_COMMIT" \
-       -o /out/promtool ./cmd/promtool \
+       -o /out/promtool ./cmd/promtool
 
 
 # Preserve the official distroless runtime's paths, certificates, non-root user and volumes.
