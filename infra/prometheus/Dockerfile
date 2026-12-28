@@ -45,3 +45,6 @@ RUN mkdir -p /out \
 FROM prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
 COPY --from=build /out/prometheus /bin/prometheus
 COPY --from=build /out/promtool /bin/promtool
+
+# Run the final service as an unprivileged user.
+USER nobody
