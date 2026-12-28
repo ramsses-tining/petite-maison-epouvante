@@ -149,7 +149,7 @@ jobs:
             echo "Pull des images externes échoué (tentative $attempt/3) ; nouvel essai."
             sleep "$((attempt * 10))"
           done
-          docker compose --profile kafka build api db keycloak frontend grafana kafka prometheus postgres-exporter
+          docker compose --profile kafka build api db keycloak frontend grafana kafka prometheus postgres-exporter prometheus postgres-exporter
           docker build \
             --tag petite-maison-epouvante-frontend-k3d:0.1.0 \
             --file frontend/Dockerfile.k8s frontend
