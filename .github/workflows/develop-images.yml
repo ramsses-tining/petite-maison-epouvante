@@ -4,6 +4,16 @@ on:
   push:
     branches:
       - develop
+    paths:
+      - ".github/workflows/develop-images.yml"
+      - "backend/**"
+      - "frontend/**"
+      - "infra/postgres/**"
+      - "infra/keycloak/**"
+      - "infra/kafka/**"
+      - "infra/observability/grafana/**"
+      - "infra/prometheus/**"
+      - "infra/postgres-exporter/**"
 
 permissions:
   contents: read
@@ -188,3 +198,92 @@ jobs:
           subject-name: ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - name: Sauvegarder le digest OCI des images de monitoring
+        if: matrix.component == 'prometheus' || matrix.component == 'postgres-exporter'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          printf '%s\n' "${{ steps.build.outputs.digest }}" > "${RUNNER_TEMP}/image-digest-${{ matrix.component }}.txt"
+
+      - name: Publier le digest pour la mise à jour Kubernetes
+        if: matrix.component == 'prometheus' || matrix.component == 'postgres-exporter'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-digest-${{ matrix.component }}
+          path: ${{ runner.temp }}/image-digest-${{ matrix.component }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  update-kubernetes-monitoring-digests:
+    name: Ouvrir une PR pour épingler les images de monitoring
+    needs: publish-images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Récupérer develop
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: develop
+          persist-credentials: false
+
+      - name: Télécharger les digests publiés
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "${RUNNER_TEMP}/image-digests/prometheus" "${RUNNER_TEMP}/image-digests/postgres-exporter"
+          gh run download "${GITHUB_RUN_ID}" --name image-digest-prometheus --dir "${RUNNER_TEMP}/image-digests/prometheus"
+          gh run download "${GITHUB_RUN_ID}" --name image-digest-postgres-exporter --dir "${RUNNER_TEMP}/image-digests/postgres-exporter"
+          test -s "${RUNNER_TEMP}/image-digests/prometheus/image-digest-prometheus.txt"
+          test -s "${RUNNER_TEMP}/image-digests/postgres-exporter/image-digest-postgres-exporter.txt"
+
+      - name: Mettre à jour uniquement les références de monitoring
+        env:
+          GHCR_OWNER: ${{ github.repository_owner }}
+          DIGEST_DIR: ${{ runner.temp }}/image-digests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/update_k3s_monitoring_image_digests.py \
+            --owner "$GHCR_OWNER" \
+            --prometheus-digest "$(cat "${DIGEST_DIR}/prometheus/image-digest-prometheus.txt")" \
+            --postgres-exporter-digest "$(cat "${DIGEST_DIR}/postgres-exporter/image-digest-postgres-exporter.txt")"
+
+      - name: Créer ou actualiser la PR de digests K3s
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if git diff --quiet -- deploy/k8s/base/monitoring.yaml deploy/k8s/base/postgres-exporter.yaml; then
+            echo "Les digests Kubernetes sont déjà à jour ; aucune PR nécessaire."
+            exit 0
+          fi
+
+          branch="chore/update-k3s-monitoring-image-digests"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add deploy/k8s/base/monitoring.yaml deploy/k8s/base/postgres-exporter.yaml
+          git commit -m "chore(k8s): pin hardened monitoring image digests"
+
+          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth_header" \
+            push --force origin "$branch"
+
+          existing_pr="$(gh pr list --state open --base develop --head "$branch" --json number --jq '.[0].number // empty')"
+          if [[ -z "$existing_pr" ]]; then
+            gh pr create \
+              --base develop \
+              --head "$branch" \
+              --title "chore(k8s): pin hardened monitoring image digests" \
+              --body "Pin the Prometheus and postgres-exporter multi-architecture images to the SHA-256 digests produced by the successful development image build. Kustomize, Trivy and the K3d runtime checks must pass before this PR is merged. No direct update is made to develop."
+          else
+            gh pr edit "$existing_pr" --body "Refresh the pinned Prometheus and postgres-exporter multi-architecture image digests from the latest successful development image build. Kustomize, Trivy and K3d runtime checks must pass before merge."
+            echo "PR existante actualisée : #$existing_pr"
+          fi
