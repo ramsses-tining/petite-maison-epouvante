@@ -498,12 +498,18 @@ def test_local_keycloak_cold_start_has_matching_probe_rollout_and_job_windows() 
     local_resources = (root / "deploy/k8s/overlays/local/local-resources.yaml").read_text(
         encoding="utf-8"
     )
+    base_keycloak = (root / "deploy/k8s/base/keycloak.yaml").read_text(encoding="utf-8")
     jobs = (root / "deploy/k8s/base/workers-jobs.yaml").read_text(encoding="utf-8")
     k8s_script = (root / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     local_keycloak = local_resources.split("name: keycloak", maxsplit=1)[1].split(
         "\n---", maxsplit=1
     )[0]
+    base_startup_probe = base_keycloak.split("startupProbe:", maxsplit=1)[1].split(
+        "readinessProbe:", maxsplit=1
+    )[0]
 
+    assert "periodSeconds: 10" in base_startup_probe
+    assert "failureThreshold: 30" in base_startup_probe
     assert "failureThreshold: 90" in local_keycloak
     assert "KEYCLOAK_ROLLOUT_TIMEOUT=960" in k8s_script
     assert "KEYCLOAK_JOB_WAIT_TIMEOUT=1200" in k8s_script
