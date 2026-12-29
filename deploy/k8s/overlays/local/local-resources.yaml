@@ -117,7 +117,7 @@ spec:
               memory: 64Mi
             limits:
               cpu: 250m
-              memory: 512Mi
+              memory: 320Mi
           startupProbe:
             failureThreshold: 90
 ---
