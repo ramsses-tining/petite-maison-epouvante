@@ -228,7 +228,8 @@ def main() -> int:
     if actual_version != EXPECTED_GRAFANA_VERSION:
         raise RuntimeError(
             f"Version Grafana inattendue : {actual_version or 'inconnue'} "
-            f"(attendu {EXPECTED_GRAFANA_VERSION}). Vérifie la référence d’image utilisée par le déploiement."
+            f"(attendu {EXPECTED_GRAFANA_VERSION}). "
+            "Vérifie la référence d’image utilisée par le déploiement."
         )
     print(f"Grafana OK : version {actual_version} (version attendue).")
 
