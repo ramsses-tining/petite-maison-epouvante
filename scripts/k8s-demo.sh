@@ -14,6 +14,8 @@ K3S_IMAGE="rancher/k3s:v1.36.7-k3s1"
 # Le poste local utilise le profil compact. Le profil multi-nœuds reste disponible
 # pour la recette etcd et les démonstrations de placement réparti.
 K8S_PROFILE="${PME_K8S_PROFILE:-local}"
+KEYCLOAK_ROLLOUT_TIMEOUT=600
+KEYCLOAK_JOB_WAIT_TIMEOUT=600
 case "$K8S_PROFILE" in
   local)
     DEFAULT_CLUSTER_NAME="pme-local"
@@ -24,6 +26,9 @@ case "$K8S_PROFILE" in
     OBSERVABILITY_REQUEST_ROUNDS="${PME_OBSERVABILITY_REQUEST_ROUNDS:-5}"
     OBSERVABILITY_EVENT_COUNT="${PME_OBSERVABILITY_EVENT_COUNT:-1}"
     DATASTORE_MODE="sqlite"
+    # Keycloak performs a full Quarkus augmentation and realm import on cold start.
+    KEYCLOAK_ROLLOUT_TIMEOUT=960
+    KEYCLOAK_JOB_WAIT_TIMEOUT=1200
     ;;
   multi-node)
     DEFAULT_CLUSTER_NAME="pme-demo"
@@ -1007,6 +1012,8 @@ run_up() {
   local existing_api="false" existing_frontend="false"
   local existing_outbox_relay="false" existing_order_audit_consumer="false"
   local existing_prometheus="false" existing_keycloak="false"
+  local previous_keycloak_public_url="" previous_keycloak_admin_url=""
+  local current_keycloak_public_url="" current_keycloak_admin_url=""
   local deployment existing_workload="false"
 
   kube -n "$NAMESPACE" get deployment api >/dev/null 2>&1 && existing_api="true"
@@ -1016,6 +1023,10 @@ run_up() {
   kube -n "$NAMESPACE" get deployment prometheus >/dev/null 2>&1 && existing_prometheus="true"
   if kube -n "$NAMESPACE" get statefulset keycloak >/dev/null 2>&1; then
     existing_keycloak="true"
+  fi
+  if kube -n "$NAMESPACE" get configmap pme-public-urls >/dev/null 2>&1; then
+    previous_keycloak_public_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+    previous_keycloak_admin_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_ADMIN_URL}')"
   fi
 
   PATH="$TOOL_BIN:$PATH" PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
@@ -1042,12 +1053,19 @@ run_up() {
   log "Attente de PostgreSQL, Keycloak et Kafka"
   wait_for_kubernetes_api
   kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/postgres --timeout=300s
+  current_keycloak_public_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
+  current_keycloak_admin_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_ADMIN_URL}')"
   if [[ "$existing_keycloak" == "true" ]]; then
-    log "Redémarrage séquentiel de Keycloak pour charger la configuration publique actualisée"
-    kube_with_api_retry -n "$NAMESPACE" rollout restart statefulset/keycloak
+    if [[ "$previous_keycloak_public_url" != "$current_keycloak_public_url" \
+      || "$previous_keycloak_admin_url" != "$current_keycloak_admin_url" ]]; then
+      log "Redémarrage séquentiel de Keycloak : les URL OIDC publiques ont changé"
+      kube_with_api_retry -n "$NAMESPACE" rollout restart statefulset/keycloak
+    else
+      log "URL OIDC inchangées : redémarrage de Keycloak évité"
+    fi
   fi
   wait_for_kubernetes_api
-  kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/keycloak --timeout=360s
+  kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/keycloak --timeout="${KEYCLOAK_ROLLOUT_TIMEOUT}s"
   wait_for_kubernetes_api
   kube_with_api_retry -n "$NAMESPACE" rollout status statefulset/kafka --timeout=360s
 
@@ -1059,9 +1077,9 @@ run_up() {
   wait_for_kubernetes_api
   kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-db-migrate --timeout=600s
   wait_for_kubernetes_api
-  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-client-config --timeout="${KEYCLOAK_JOB_WAIT_TIMEOUT}s"
   wait_for_kubernetes_api
-  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout=600s
+  kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-keycloak-demo-users --timeout="${KEYCLOAK_JOB_WAIT_TIMEOUT}s"
   wait_for_kubernetes_api
   kube_with_api_retry -n "$NAMESPACE" wait --for=condition=complete job/pme-kafka-init --timeout=600s
 

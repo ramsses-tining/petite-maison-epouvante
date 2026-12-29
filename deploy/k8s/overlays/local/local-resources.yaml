@@ -163,6 +163,8 @@ spec:
             limits:
               cpu: 350m
               memory: 640Mi
+          startupProbe:
+            failureThreshold: 90
 ---
 apiVersion: apps/v1
 kind: StatefulSet
