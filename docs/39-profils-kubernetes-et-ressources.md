@@ -110,6 +110,10 @@ Le script crée ou réutilise le cluster `pme-local` avec :
 
 Le control plane local et le stockage SQLite sont concentrés sur un seul nœud : ils ne sont pas hautement disponibles et ne revendiquent aucun quorum etcd. Le serveur K3s reste planifiable par défaut ; le profil n'a donc pas besoin d'un conteneur agent supplémentaire. Voir la [documentation officielle K3s sur la planification des workloads sur les serveurs](https://docs.k3s.io/datastore/ha). Les données persistantes restent dans les volumes Kubernetes du cluster local. Le script ne supprime pas les volumes ni un autre cluster.
 
+Au premier démarrage, Keycloak exécute l'augmentation Quarkus et importe le realm PME. Cette initialisation à froid peut dépasser cinq minutes sur un poste limité à 2 CPU et 4 Gio de mémoire Docker. Le profil local accorde désormais jusqu'à 15 minutes à la sonde de démarrage, 16 minutes au rollout Keycloak et 20 minutes aux Jobs de configuration OIDC et de création des utilisateurs. Ces délais ne relèvent pas les limites CPU/mémoire des conteneurs. Lors d'une relance, Keycloak n'est redémarré que si son URL publique ou son URL d'administration a changé.
+
+Le script n'annonce pas le laboratoire comme prêt avant la création idempotente du catalogue et des stocks (`python -m app.seed_demo`) puis les contrôles HTTP du catalogue. Le bilan attendu est de six ouvrages, deux magasins et douze lignes de stock ; les quantités déjà modifiées restent préservées.
+
 ## Profil multi-nœuds — recette et soutenance
 
 Pour démontrer le control plane etcd et le placement de plusieurs réplicas :
