@@ -211,7 +211,9 @@ jobs:
               while IFS= read -r pod; do
                 [[ -n "$pod" ]] || continue
                 echo "===== Description Kubernetes : $pod ====="
-                .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe pod "$pod" || true
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe "$pod" || true
+                echo "===== Statut du conteneur : $pod ====="
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo get "$pod" -o json | python3 -c 'import json,sys; p=json.load(sys.stdin); [print(c.get("name"), "state=", c.get("state"), "lastState=", c.get("lastState"), "restartCount=", c.get("restartCount")) for c in p.get("status", {}).get("containerStatuses", [])]' || true
                 echo "===== Logs courants : $pod ====="
                 .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs "$pod" --all-containers=true --tail=120 || true
                 echo "===== Logs précédents : $pod ====="
