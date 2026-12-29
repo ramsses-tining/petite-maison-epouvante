@@ -1087,7 +1087,13 @@ run_up() {
           ;;
       esac
     fi
-    kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
+    rollout_timeout=360
+    if [[ "$K8S_PROFILE" == "local" && "$deployment" == "grafana" ]]; then
+      # Le profil compact bride volontairement CPU/RAM ; Grafana a une fenêtre
+      # de démarrage plus large, sans augmenter les ressources réservées.
+      rollout_timeout=600
+    fi
+    kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout="${rollout_timeout}s"
   done
 
   log "Création idempotente des données de démonstration"

@@ -7,9 +7,9 @@ USER root
 # Pin the fixed Alpine package revisions reported by Trivy for the upstream
 # Kafka Native 4.4.0 image (Alpine 3.24.2).
 RUN apk add --no-cache --upgrade \
-    busybox=1.37.0-r32 \
-    busybox-binsh=1.37.0-r32 \
-    ssl_client=1.37.0-r32 \
+    busybox=1.37.0-r35 \
+    busybox-binsh=1.37.0-r35 \
+    ssl_client=1.37.0-r35 \
     libcrypto3=3.5.10-r0 \
     libssl3=3.5.10-r0 \
     musl=1.2.6-r3 \

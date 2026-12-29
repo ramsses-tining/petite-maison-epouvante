@@ -17,6 +17,8 @@ DOCKERFILES = (
     Path("frontend/Dockerfile.k8s"),
     Path("infra/observability/grafana/Dockerfile"),
     Path("infra/kafka/Dockerfile"),
+    Path("infra/prometheus/Dockerfile"),
+    Path("infra/postgres-exporter/Dockerfile"),
 )
 
 COMPOSE_FILE = Path("compose.yaml")
@@ -26,6 +28,7 @@ DEVCONTAINER_LOCK_FILE = Path(".devcontainer/devcontainer-lock.json")
 
 FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", re.IGNORECASE)
 FROM_ALIAS_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?\S+\s+AS\s+(\S+)", re.IGNORECASE)
+COPY_FROM_RE = re.compile(r"\bCOPY\b.*?--from=([^\s]+)", re.IGNORECASE)
 IMAGE_RE = re.compile(r"^\s*image:\s*['\"]?([^\s'\"]+)", re.IGNORECASE)
 FEATURE_VERSION_RE = re.compile(r"^(?P<name>.+):(?P<version>\d+\.\d+\.\d+)$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
@@ -34,7 +37,9 @@ LOCAL_IMAGES = {
     "petite-maison-epouvante-keycloak:26.8.2-pme.2",
     "petite-maison-epouvante-postgres:18.7.0-pme.1",
     "petite-maison-epouvante-frontend:0.1.0",
-    "petite-maison-epouvante-grafana:13.4.0-pme.4",
+    "petite-maison-epouvante-grafana:13.4.1-pme.1",
+    "petite-maison-epouvante-prometheus:3.17.0-pme.1",
+    "petite-maison-epouvante-postgres-exporter:0.21.1-pme.1",
     "petite-maison-epouvante-kafka:4.4.0-pme.1",
 }
 
@@ -48,6 +53,41 @@ def require_digest(reference: str, source: str) -> None:
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError(f"{source}: digest SHA-256 invalide : {reference}")
 
+
+
+def validate_copy_stage_references(dockerfile: Path) -> int:
+    """Vérifier que COPY --from référence uniquement des stages antérieurs."""
+    aliases: dict[str, int] = {}
+    current_stage = -1
+    checked = 0
+
+    for line_number, line in enumerate(
+        dockerfile.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        from_match = FROM_RE.match(line)
+        if from_match:
+            current_stage += 1
+            alias_match = FROM_ALIAS_RE.match(line)
+            if alias_match:
+                aliases[alias_match.group(1).lower()] = current_stage
+            continue
+
+        copy_match = COPY_FROM_RE.search(line)
+        if not copy_match:
+            continue
+
+        source = copy_match.group(1).lower()
+        if source not in aliases:
+            # COPY peut également référencer une image externe ou un named context.
+            continue
+        if current_stage < 0 or aliases[source] >= current_stage:
+            raise ValueError(
+                f"{dockerfile}:{line_number}: COPY --from={source} "
+                "must reference an earlier build stage"
+            )
+        checked += 1
+
+    return checked
 
 def validate_devcontainer_feature_lock(
     devcontainer: dict[str, object],
@@ -150,6 +190,10 @@ def main() -> int:
         if not dockerfile.is_file():
             errors.append(f"{dockerfile}: fichier introuvable")
             continue
+        try:
+            checked += validate_copy_stage_references(dockerfile)
+        except ValueError as exc:
+            errors.append(str(exc))
         stage_aliases: set[str] = set()
         for line_number, line in enumerate(
             dockerfile.read_text(encoding="utf-8").splitlines(), start=1

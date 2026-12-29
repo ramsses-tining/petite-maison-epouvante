@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - develop
+    paths:
+      - ".github/workflows/develop-images.yml"
+      - "backend/**"
+      - "frontend/**"
+      - "infra/postgres/**"
+      - "infra/keycloak/**"
+      - "infra/observability/grafana/**"
+      - "infra/prometheus/**"
+      - "infra/postgres-exporter/**"
 
 permissions:
   contents: read
@@ -137,6 +146,12 @@ jobs:
           - component: grafana
             context: ./infra/observability/grafana
             dockerfile: ./infra/observability/grafana/Dockerfile
+          - component: prometheus
+            context: ./infra/prometheus
+            dockerfile: ./infra/prometheus/Dockerfile
+          - component: postgres-exporter
+            context: ./infra/postgres-exporter
+            dockerfile: ./infra/postgres-exporter/Dockerfile
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -182,3 +197,18 @@ jobs:
           subject-name: ghcr.io/${{ github.repository_owner }}/petite-maison-epouvante-${{ matrix.component }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - name: Sauvegarder le digest OCI des images de monitoring
+        if: matrix.component == 'prometheus' || matrix.component == 'postgres-exporter'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          printf '%s\n' "${{ steps.build.outputs.digest }}" > "${RUNNER_TEMP}/image-digest-${{ matrix.component }}.txt"
+
+      - name: Publier le digest pour la mise à jour Kubernetes
+        if: matrix.component == 'prometheus' || matrix.component == 'postgres-exporter'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-digest-${{ matrix.component }}
+          path: ${{ runner.temp }}/image-digest-${{ matrix.component }}.txt
+          if-no-files-found: error
+          retention-days: 7

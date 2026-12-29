@@ -6,6 +6,7 @@ resources:
   - ../edge
 patches:
   - path: local-placement.yaml
+  - path: local-resources.yaml
 images:
   - name: ghcr.io/ramsses-tining/petite-maison-epouvante-api
     newName: petite-maison-epouvante-api

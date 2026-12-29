@@ -129,7 +129,7 @@ jobs:
         run: bash scripts/k8s-demo.sh
 
       - name: Installer Node.js et Chromium Playwright
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.14.0"
           check-latest: false
@@ -194,15 +194,26 @@ jobs:
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo get jobs || true
             .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe pod keycloak-0 || true
             for selector in \
+              'app.kubernetes.io/name=api' \
+              'app.kubernetes.io/name=postgres' \
+              'app.kubernetes.io/name=postgres-exporter' \
+              'app.kubernetes.io/name=prometheus' \
+              'app.kubernetes.io/name=grafana' \
               'app.kubernetes.io/name=keycloak' \
               'app.kubernetes.io/name=kafka' \
               'app.kubernetes.io/name=frontend' \
+              'app.kubernetes.io/name=outbox-relay' \
+              'app.kubernetes.io/name=order-audit-consumer' \
               'app.kubernetes.io/name=pme-kafka-init' \
               'app.kubernetes.io/name=pme-keycloak-client-config' \
               'app.kubernetes.io/name=pme-keycloak-demo-users'; do
               pod_names="$(.local/bin/kubectl --context k3d-pme-demo -n pme-demo get pods -l "$selector" -o name 2>/dev/null || true)"
               while IFS= read -r pod; do
                 [[ -n "$pod" ]] || continue
+                echo "===== Description Kubernetes : $pod ====="
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo describe "$pod" || true
+                echo "===== Statut du conteneur : $pod ====="
+                .local/bin/kubectl --context k3d-pme-demo -n pme-demo get "$pod" -o json | python3 -c 'import json,sys; p=json.load(sys.stdin); [print(c.get("name"), "state=", c.get("state"), "lastState=", c.get("lastState"), "restartCount=", c.get("restartCount")) for c in p.get("status", {}).get("containerStatuses", [])]' || true
                 echo "===== Logs courants : $pod ====="
                 .local/bin/kubectl --context k3d-pme-demo -n pme-demo logs "$pod" --all-containers=true --tail=120 || true
                 echo "===== Logs précédents : $pod ====="
@@ -218,5 +229,79 @@ jobs:
           bash scripts/k8s-demo.sh stop || true
           if [[ -x .local/bin/k3d ]]; then
             .local/bin/k3d cluster delete pme-demo || true
+          fi
+          rm -f .local/k8s-demo-secrets.env
+
+  k3d-local-profile-runtime:
+    name: Recette réelle du profil local compact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PME_K8S_PROFILE: local
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Vérifier Docker Engine sur le runner
+        run: |
+          docker version
+          docker info
+
+      - name: Déployer la pile avec le budget local réduit
+        run: bash scripts/k8s-demo.sh
+
+      - name: Vérifier le profil, les ressources et les endpoints
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          .local/bin/kubectl --context k3d-pme-local get nodes -o wide
+          .local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -o wide
+
+          test "$(.local/bin/kubectl --context k3d-pme-local get nodes --no-headers | wc -l | tr -d ' ')" = "1"
+          test "$(.local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -o json | python3 -c 'import json,sys; print(sum(1 for p in json.load(sys.stdin)["items"] if p["status"].get("phase") == "Running" or p["status"].get("phase") == "Succeeded"))')" -gt 0
+
+          curl --fail --silent --show-error http://127.0.0.1:18765/ >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:18765/realms/pme/.well-known/openid-configuration >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8000/ready >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/health >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:9090/-/ready >/dev/null
+
+          docker stats --no-stream
+          echo "Profil local K3d validé : un seul nœud, boutique, OIDC, API, Grafana et Prometheus joignables."
+
+      - name: Diagnostics en cas d'échec
+        if: failure()
+        run: |
+          if [[ -x .local/bin/kubectl ]]; then
+            .local/bin/kubectl --context k3d-pme-local get nodes -o wide || true
+            .local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -o wide || true
+            .local/bin/kubectl --context k3d-pme-local -n pme-demo get events --sort-by=.lastTimestamp | tail -n 50 || true
+            for selector in 'app.kubernetes.io/name=prometheus' 'app.kubernetes.io/name=grafana'; do
+              pod_names="$(.local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -l "$selector" -o name 2>/dev/null || true)"
+              while IFS= read -r pod; do
+                [[ -n "$pod" ]] || continue
+                echo "===== Description Kubernetes : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo describe "$pod" || true
+                echo "===== Statut du conteneur : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo get "$pod" -o json | python3 -c 'import json,sys; p=json.load(sys.stdin); [print(c.get("name"), "state=", c.get("state"), "lastState=", c.get("lastState"), "restartCount=", c.get("restartCount")) for c in p.get("status", {}).get("containerStatuses", [])]' || true
+                echo "===== Logs courants : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo logs "$pod" --all-containers=true --tail=160 || true
+                echo "===== Logs précédents : $pod ====="
+                .local/bin/kubectl --context k3d-pme-local -n pme-demo logs "$pod" --all-containers=true --previous --tail=160 || true
+              done <<< "$pod_names"
+            done
+          fi
+          docker stats --no-stream || true
+
+      - name: Arrêter le cluster local temporaire
+        if: always()
+        run: |
+          bash scripts/k8s-demo.sh stop || true
+          if [[ -x .local/bin/k3d ]]; then
+            .local/bin/k3d cluster delete pme-local || true
           fi
           rm -f .local/k8s-demo-secrets.env

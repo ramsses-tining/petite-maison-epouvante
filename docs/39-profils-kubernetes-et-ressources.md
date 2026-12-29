@@ -2,7 +2,7 @@
 
 ## Objectif
 
-Le lancement Kubernetes ne doit pas consommer toutes les ressources de la machine. Le profil local est maintenant le réglage par défaut ; le laboratoire multi-nœuds reste disponible à la demande pour les démonstrations d'etcd et de répartition.
+Le lancement Kubernetes doit laisser des ressources disponibles pour macOS et les autres applications. Le profil local est le réglage par défaut ; ses demandes et plafonds sont réduits pour un Mac Intel de 8 Gio. Les images de supervision sont publiées en multi-architecture depuis CI et récupérées par le cluster, afin d'éviter de compiler Prometheus ou postgres-exporter sur le Mac. Le laboratoire multi-nœuds reste disponible à la demande pour les démonstrations d'etcd et de répartition.
 
 Les deux profils déploient la même application et les mêmes composants métier. Le profil local réduit uniquement la topologie du cluster et le nombre de réplicas applicatifs ; il ne remplace pas Kubernetes par Docker Compose.
 
@@ -66,7 +66,17 @@ Les images multi-plateformes doivent fournir la variante `linux/arm64` sur Apple
 
 ### Ressources Docker Desktop sur Mac
 
-Le profil local crée un seul nœud K3s et conserve toute la pile PME. Docker Desktop doit donc disposer d'assez de mémoire pour le nœud et les Pods. Dans Docker Desktop, régler les CPU et la mémoire dans **Settings → Resources** en conservant une marge pour macOS et les applications ouvertes. Ne pas attribuer toute la RAM au moteur Docker.
+Pour le MacBook Pro Intel du laboratoire (8 Gio de RAM, 8 processeurs logiques), commencer avec les valeurs suivantes dans **Settings → Resources** :
+
+| Ressource Docker Desktop | Réglage initial |
+|---|---:|
+| CPU | 2 |
+| Memory | 4 Gio |
+| Swap | 1 Gio |
+
+Cela limite Docker à deux processeurs logiques et laisse environ 4 Gio de mémoire à macOS et aux autres applications. Une fois la pile stable, essayer une baisse à 3,5 Gio de mémoire Docker, puis conserver ce réglage uniquement si aucun Pod ne redémarre avec `OOMKilled` et si Grafana/Keycloak restent réactifs. Ne pas augmenter le nombre de CPU pour accélérer une compilation ; effectuer les builds initiaux seuls, quand le Mac est disponible.
+
+Le profil local crée un seul nœud K3s et conserve toute la pile PME. Les limites Kubernetes plafonnent les pics de chaque conteneur ; elles ne réservent pas en permanence toutes ces ressources. Docker Desktop conserve son propre budget global, afin que le reste du Mac demeure utilisable.
 
 La valeur exacte dépend de la mémoire et du nombre de cœurs du Mac ; ne pas appliquer un réglage WSL2 ou Windows à macOS. Pour connaître le matériel :
 
@@ -118,10 +128,10 @@ Les valeurs ci-dessous sont calculées à partir des `requests` et `limits` des 
 
 | Profil | Nœuds K3d | Réplicas stateless | CPU demandé | Mémoire demandée |
 |---|---:|---:|---:|---:|
-| Local | 1 nœud (serveur + workloads) | 1 | 1,075 CPU | 1 712 MiB |
+| Local | 1 nœud (serveur + workloads) | 1 | 230m CPU | 1 080 MiB |
 | Multi-nœuds | 6 (3 serveurs + 3 agents) | 2 | 1,325 CPU | 2 096 MiB |
 
-Le profil local réduit de 6 à 1 le nombre de conteneurs de nœuds K3d (soit cinq conteneurs de nœud en moins) et supprime quatre réplicas applicatifs supplémentaires. Les demandes CPU/mémoire ne comptent pas les composants système K3s, le load balancer K3d, Docker Desktop, les tâches de compilation ni les Jobs temporaires.
+Le profil local réduit de 6 à 1 le nombre de conteneurs de nœuds K3d et conserve un seul replica par service stateless. Les requests permanentes passent de 1,075 CPU / 1 712 MiB à 230m CPU / 1 080 MiB (environ 79 % de CPU demandé et 37 % de mémoire demandée en moins). Les cinq Jobs de préparation ajoutent au plus 50m CPU / 160 MiB de requests lorsqu'ils s'exécutent. Les limites cumulées sont plafonnées à 1 550m CPU / 2 560 MiB pour les workloads permanents et 1 800m CPU / 2 880 MiB lorsque les cinq Jobs sont présents. Le budget statique est contrôlé par `scripts/check_k3s_local_resources.py`. Ces valeurs sont des demandes et plafonds Kubernetes, pas une mesure de consommation réelle ; elles n'incluent pas le processus K3s, containerd, le système hôte ni les compilations.
 
 Les `limits` Kubernetes sont des plafonds pour les conteneurs, pas une réservation permanente. Une limite mémoire élevée ne signifie pas que le conteneur utilise en continu toute cette mémoire.
 
