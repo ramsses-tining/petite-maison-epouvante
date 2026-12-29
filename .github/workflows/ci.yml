@@ -961,6 +961,7 @@ jobs:
           API_BASE_URL: http://127.0.0.1:8000
           PROMETHEUS_URL: http://127.0.0.1:9090
           GRAFANA_URL: http://127.0.0.1:3000
+          GRAFANA_EXPECTED_VERSION: "13.4.1"
         run: |
           python scripts/load_observability_demo_data.py
           uv run --project backend --locked --extra dev python scripts/simulate_keycloak_failed_login.py
