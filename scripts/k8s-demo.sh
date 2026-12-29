@@ -5,14 +5,46 @@ set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
+source "$ROOT_DIR/scripts/k8s-host-platform.sh"
 
-CLUSTER_NAME="pme-demo"
-DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
 NAMESPACE="pme-demo"
 K3D_VERSION="v5.9.0"
-K3D_SERVERS=3
-K3D_AGENTS="${PME_K3D_AGENTS:-3}"
 K3S_IMAGE="rancher/k3s:v1.36.7-k3s1"
+
+# Le poste local utilise le profil compact. Le profil multi-nœuds reste disponible
+# pour la recette etcd et les démonstrations de placement réparti.
+K8S_PROFILE="${PME_K8S_PROFILE:-local}"
+case "$K8S_PROFILE" in
+  local)
+    DEFAULT_CLUSTER_NAME="pme-local"
+    DEFAULT_SERVERS=1
+    DEFAULT_AGENTS=0
+    K8S_OVERLAY="local"
+    EXPECTED_REPLICAS=1
+    OBSERVABILITY_REQUEST_ROUNDS="${PME_OBSERVABILITY_REQUEST_ROUNDS:-5}"
+    OBSERVABILITY_EVENT_COUNT="${PME_OBSERVABILITY_EVENT_COUNT:-1}"
+    DATASTORE_MODE="sqlite"
+    ;;
+  multi-node)
+    DEFAULT_CLUSTER_NAME="pme-demo"
+    DEFAULT_SERVERS=3
+    DEFAULT_AGENTS=3
+    K8S_OVERLAY="demo"
+    EXPECTED_REPLICAS=2
+    OBSERVABILITY_REQUEST_ROUNDS="${PME_OBSERVABILITY_REQUEST_ROUNDS:-30}"
+    OBSERVABILITY_EVENT_COUNT="${PME_OBSERVABILITY_EVENT_COUNT:-5}"
+    DATASTORE_MODE="etcd"
+    ;;
+  *)
+    echo "PME_K8S_PROFILE doit valoir 'local' ou 'multi-node' (valeur reçue : $K8S_PROFILE)." >&2
+    exit 2
+    ;;
+esac
+
+CLUSTER_NAME="${PME_K3D_CLUSTER_NAME:-$DEFAULT_CLUSTER_NAME}"
+DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
+K3D_SERVERS="${PME_K3D_SERVERS:-$DEFAULT_SERVERS}"
+K3D_AGENTS="${PME_K3D_AGENTS:-$DEFAULT_AGENTS}"
 KUBECTL_VERSION="v1.36.7"
 API_IMAGE="petite-maison-epouvante-api:0.1.0"
 FRONTEND_IMAGE="petite-maison-epouvante-frontend:0.1.0"
@@ -23,8 +55,33 @@ if [[ ! "$EDGE_LOCAL_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( EDGE_LOCAL_PORT < 1024 
   exit 2
 fi
 
-if [[ ! "$K3D_AGENTS" =~ ^[1-9][0-9]*$ ]]; then
-  echo "PME_K3D_AGENTS doit être un entier positif (valeur reçue : $K3D_AGENTS)." >&2
+if [[ ! "$K3D_SERVERS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PME_K3D_SERVERS doit être un entier positif (valeur reçue : $K3D_SERVERS)." >&2
+  exit 2
+fi
+
+if [[ ! "$K3D_AGENTS" =~ ^[0-9]+$ ]]; then
+  echo "PME_K3D_AGENTS doit être un entier positif ou nul (valeur reçue : $K3D_AGENTS)." >&2
+  exit 2
+fi
+
+if [[ "$K8S_PROFILE" == "local" && ( "$K3D_SERVERS" != "1" || "$K3D_AGENTS" != "0" ) ]]; then
+  echo "Le profil local exige exactement un serveur K3s SQLite et aucun agent. Pour la topologie etcd, utilise PME_K8S_PROFILE=multi-node." >&2
+  exit 2
+fi
+
+if [[ "$K8S_PROFILE" == "multi-node" && "$K3D_AGENTS" -lt 1 ]]; then
+  echo "Le profil multi-node exige au moins un agent." >&2
+  exit 2
+fi
+
+if [[ "$K8S_PROFILE" == "multi-node" ]] && (( K3D_SERVERS < 3 || K3D_SERVERS % 2 == 0 )); then
+  echo "Le profil multi-node exige un nombre impair de serveurs supérieur ou égal à 3 pour le quorum etcd." >&2
+  exit 2
+fi
+
+if [[ ! "$OBSERVABILITY_REQUEST_ROUNDS" =~ ^[1-9][0-9]*$ || ! "$OBSERVABILITY_EVENT_COUNT" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Les cycles de trafic et le nombre d'événements de démonstration doivent être des entiers strictement positifs." >&2
   exit 2
 fi
 
@@ -47,20 +104,23 @@ fi
 
 usage() {
   cat <<'HELP'
-Laboratoire Kubernetes PME — un seul cluster K3d multi-nœuds
+Laboratoire Kubernetes PME — profil local compact par défaut
 
-  bash scripts/k8s-demo.sh          Crée/réutilise pme-demo, déploie et ouvre les interfaces
-  bash scripts/k8s-demo.sh status   Affiche le control plane, les workers et les Pods
+  bash scripts/k8s-demo.sh          Crée/réutilise pme-local (1 seul nœud K3s, sans agent), déploie et ouvre les interfaces
+  PME_K8S_PROFILE=multi-node bash scripts/k8s-demo.sh
+                                   Lance le laboratoire complet (3 serveurs etcd + 3 agents)
+  bash scripts/k8s-demo.sh status   Affiche les nœuds, les workers et les Pods
   bash scripts/k8s-demo.sh stop     Arrête les port-forward et le cluster sans supprimer les données
   bash scripts/k8s-demo.sh help     Affiche cette aide
 
-Topologie Codespaces par défaut : 3 serveurs K3s/etcd et 3 agents.
+Profil local : 1 seul nœud K3s/SQLite qui héberge le plan de contrôle et les workloads, un replica par service.
+Profil multi-node : 3 serveurs K3s/etcd + 3 agents, deux replicas des services stateless.
 Entrée navigateur Traefik : port privé ${PME_EDGE_PORT:-18765} (modifiable via PME_EDGE_PORT).
 Pour la CI à ressources limitées, PME_K3D_AGENTS peut réduire le nombre d’agents.
 
 Un autre contexte local peut être choisi avec PME_KUBE_CONTEXT, à condition
 que ses nœuds de travail portent le label pme.io/role=worker.
-Sans PME_KUBE_CONTEXT, le script utilise uniquement le cluster k3d nommé pme-demo.
+Sans PME_KUBE_CONTEXT, le script utilise le cluster k3d nommé selon le profil (pme-local ou pme-demo).
 Aucun cluster distant, serveur cloud ou service payant n’est utilisé.
 HELP
 }
@@ -96,6 +156,11 @@ if [[ -n "$REQUESTED_CONTEXT" ]]; then
   fi
   TARGET_CONTEXT="$REQUESTED_CONTEXT"
   CUSTOM_CONTEXT="true"
+
+  # Un cluster externe au script doit conserver le contrat de placement sur workers
+  # du profil de démonstration ; le profil mono-nœud ne vise que pme-local.
+  K8S_OVERLAY="demo"
+  EXPECTED_REPLICAS=2
 fi
 
 case "$ACTION" in
@@ -106,65 +171,49 @@ esac
 mkdir -p "$TOOL_BIN" "$PID_DIR" "$LOG_DIR"
 chmod 700 "$LOCAL_ROOT" "$PID_DIR" "$LOG_DIR"
 
-ensure_linux() {
-  [[ "$(uname -s)" == "Linux" ]] || die "Ce script est prévu pour le Linux du Codespace. Lance-le depuis le terminal du Codespace."
-}
-
 ensure_kubectl() {
-  ensure_linux
   command -v curl >/dev/null 2>&1 || die "curl est requis."
-  command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
   command -v python3 >/dev/null 2>&1 || die "python3 est requis."
+
+  local platform host_os arch tmp expected
+  platform="$(detect_k8s_host_platform)" || die "Impossible de déterminer la plateforme hôte."
+  read -r host_os arch <<< "$platform"
 
   if [[ -x "$KUBECTL_BIN" ]] && "$KUBECTL_BIN" version --client 2>/dev/null | grep -Fq "$KUBECTL_VERSION"; then
     return
   fi
 
-  local arch tmp expected
-  case "$(uname -m)" in
-    x86_64) arch="amd64" ;;
-    aarch64|arm64) arch="arm64" ;;
-    *) die "Architecture Linux non prise en charge : $(uname -m)." ;;
-  esac
-
-  tmp="$(mktemp -d)"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/pme-k8s-tools.XXXXXX")"
   trap 'rm -rf "$tmp"' RETURN
-  log "Installation locale de kubectl $KUBECTL_VERSION (vérification SHA-256 officielle)"
-  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$arch/kubectl" --output "$tmp/kubectl"
-  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$arch/kubectl.sha256" --output "$tmp/kubectl.sha256"
+  log "Installation locale de kubectl $KUBECTL_VERSION pour $host_os/$arch (SHA-256 officiel)"
+  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/$host_os/$arch/kubectl" --output "$tmp/kubectl"
+  curl --fail --location --retry 3 --retry-delay 2 "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/$host_os/$arch/kubectl.sha256" --output "$tmp/kubectl.sha256"
   expected="$(tr -d '[:space:]' < "$tmp/kubectl.sha256")"
-  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Le checksum officiel de kubectl a un format invalide."
-  printf '%s  %s\n' "$expected" "$tmp/kubectl" | sha256sum --check --status || die "Checksum SHA-256 kubectl invalide."
+  verify_sha256_file "$expected" "$tmp/kubectl" || die "Checksum SHA-256 kubectl invalide."
   install -m 0755 "$tmp/kubectl" "$KUBECTL_BIN"
   rm -rf "$tmp"
   trap - RETURN
 }
 
 ensure_k3d() {
-  ensure_linux
   command -v curl >/dev/null 2>&1 || die "curl est requis."
-  command -v sha256sum >/dev/null 2>&1 || die "sha256sum est requis."
 
-  local arch asset tmp expected
-  case "$(uname -m)" in
-    x86_64) arch="amd64" ;;
-    aarch64|arm64) arch="arm64" ;;
-    *) die "Architecture Linux non prise en charge pour k3d : $(uname -m)." ;;
-  esac
-  asset="k3d-linux-$arch"
+  local platform host_os arch asset tmp
+  platform="$(detect_k8s_host_platform)" || die "Impossible de déterminer la plateforme hôte."
+  read -r host_os arch <<< "$platform"
+  asset="k3d-$host_os-$arch"
 
   if [[ -x "$K3D_BIN" ]] && "$K3D_BIN" version 2>/dev/null | grep -Fq "$K3D_VERSION"; then
     return
   fi
 
-  tmp="$(mktemp -d)"
-  log "Installation locale de k3d $K3D_VERSION (binaire contrôlé par SHA-256)"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/pme-k8s-tools.XXXXXX")"
+  log "Installation locale de k3d $K3D_VERSION pour $host_os/$arch (SHA-256 officiel)"
   local release_url="https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/$asset" --output "$tmp/$asset"
   curl --fail --location --retry 3 --retry-delay 2 "$release_url/checksums.txt" --output "$tmp/checksums.txt"
   expected="$(awk -v asset="$asset" '$2 == asset || $2 == "_dist/" asset { print $1 }' "$tmp/checksums.txt")"
-  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "Checksum SHA-256 officiel introuvable pour $asset."
-  printf '%s  %s\n' "$expected" "$tmp/$asset" | sha256sum --check --status || die "Checksum SHA-256 k3d invalide."
+  verify_sha256_file "$expected" "$tmp/$asset" || die "Checksum SHA-256 k3d invalide pour $asset."
   install -m 0755 "$tmp/$asset" "$K3D_BIN"
   rm -rf "$tmp"
 }
@@ -217,7 +266,7 @@ verify_local_cluster_shape() {
     fi
   done
 
-  die "Le cluster K3d pme-demo n'a pas atteint la topologie attendue après la fenêtre d'attente (3 serveurs + $K3D_AGENTS agents ; $actual_count nœuds observés). Nœuds manquants : ${missing:-aucun}. ${query_error:+Dernière erreur kubectl : $query_error} Aucune ressource ni aucun volume n'a été supprimé. Si le cluster est un ancien cluster mono-serveur SQLite, il ne peut pas être converti en etcd HA ; vérifier et sauvegarder ses données avant toute décision de recréation."
+  die "Le cluster K3d $CLUSTER_NAME n'a pas atteint la topologie attendue après la fenêtre d'attente ($K3D_SERVERS serveur(s) + $K3D_AGENTS agent(s) ; $actual_count nœuds observés). Nœuds manquants : ${missing:-aucun}. ${query_error:+Dernière erreur kubectl : $query_error} Aucune ressource ni aucun volume n'a été supprimé. Si ce cluster a été créé avec un autre profil, choisis un autre PME_K3D_CLUSTER_NAME plutôt que de supprimer ses données."
 }
 label_local_cluster_nodes() {
   local index zone node
@@ -242,7 +291,9 @@ validate_lab_topology() {
   PATH="$TOOL_BIN:$PATH" python3 "$ROOT_DIR/scripts/check_k3d_lab_topology.py" \
     --context "$TARGET_CONTEXT" \
     --expected-servers "$K3D_SERVERS" \
-    --expected-agents "$K3D_AGENTS" "$@"
+    --expected-agents "$K3D_AGENTS" \
+    --expected-replicas "$EXPECTED_REPLICAS" \
+    --datastore "$DATASTORE_MODE" "$@"
 }
 
 verify_custom_worker_nodes() {
@@ -257,14 +308,14 @@ cluster_exists() {
 
 ensure_cluster() {
   ensure_k3d
-  command -v docker >/dev/null 2>&1 || die "Docker CLI introuvable dans ce Codespace."
-  docker info >/dev/null 2>&1 || die "Le moteur Docker n'est pas disponible. Vérifie que le Codespace a bien son moteur Docker."
+  command -v docker >/dev/null 2>&1 || die "Docker CLI introuvable. Installe Docker Desktop et vérifie que le moteur Docker est démarré."
+  docker info >/dev/null 2>&1 || die "Le moteur Docker n'est pas disponible. Démarre Docker Desktop (macOS) ou le moteur Docker de ton environnement Linux/WSL2."
 
   if cluster_exists; then
     log "Réutilisation du cluster K3d unique $CLUSTER_NAME"
     "$K3D_BIN" cluster start "$CLUSTER_NAME"
   else
-    log "Création du cluster K3d $CLUSTER_NAME : $K3D_SERVERS serveurs etcd + $K3D_AGENTS agents"
+    log "Création du cluster K3d $CLUSTER_NAME : $K3D_SERVERS serveur(s) ($DATASTORE_MODE) + $K3D_AGENTS agent(s), profil $K8S_PROFILE"
     "$K3D_BIN" cluster create "$CLUSTER_NAME" \
       --image "$K3S_IMAGE" \
       --servers "$K3D_SERVERS" \
@@ -574,20 +625,63 @@ import_k3d_images_with_retry() {
   return 1
 }
 
+image_needs_rebuild() {
+  local image="$1" context_dir="$2" source_tree dirty_tree built_tree
+  [[ "${PME_FORCE_IMAGE_REBUILD:-false}" == "true" ]] && return 0
+  command -v git >/dev/null 2>&1 || return 0
+
+  # L'empreinte Git de chaque contexte change uniquement si son contenu suivi change.
+  source_tree="$(git rev-parse "HEAD:$context_dir" 2>/dev/null || true)"
+  [[ -n "$source_tree" ]] || return 0
+  dirty_tree="$(git status --porcelain --untracked-files=normal -- "$context_dir" 2>/dev/null || true)"
+  [[ -z "$dirty_tree" ]] || return 0
+  docker image inspect "$image" >/dev/null 2>&1 || return 0
+
+  built_tree="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.source-tree-sha" }}' "$image" 2>/dev/null || true)"
+  [[ "$built_tree" != "$source_tree" ]]
+}
+
+build_image_if_stale() {
+  local image="$1" context_dir="$2" dockerfile="$3" description="$4"
+  local source_tree
+  local -a labels=()
+
+  if image_needs_rebuild "$image" "$context_dir"; then
+    source_tree="$(git rev-parse "HEAD:$context_dir" 2>/dev/null || true)"
+    if [[ -n "$source_tree" ]]; then
+      labels+=(--label "org.opencontainers.image.source-tree-sha=$source_tree")
+    fi
+    log "Construction de l'image $description (sources nouvelles ou modifiées)"
+    docker build --tag "$image" "${labels[@]}" --file "$dockerfile" "$context_dir"
+    return 0
+  fi
+
+  log "Image $description déjà à jour : compilation ignorée"
+  return 1
+}
+
 build_local_application_images() {
   command -v docker >/dev/null 2>&1 || die "Docker est requis pour construire les images locales du projet."
-  # Le laboratoire doit tester les images du commit courant, jamais une image distante potentiellement obsolète.
-  log "Construction des images API et frontend depuis la branche courante"
-  docker build --tag "$API_IMAGE" --file backend/Dockerfile backend
-  log "Compilation du frontend statique pour K3d (Vite n'est pas exposé en mode développement)"
-  docker build --tag "$FRONTEND_IMAGE" --file frontend/Dockerfile.k8s frontend
+  local images_changed="false"
+
+  # Ne reconstruit pas les couches applicatives quand les dossiers sources n'ont pas changé.
+  if build_image_if_stale "$API_IMAGE" backend backend/Dockerfile "API"; then
+    images_changed="true"
+  fi
+  if build_image_if_stale "$FRONTEND_IMAGE" frontend frontend/Dockerfile.k8s "frontend"; then
+    images_changed="true"
+  fi
 
   case "$TARGET_CONTEXT" in
     k3d-*)
       [[ -x "$K3D_BIN" ]] || die "Le binaire k3d local est introuvable pour importer les images."
       if [[ "${TARGET_CONTEXT#k3d-}" == "$CLUSTER_NAME" ]]; then
         wait_for_k3d_containerd || die "Containerd n'est pas prêt sur tous les nœuds K3d."
-        import_k3d_images_with_retry || die "Échec de l'import vérifié des images K3d."
+        if [[ "$images_changed" == "false" ]] && verify_k3d_images_on_all_nodes >/dev/null 2>&1; then
+          log "Images déjà présentes dans containerd : import K3d ignoré"
+        else
+          import_k3d_images_with_retry || die "Échec de l'import vérifié des images K3d."
+        fi
       else
         "$K3D_BIN" image import --cluster "${TARGET_CONTEXT#k3d-}" "$API_IMAGE" "$FRONTEND_IMAGE"
       fi
@@ -605,7 +699,7 @@ build_local_application_images() {
       die "Import d'images locales non pris en charge pour le contexte $TARGET_CONTEXT."
       ;;
   esac
-  log "Images locales importées : API et frontend issus du code de cette branche."
+  log "Images API et frontend prêtes dans le cluster $TARGET_CONTEXT."
 }
 
 verify_catalogue_and_stock() {
@@ -689,15 +783,15 @@ PY
 }
 
 seed_observability_metrics() {
-  log "Génération d'un trafic de lecture contrôlé pour les graphiques API"
-  for request in {1..30}; do
+  log "Génération de $OBSERVABILITY_REQUEST_ROUNDS cycles de lecture pour les graphiques API"
+  for ((request = 1; request <= OBSERVABILITY_REQUEST_ROUNDS; request++)); do
     curl --fail --silent --show-error "http://127.0.0.1:8000/products" >/dev/null
     curl --fail --silent --show-error "http://127.0.0.1:8000/stores" >/dev/null
   done
 
-  log "Publication de cinq événements de commande via la Transactional Outbox"
+  log "Publication de $OBSERVABILITY_EVENT_COUNT événement(s) de commande via la Transactional Outbox"
   local event_id
-  for event in {1..5}; do
+  for ((event = 1; event <= OBSERVABILITY_EVENT_COUNT; event++)); do
     event_id="$(kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke seed | tail -n 1)"
     [[ "$event_id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "L'outil Outbox n'a pas retourné un identifiant d'événement valide."
     kube -n "$NAMESPACE" exec deployment/api -- python -m app.ops.kafka_outbox_smoke verify "$event_id"
@@ -707,7 +801,7 @@ seed_observability_metrics() {
   local targets_response discovery_ready="false"
   for attempt in {1..30}; do
     targets_response="$(curl --fail --silent --show-error "http://127.0.0.1:9090/api/v1/targets?state=active" 2>/dev/null || true)"
-    if printf '%s' "$targets_response" | python3 -c '
+    if printf '%s' "$targets_response" | EXPECTED_REPLICAS="$EXPECTED_REPLICAS" python3 -c '
 import json, sys
 targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
 expected = {
@@ -720,10 +814,11 @@ for job, label in expected.items():
         if target.get("labels", {}).get("job") == job and target.get("health") == "up"
     ]
     addresses = {target.get("scrapeUrl") for target in selected}
-    if len(addresses) < 2:
+    expected_replicas = int(__import__("os").environ["EXPECTED_REPLICAS"])
+    if len(addresses) < expected_replicas:
         raise SystemExit(
             f"Prometheus doit scrapper chaque Pod {label} : "
-            f"{len(addresses)} cible(s) UP trouvée(s)."
+            f"{len(addresses)} cible(s) UP trouvée(s), {expected_replicas} attendue(s)."
         )
     print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
 ' >/dev/null 2>&1; then
@@ -733,7 +828,7 @@ for job, label in expected.items():
     sleep 2
   done
   [[ "$discovery_ready" == "true" ]] || {
-    printf '%s' "$targets_response" | python3 -c '
+  printf '%s' "$targets_response" | EXPECTED_REPLICAS="$EXPECTED_REPLICAS" python3 -c '
 import json, sys
 targets = json.load(sys.stdin).get("data", {}).get("activeTargets", [])
 for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommateur Kafka")):
@@ -744,7 +839,7 @@ for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommat
     addresses = {target.get("scrapeUrl") for target in selected}
     print(f"{label} : {len(addresses)} cible(s) Prometheus UP.")
 ' 2>/dev/null || true
-    die "Prometheus n'a pas découvert séparément les deux réplicas API et les deux consommateurs Kafka après 60 secondes."
+    die "Prometheus n'a pas découvert les $EXPECTED_REPLICAS cible(s) API et consommateur Kafka attendues après 60 secondes."
   }
   printf '%s' "$targets_response" | python3 -c '
 import json, sys
@@ -758,16 +853,16 @@ for job, label in (("fastapi", "API"), ("kafka-order-audit-consumer", "consommat
     print(f"Prometheus scrappe {len(addresses)} Pods {label} séparément.")
 '
 
-  log "Attente du scrape Prometheus des cinq événements Kafka"
+  log "Attente du scrape Prometheus des $OBSERVABILITY_EVENT_COUNT événement(s) Kafka"
   local observed="false"
   local metrics_response
   for attempt in {1..30}; do
     metrics_response="$(curl --fail --silent --show-error --get --data-urlencode 'query=sum(pme_order_events_processed_total{job="kafka-order-audit-consumer"})' "http://127.0.0.1:9090/api/v1/query" 2>/dev/null || true)"
-    if printf '%s' "$metrics_response" | python3 -c '
-import json, sys
+    if printf '%s' "$metrics_response" | EXPECTED_EVENT_COUNT="$OBSERVABILITY_EVENT_COUNT" python3 -c '
+import json, os, sys
 rows = json.load(sys.stdin).get("data", {}).get("result", [])
 value = sum((float(row["value"][1]) for row in rows), 0.0)
-if value < 5:
+if value < int(os.environ["EXPECTED_EVENT_COUNT"]):
     raise SystemExit(1)
 ' >/dev/null 2>&1; then
       observed="true"
@@ -775,7 +870,7 @@ if value < 5:
     fi
     sleep 2
   done
-  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les cinq événements traités par Kafka sur l'ensemble des Pods."
+  [[ "$observed" == "true" ]] || die "Prometheus n'a pas observé les $OBSERVABILITY_EVENT_COUNT événement(s) Kafka traités sur l'ensemble des Pods."
 
   if [[ -n "${CODESPACE_NAME-}" ]]; then
     command -v uv >/dev/null 2>&1 || die "uv est requis dans Codespaces pour exécuter le scénario de refus Keycloak et vérifier Grafana."
@@ -908,17 +1003,17 @@ run_up() {
   build_local_application_images
 
   # Capture les workloads déjà présents AVANT le bootstrap et le apply.
-  # Un nouveau Pod créé par le premier apply n'a pas besoin d'un rollout restart.
-  local -A existing_deployments=()
-  local existing_keycloak="false"
-  local deployment
-  for deployment in api frontend outbox-relay order-audit-consumer prometheus; do
-    if kube -n "$NAMESPACE" get deployment "$deployment" >/dev/null 2>&1; then
-      existing_deployments["$deployment"]="true"
-    else
-      existing_deployments["$deployment"]="false"
-    fi
-  done
+  # Les booléens explicites gardent le script compatible avec Bash 3.2 macOS.
+  local existing_api="false" existing_frontend="false"
+  local existing_outbox_relay="false" existing_order_audit_consumer="false"
+  local existing_prometheus="false" existing_keycloak="false"
+  local deployment existing_workload="false"
+
+  kube -n "$NAMESPACE" get deployment api >/dev/null 2>&1 && existing_api="true"
+  kube -n "$NAMESPACE" get deployment frontend >/dev/null 2>&1 && existing_frontend="true"
+  kube -n "$NAMESPACE" get deployment outbox-relay >/dev/null 2>&1 && existing_outbox_relay="true"
+  kube -n "$NAMESPACE" get deployment order-audit-consumer >/dev/null 2>&1 && existing_order_audit_consumer="true"
+  kube -n "$NAMESPACE" get deployment prometheus >/dev/null 2>&1 && existing_prometheus="true"
   if kube -n "$NAMESPACE" get statefulset keycloak >/dev/null 2>&1; then
     existing_keycloak="true"
   fi
@@ -937,7 +1032,7 @@ run_up() {
 
   log "Déploiement Kustomize dans le namespace $NAMESPACE"
   wait_for_kubernetes_api
-  kube apply -k deploy/k8s/overlays/demo
+  kube apply -k "deploy/k8s/overlays/$K8S_OVERLAY"
   wait_for_kubernetes_api
 
   # Lors d'une première installation, les workloads viennent d'être créés :
@@ -973,7 +1068,15 @@ run_up() {
   log "Attente séquentielle de l'API, du frontend, des workers et de la supervision"
   for deployment in api frontend outbox-relay order-audit-consumer postgres-exporter prometheus grafana; do
     wait_for_kubernetes_api
-    if [[ "${existing_deployments[$deployment]:-false}" == "true" ]]; then
+    existing_workload="false"
+    case "$deployment" in
+      api) existing_workload="$existing_api" ;;
+      frontend) existing_workload="$existing_frontend" ;;
+      outbox-relay) existing_workload="$existing_outbox_relay" ;;
+      order-audit-consumer) existing_workload="$existing_order_audit_consumer" ;;
+      prometheus) existing_workload="$existing_prometheus" ;;
+    esac
+    if [[ "$existing_workload" == "true" ]]; then
       # Les tags d'images restent stables : un workload déjà présent doit être
       # recréé pour consommer l'image locale du commit courant et les nouvelles
       # variables de ConfigMap. On attend chaque rollout avant le suivant.
@@ -984,7 +1087,13 @@ run_up() {
           ;;
       esac
     fi
-    kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=360s
+    rollout_timeout=360
+    if [[ "$K8S_PROFILE" == "local" && "$deployment" == "grafana" ]]; then
+      # Le profil compact bride volontairement CPU/RAM ; Grafana a une fenêtre
+      # de démarrage plus large, sans augmenter les ressources réservées.
+      rollout_timeout=600
+    fi
+    kube_with_api_retry -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout="${rollout_timeout}s"
   done
 
   log "Création idempotente des données de démonstration"
@@ -1092,7 +1201,11 @@ if missing:
   verify_catalogue_and_stock
   if [[ "$CUSTOM_CONTEXT" == "false" ]]; then
     seed_observability_metrics
-  log "Vérification finale de la topologie, du quorum etcd et du placement des workloads"
+    if [[ "$DATASTORE_MODE" == "etcd" ]]; then
+      log "Vérification finale du quorum etcd et du placement des workloads"
+    else
+      log "Vérification finale du control plane SQLite et du placement des workloads"
+    fi
     validate_lab_topology --namespace "$NAMESPACE"
   fi
   kube -n "$NAMESPACE" get pods -o wide

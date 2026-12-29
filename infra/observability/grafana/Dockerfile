@@ -3,7 +3,7 @@
 # plugin. Keep that plugin, but remove unrelated bundled datasource binaries:
 # this project uses Prometheus only and does not need Loki, Tempo, SQL, Jaeger, etc.
 
-FROM grafana/grafana:13.4.0-distroless@sha256:c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c AS upstream
+FROM grafana/grafana:13.4.1-distroless@sha256:f7c88e29d25c4fa73c4fdce494830fa7141a7ade75d1afcb03df277590eddf4c AS upstream
 
 # Use a pinned, temporary BusyBox stage to prune unused bundled plugins.
 # BusyBox is not copied into the final runtime image.
@@ -23,10 +23,42 @@ RUN set -eu; \
     test "$#" -eq 1; \
     test "${1##*/}" = "prometheus"
 
+# Rebuild the standalone Prometheus datasource backend from its pinned source.
+# Grafana 13.2+ ships this backend as a separate plugin binary; the upstream
+# bundled binary still carries golang.org/x/net v0.63.0.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS prometheus-plugin-builder
+ARG TARGETOS
+ARG TARGETARCH
+ARG PROMETHEUS_DATASOURCE_COMMIT=ac28b1809c893a2308e724d160ad65d81ccb5f3e
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN git init \
+    && git remote add origin https://github.com/grafana/grafana-prometheus-datasource.git \
+    && git fetch --depth 1 origin "$PROMETHEUS_DATASOURCE_COMMIT" \
+    && git checkout --detach FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = "$PROMETHEUS_DATASOURCE_COMMIT"
+
+# Keep the plugin release's dependency graph, overriding only the vulnerable
+# x/net version. Its Prometheus module dependency is already at v0.315.1.
+RUN go mod edit -require=golang.org/x/net@v0.65.0 \
+    && go mod tidy \
+    && test "$(go list -m -f '{{.Version}}' golang.org/x/net)" = "v0.65.0" \
+    && test "$(go list -m -f '{{.Version}}' github.com/prometheus/prometheus)" = "v0.315.1"
+
+RUN mkdir -p /out \
+    && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
+       go build -trimpath -ldflags="-s -w" \
+       -o "/out/gpx_grafana-prometheus-datasource_${TARGETOS}_${TARGETARCH}" ./pkg
+
 # Keep a minimal distroless runtime: no BusyBox shell or package manager.
 FROM scratch
 
 COPY --from=plugin-filter /rootfs/ /
+COPY --from=prometheus-plugin-builder /out/ /usr/share/grafana/data/plugins-bundled/prometheus/
 
 ENV PATH="/usr/share/grafana/bin:${PATH}" \
     HOME="/usr/share/grafana" \

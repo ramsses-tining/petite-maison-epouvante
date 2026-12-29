@@ -17,6 +17,24 @@ services:
     cap_add:
       - CHOWN
 
+  prometheus-data-permissions:
+    image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - chown -R 65534:65534 /prometheus-data
+    volumes:
+      - prometheus_data:/prometheus-data
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+
   keycloak:
     image: petite-maison-epouvante-keycloak:26.8.2-pme.2
     build:
@@ -363,7 +381,10 @@ services:
       - no-new-privileges:true
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
+    image: petite-maison-epouvante-postgres-exporter:0.21.1-pme.1
+    build:
+      context: ./infra/postgres-exporter
+      dockerfile: Dockerfile
     profiles:
       - observability
     command:
@@ -382,7 +403,10 @@ services:
     mem_limit: 128m
 
   prometheus:
-    image: prom/prometheus:v3.17.0-rc.0-distroless@sha256:da26584adac20ff4bfbff6a8ccc73f4baf7f5651ae02ab76a7dd391d244e3a3a
+    image: petite-maison-epouvante-prometheus:3.17.0-pme.1
+    build:
+      context: ./infra/prometheus
+      dockerfile: Dockerfile
     profiles:
       - observability
     command:
@@ -412,6 +436,8 @@ services:
         condition: service_started
       postgres-exporter:
         condition: service_started
+      prometheus-data-permissions:
+        condition: service_completed_successfully
     mem_limit: 256m
 
   grafana-credentials-check:
@@ -432,7 +458,7 @@ services:
       - ALL
 
   grafana:
-    image: petite-maison-epouvante-grafana:13.4.0-pme.4
+    image: petite-maison-epouvante-grafana:13.4.1-pme.1
     build:
       context: ./infra/observability/grafana
       dockerfile: Dockerfile
