@@ -293,7 +293,7 @@ metadata:
     app.kubernetes.io/name: pme-keycloak-client-config
 spec:
   backoffLimit: 8
-  activeDeadlineSeconds: 600
+  activeDeadlineSeconds: 1200
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -381,7 +381,7 @@ metadata:
     app.kubernetes.io/name: pme-keycloak-demo-users
 spec:
   backoffLimit: 8
-  activeDeadlineSeconds: 600
+  activeDeadlineSeconds: 1200
   ttlSecondsAfterFinished: 86400
   template:
     metadata:

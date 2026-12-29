@@ -490,3 +490,62 @@ def test_k3d_orchestrator_retries_only_transient_apiserver_readiness_failures() 
     assert "for attempt in {1..5}" in retry_helper
     assert "wait_for_kubernetes_api" in retry_helper
     assert all(command in run_up for command in expected_rollouts)
+
+
+def test_local_keycloak_cold_start_has_matching_probe_rollout_and_job_windows() -> None:
+    """Le démarrage Quarkus à froid doit avoir une fenêtre cohérente sur Mac Intel."""
+    root = REPOSITORY_ROOT
+    local_resources = (root / "deploy/k8s/overlays/local/local-resources.yaml").read_text(
+        encoding="utf-8"
+    )
+    base_keycloak = (root / "deploy/k8s/base/keycloak.yaml").read_text(encoding="utf-8")
+    jobs = (root / "deploy/k8s/base/workers-jobs.yaml").read_text(encoding="utf-8")
+    k8s_script = (root / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    local_keycloak = local_resources.split("name: keycloak", maxsplit=1)[1].split(
+        "\n---", maxsplit=1
+    )[0]
+    base_startup_probe = base_keycloak.split("startupProbe:", maxsplit=1)[1].split(
+        "readinessProbe:", maxsplit=1
+    )[0]
+
+    assert "periodSeconds: 10" in base_startup_probe
+    assert "failureThreshold: 30" in base_startup_probe
+    assert "failureThreshold: 90" in local_keycloak
+    assert "KEYCLOAK_ROLLOUT_TIMEOUT=960" in k8s_script
+    assert "KEYCLOAK_JOB_WAIT_TIMEOUT=1200" in k8s_script
+    assert (
+        'rollout status statefulset/keycloak --timeout="${KEYCLOAK_ROLLOUT_TIMEOUT}s"' in k8s_script
+    )
+    assert 'job/pme-keycloak-client-config --timeout="${KEYCLOAK_JOB_WAIT_TIMEOUT}s"' in k8s_script
+    assert 'job/pme-keycloak-demo-users --timeout="${KEYCLOAK_JOB_WAIT_TIMEOUT}s"' in k8s_script
+
+    for job_name in ("pme-keycloak-client-config", "pme-keycloak-demo-users"):
+        job = jobs.split(f"name: {job_name}", maxsplit=1)[1].split("\n---", maxsplit=1)[0]
+        assert "activeDeadlineSeconds: 1200" in job
+
+
+def test_k3d_rerun_does_not_restart_keycloak_when_public_urls_are_unchanged() -> None:
+    """Une relance locale conserve le Keycloak déjà initialisé si ses URL n'ont pas changé."""
+    k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    run_up_start = k8s_script.index("run_up() {")
+    run_up_end = k8s_script.index('\ncase "$ACTION" in', run_up_start)
+    run_up = k8s_script[run_up_start:run_up_end]
+
+    assert 'previous_keycloak_public_url="" previous_keycloak_admin_url=""' in run_up
+    assert 'current_keycloak_public_url="" current_keycloak_admin_url=""' in run_up
+    assert 'if [[ "$previous_keycloak_public_url" != "$current_keycloak_public_url"' in run_up
+    assert '|| "$previous_keycloak_admin_url" != "$current_keycloak_admin_url" ]]; then' in run_up
+    assert "URL OIDC inchangées : redémarrage de Keycloak évité" in run_up
+
+
+def test_k3d_demo_seed_runs_before_public_catalogue_validation() -> None:
+    """Une exécution réussie doit peupler le catalogue avant de publier les accès locaux."""
+    k8s_script = (REPOSITORY_ROOT / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    run_up_start = k8s_script.index("run_up() {")
+    run_up_end = k8s_script.index('\ncase "$ACTION" in', run_up_start)
+    run_up = k8s_script[run_up_start:run_up_end]
+
+    seed_at = run_up.index("python -m app.seed_demo")
+    edge_forward_at = run_up.index("start_port_forward edge traefik")
+    catalogue_check_at = run_up.index("verify_catalogue_and_stock")
+    assert seed_at < edge_forward_at < catalogue_check_at
