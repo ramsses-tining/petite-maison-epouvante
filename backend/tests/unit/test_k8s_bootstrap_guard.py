@@ -356,7 +356,10 @@ def test_codespaces_k3d_uses_one_private_edge_origin_and_explicit_oidc_login() -
     assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in k8s_script
     assert 'start_port_forward edge traefik "$EDGE_LOCAL_PORT" 80 kube-system' in k8s_script
     assert "start_port_forward frontend frontend 5173 5173" not in k8s_script
-    assert 'PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT"' in k8s_script
+    assert (
+        'PME_EDGE_PORT="$EDGE_LOCAL_PORT" PME_LOCAL_HTTPS="$LOCAL_HTTPS_ENABLED" '
+        'PME_K8S_PROFILE="$K8S_PROFILE" KUBE_CONTEXT="$TARGET_CONTEXT"'
+    ) in k8s_script
     assert 'EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"' in bootstrap
     assert "VITE_FRONTEND_PUBLIC_URL" in application
     edge_ingress = (root / "deploy/k8s/overlays/edge/ingress.yaml").read_text(encoding="utf-8")
@@ -589,7 +592,8 @@ def test_local_https_certificate_is_pinned_and_verified() -> None:
     assert 'k8s-local-https.sh" prepare' in orchestrator
     assert 'k8s-local-https.sh" secret' in orchestrator
     assert 'k8s-local-https.sh" wait' in orchestrator
-    assert "edge-tls" in orchestrator and '18443" 443 kube-system' in orchestrator
+    tls_forward = 'start_port_forward edge-tls traefik "$EDGE_TLS_LOCAL_PORT" 443 kube-system'
+    assert tls_forward in orchestrator
     assert "--cacert" in orchestrator
     assert "curl -k" not in orchestrator and "verify=False" not in orchestrator
     assert "sudo security add-trusted-cert" in trust_script
