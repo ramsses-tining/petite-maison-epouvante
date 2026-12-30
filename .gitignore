@@ -35,8 +35,8 @@ htmlcov/
 coverage/
 sonar-report/
 
-# Données locales et sauvegardes
-.local/mtls/
+# Données locales, outils K3d, PKI privée et secrets générés
+.local/
 data/local/
 backups/
 
@@ -45,5 +45,3 @@ security-reports/
 *.cdx.json
 **/playwright-report/
 
-# Secrets générés pour le laboratoire Kubernetes local
-.local/k8s-demo-secrets.env
