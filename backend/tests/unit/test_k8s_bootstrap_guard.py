@@ -558,7 +558,8 @@ def test_bootstrap_publishes_local_https_urls_and_keeps_admin_private(tmp_path: 
     result, _root, call_log = run_bootstrap(tmp_path, "k3d-pme-local", local_https=True)
     assert result.returncode == 0, result.stderr
     config_call = next(
-        call for call in call_log.read_text(encoding="utf-8").splitlines()
+        call
+        for call in call_log.read_text(encoding="utf-8").splitlines()
         if call.startswith("create configmap pme-public-urls")
     )
     assert "--from-literal=KEYCLOAK_PUBLIC_URL=https://localhost:18443" in config_call
