@@ -46,6 +46,14 @@ case "$K8S_PROFILE" in
     ;;
 esac
 
+# Codespaces termine déjà TLS sur son domaine app.github.dev. Sur un poste
+# local, le profil compact utilise au contraire le certificat cert-manager de Traefik.
+LOCAL_HTTPS_ENABLED="false"
+if [[ "$K8S_PROFILE" == "local" && -z "${CODESPACE_NAME-}" ]]; then
+  K8S_OVERLAY="local-https"
+  LOCAL_HTTPS_ENABLED="true"
+fi
+
 CLUSTER_NAME="${PME_K3D_CLUSTER_NAME:-$DEFAULT_CLUSTER_NAME}"
 DEFAULT_CONTEXT="k3d-$CLUSTER_NAME"
 K3D_SERVERS="${PME_K3D_SERVERS:-$DEFAULT_SERVERS}"
@@ -54,6 +62,7 @@ KUBECTL_VERSION="v1.36.7"
 API_IMAGE="petite-maison-epouvante-api:0.1.0"
 FRONTEND_IMAGE="petite-maison-epouvante-frontend:0.1.0"
 EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"
+EDGE_TLS_LOCAL_PORT=18443
 
 if [[ ! "$EDGE_LOCAL_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( EDGE_LOCAL_PORT < 1024 || EDGE_LOCAL_PORT > 65535 )); then
   echo "PME_EDGE_PORT doit être un port TCP entre 1024 et 65535 (valeur reçue : $EDGE_LOCAL_PORT)." >&2
@@ -91,6 +100,12 @@ if [[ ! "$OBSERVABILITY_REQUEST_ROUNDS" =~ ^[1-9][0-9]*$ || ! "$OBSERVABILITY_EV
 fi
 
 LOCAL_ROOT="$ROOT_DIR/.local/k8s-demo"
+LOCAL_PKI_DIR="$ROOT_DIR/.local/pki"
+LOCAL_CA_CERT="$LOCAL_PKI_DIR/pme-local-root-ca.crt"
+EDGE_CHECK_URL="http://127.0.0.1:${EDGE_LOCAL_PORT}"
+if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+  EDGE_CHECK_URL="https://localhost:${EDGE_TLS_LOCAL_PORT}"
+fi
 TOOL_BIN="$ROOT_DIR/.local/bin"
 PID_DIR="$LOCAL_ROOT/pids"
 LOG_DIR="$LOCAL_ROOT/logs"
@@ -366,7 +381,7 @@ stop_one_forward() {
 }
 
 stop_forwards() {
-  for name in edge frontend keycloak api grafana prometheus; do
+  for name in edge edge-tls frontend keycloak api grafana prometheus; do
     stop_one_forward "$name"
   done
 }
@@ -545,6 +560,25 @@ wait_http() {
   die "Le service ne répond pas sur $url."
 }
 
+edge_curl() {
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    curl --cacert "$LOCAL_CA_CERT" "$@"
+  else
+    curl "$@"
+  fi
+}
+
+wait_edge_http() {
+  local url="$1"
+  for _ in {1..40}; do
+    if edge_curl --connect-timeout 3 --max-time 8 --fail --silent "$url" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  die "L'entrée Traefik ne répond pas sur $url."
+}
+
 k3d_expected_nodes() {
   local index
   for ((index = 0; index < K3D_SERVERS; index++)); do
@@ -720,20 +754,26 @@ verify_catalogue_and_stock() {
   availability="$(curl --fail --silent --show-error "http://127.0.0.1:8000/stores/$paris_id/products/$product_id/availability")"
   printf '%s' "$availability" | python3 -c 'import json,sys; a=json.load(sys.stdin); q=a.get("quantity"); assert isinstance(q,int) and q>=0 and a.get("available") is (q>0), f"Disponibilité incohérente : {a!r}"; print("Disponibilité vérifiée (stock Paris : %s, disponible=%s)." % (q, a.get("available")))'
 
-  curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
+  edge_curl --fail --silent --show-error "$EDGE_CHECK_URL/api/products" | python3 -c 'import json,sys; p=json.load(sys.stdin); expected={f"PME-DEMO-{i:03d}" for i in range(1,7)}; actual={x.get("sku") for x in p}; assert len(p)==6 and actual==expected, f"Proxy frontend inattendu : {p!r}"; print("Proxy frontend : six produits vérifiés.")'
 }
 
 verify_frontend_static_assets() {
   local expected_keycloak_url="$1"
   local expected_frontend_url="$2"
   log "Vérification des fichiers React compilés servis à travers Traefik"
-  python3 - "$EDGE_LOCAL_PORT" "$expected_keycloak_url" "$expected_frontend_url" <<'PY'
+  local ca_path=""
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then ca_path="$LOCAL_CA_CERT"; fi
+  python3 - "$EDGE_CHECK_URL" "$expected_keycloak_url" "$expected_frontend_url" "$ca_path" <<'PY'
 from html.parser import HTMLParser
 from urllib.request import urlopen
+import ssl
 import sys
 
-port, expected_keycloak, expected_frontend = sys.argv[1:]
-base = f"http://127.0.0.1:{port}"
+base, expected_keycloak, expected_frontend, ca_path = sys.argv[1:]
+context = ssl.create_default_context(cafile=ca_path) if ca_path else None
+
+def open_url(path):
+    return urlopen(base + path, timeout=10, context=context)
 
 class Assets(HTMLParser):
     def __init__(self):
@@ -749,7 +789,7 @@ class Assets(HTMLParser):
             if attrs.get("href"):
                 self.stylesheets.append(attrs["href"])
 
-with urlopen(base + "/", timeout=10) as response:
+with open_url("/") as response:
     html = response.read().decode("utf-8")
     assert response.status == 200
     assert 'id="root"' in html, "Le point de montage React est absent."
@@ -763,7 +803,7 @@ stylesheets = [item for item in parser.stylesheets if item.startswith("/assets/"
 assert javascript, f"Aucun bundle JavaScript compilé trouvé dans index.html : {parser.javascript!r}"
 
 for asset in javascript + stylesheets:
-    with urlopen(base + asset, timeout=10) as response:
+    with open_url(asset) as response:
         payload = response.read()
         content_type = response.headers.get("Content-Type", "").lower()
         assert response.status == 200 and payload, f"Asset vide ou inaccessible : {asset}"
@@ -773,17 +813,17 @@ for asset in javascript + stylesheets:
         else:
             assert "text/css" in content_type, f"Mauvais Content-Type pour {asset}: {content_type}"
 
-with urlopen(base + "/runtime-config.js", timeout=10) as response:
+with open_url("/runtime-config.js") as response:
     runtime_config = response.read().decode("utf-8")
     assert response.status == 200
     assert expected_keycloak in runtime_config, "URL Keycloak runtime différente du ConfigMap."
     assert expected_frontend in runtime_config, "Origine frontend runtime différente du ConfigMap."
     assert '"/api"' in runtime_config, "Base URL de l'API runtime absente."
 
-with urlopen(base + "/healthz", timeout=10) as response:
+with open_url("/healthz") as response:
     assert response.status == 200 and response.read().strip() == b"ok"
 
-print(f"Frontend statique vérifié : {len(javascript)} bundle(s) JS, {len(stylesheets)} feuille(s) CSS, runtime OIDC/API cohérent.")
+print(f"Frontend statique vérifié via {base} : {len(javascript)} bundle(s) JS, {len(stylesheets)} feuille(s) CSS, runtime OIDC/API cohérent.")
 PY
 }
 
@@ -943,7 +983,11 @@ print_urls() {
     grafana="https://$CODESPACE_NAME-3000.$domain"
     prometheus="https://$CODESPACE_NAME-9090.$domain"
   else
-    frontend="http://localhost:${EDGE_LOCAL_PORT}"
+    if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+      frontend="https://localhost:${EDGE_TLS_LOCAL_PORT}"
+    else
+      frontend="http://localhost:${EDGE_LOCAL_PORT}"
+    fi
     keycloak="http://localhost:8081"
     api="http://localhost:8000"
     grafana="http://localhost:3000"
@@ -952,6 +996,10 @@ print_urls() {
 
   printf '\n=== La Petite Maison de l’Épouvante — laboratoire Kubernetes ===\n'
   printf 'Boutique / entrée Traefik : %s\n' "$frontend"
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    printf 'Redirection HTTP           : http://localhost:%s -> HTTPS\n' "$EDGE_LOCAL_PORT"
+    printf 'Confiance navigateur       : bash scripts/trust-local-ca-macos.sh\n'
+  fi
   printf 'OIDC public (realm pme)   : %s/realms/pme\n' "$frontend"
   printf 'Console Keycloak (privée) : %s/admin/\n' "$keycloak"
   printf 'API publique              : %s/api\n' "$frontend"
@@ -1006,6 +1054,10 @@ run_up() {
   kube get nodes --request-timeout=30s >/dev/null || die "Le cluster $TARGET_CONTEXT ne répond pas."
   wait_for_traefik_addon
   build_local_application_images
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    log "Préparation de cert-manager et de la CA locale pour le HTTPS Traefik"
+    PATH="$TOOL_BIN:$PATH" bash "$ROOT_DIR/scripts/k8s-local-https.sh" prepare "$TARGET_CONTEXT"
+  fi
 
   # Capture les workloads déjà présents AVANT le bootstrap et le apply.
   # Les booléens explicites gardent le script compatible avec Bash 3.2 macOS.
@@ -1029,7 +1081,10 @@ run_up() {
     previous_keycloak_admin_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_ADMIN_URL}')"
   fi
 
-  PATH="$TOOL_BIN:$PATH" PME_EDGE_PORT="$EDGE_LOCAL_PORT" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
+  PATH="$TOOL_BIN:$PATH" PME_EDGE_PORT="$EDGE_LOCAL_PORT" PME_LOCAL_HTTPS="$LOCAL_HTTPS_ENABLED" PME_K8S_PROFILE="$K8S_PROFILE" KUBE_CONTEXT="$TARGET_CONTEXT" bash "$ROOT_DIR/scripts/bootstrap-k8s-demo.sh"
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    PATH="$TOOL_BIN:$PATH" bash "$ROOT_DIR/scripts/k8s-local-https.sh" secret "$TARGET_CONTEXT"
+  fi
 
   wait_for_kubernetes_api
   log "Suppression des anciens Jobs ponctuels (migrations et provisionnement idempotents)"
@@ -1045,6 +1100,10 @@ run_up() {
   wait_for_kubernetes_api
   kube apply -k "deploy/k8s/overlays/$K8S_OVERLAY"
   wait_for_kubernetes_api
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    log "Attente du certificat local cert-manager"
+    PATH="$TOOL_BIN:$PATH" bash "$ROOT_DIR/scripts/k8s-local-https.sh" wait "$TARGET_CONTEXT"
+  fi
 
   # Lors d'une première installation, les workloads viennent d'être créés :
   # les redémarrer immédiatement provoquerait une deuxième vague de démarrages.
@@ -1124,6 +1183,9 @@ run_up() {
   fi
   log "Démarrage des port-forward sur $bind_notice"
   start_port_forward edge traefik "$EDGE_LOCAL_PORT" 80 kube-system
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    start_port_forward edge-tls traefik "$EDGE_TLS_LOCAL_PORT" 443 kube-system
+  fi
   start_port_forward keycloak keycloak 8081 8080
   start_port_forward api api 8000 8000
   start_port_forward grafana grafana 3000 3000
@@ -1131,11 +1193,18 @@ run_up() {
 
   log "Contrôles HTTP et vérification du catalogue"
   wait_http "http://127.0.0.1:8000/ready"
-  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/"
-  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/runtime-config.js"
-  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/healthz"
-  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration"
-  wait_http "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html"
+  wait_edge_http "$EDGE_CHECK_URL/"
+  wait_edge_http "$EDGE_CHECK_URL/runtime-config.js"
+  wait_edge_http "$EDGE_CHECK_URL/healthz"
+  wait_edge_http "$EDGE_CHECK_URL/realms/pme/.well-known/openid-configuration"
+  wait_edge_http "$EDGE_CHECK_URL/silent-check-sso.html"
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    redirect_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -H 'Host: localhost' "http://127.0.0.1:${EDGE_LOCAL_PORT}/" || true)"
+    redirect_location="$(curl --silent --show-error --head -H 'Host: localhost' "http://127.0.0.1:${EDGE_LOCAL_PORT}/" | awk 'BEGIN { IGNORECASE=1 } /^Location:/ { sub(/^[^:]*:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
+    [[ "$redirect_status" == "301" || "$redirect_status" == "308" ]] || die "La route HTTP doit rediriger en HTTPS (301/308), reçu HTTP $redirect_status."
+    [[ "$redirect_location" == "https://localhost:${EDGE_TLS_LOCAL_PORT}/" ]] || die "La redirection HTTP ne cible pas le port HTTPS local attendu : $redirect_location"
+    log "Redirection HTTP vers HTTPS validée."
+  fi
   wait_http "http://127.0.0.1:3000/api/health"
   wait_http "http://127.0.0.1:9090/-/ready"
 
@@ -1143,22 +1212,22 @@ run_up() {
   public_oidc_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.KEYCLOAK_PUBLIC_URL}')"
   public_frontend_url="$(kube -n "$NAMESPACE" get configmap pme-public-urls -o jsonpath='{.data.FRONTEND_PUBLIC_URL}')"
   verify_frontend_static_assets "$public_oidc_url" "$public_frontend_url"
-  edge_discovery="$(curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/realms/pme/.well-known/openid-configuration")"
+  edge_discovery="$(edge_curl --fail --silent --show-error "$EDGE_CHECK_URL/realms/pme/.well-known/openid-configuration")"
   printf '%s' "$edge_discovery" | python3 -c 'import json,sys; d=json.load(sys.stdin); expected=sys.argv[1]+"/realms/pme"; assert d.get("issuer")==expected, f"Issuer OIDC inattendu : {d.get(chr(105)+chr(115)+chr(115)+chr(117)+chr(101)+chr(114))!r}, attendu {expected!r}"; print("Issuer OIDC public confirmé derrière Traefik.")' "$public_oidc_url"
-  edge_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/")"
-  silent_sso_headers="$(curl --silent --show-error --head "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html")"
+  edge_headers="$(edge_curl --silent --show-error --head "$EDGE_CHECK_URL/")"
+  silent_sso_headers="$(edge_curl --silent --show-error --head "$EDGE_CHECK_URL/silent-check-sso.html")"
   printf '%s' "$silent_sso_headers" | grep -iq '^X-Frame-Options: SAMEORIGIN' || die "Le callback OIDC silencieux doit autoriser uniquement l'intégration same-origin."
   printf '%s' "$silent_sso_headers" | grep -iq '^X-Content-Type-Options: nosniff' || die "L'en-tête nosniff est absent du callback OIDC silencieux."
   printf '%s' "$silent_sso_headers" | grep -Fiq "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'" || die "La CSP restrictive du callback OIDC silencieux est absente."
-  curl --fail --silent --show-error "http://127.0.0.1:${EDGE_LOCAL_PORT}/silent-check-sso.html" | grep -Fq 'parent.postMessage(location.href, location.origin)' || die "Le callback OIDC silencieux servi par le frontend est incomplet."
+  edge_curl --fail --silent --show-error "$EDGE_CHECK_URL/silent-check-sso.html" | grep -Fq 'parent.postMessage(location.href, location.origin)' || die "Le callback OIDC silencieux servi par le frontend est incomplet."
   for header in "Strict-Transport-Security:" "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin"; do
     printf '%s' "$edge_headers" | grep -iq "$header" || die "En-tête de sécurité absent de la réponse Traefik : $header"
   done
-  api_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/auth/me" || true)"
+  api_denial="$(edge_curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$EDGE_CHECK_URL/api/auth/me" || true)"
   [[ "$api_denial" == "401" ]] || die "La route API via Traefik devait refuser l'accès anonyme avec HTTP 401, reçu $api_denial."
-  admin_denial="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/api/admin/products?limit=100" || true)"
+  admin_denial="$(edge_curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$EDGE_CHECK_URL/api/admin/products?limit=100" || true)"
   [[ "$admin_denial" == "401" ]] || die "La route administrative API devait refuser l'accès anonyme avec HTTP 401, reçu $admin_denial."
-  admin_console_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${EDGE_LOCAL_PORT}/admin/realms/master" || true)"
+  admin_console_code="$(edge_curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$EDGE_CHECK_URL/admin/realms/master" || true)"
   [[ "$admin_console_code" == "404" ]] || die "Le chemin Keycloak /admin doit rester non routé par Traefik (HTTP 404 attendu, reçu $admin_console_code)."
   log "Traefik : OIDC public, API protégée (401), console Keycloak non routée et en-têtes de sécurité confirmés."
 

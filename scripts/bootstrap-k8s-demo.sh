@@ -9,6 +9,12 @@ cd "$ROOT_DIR"
 
 NAMESPACE="pme-demo"
 EDGE_LOCAL_PORT="${PME_EDGE_PORT:-18765}"
+EDGE_TLS_LOCAL_PORT=18443
+PME_LOCAL_HTTPS="${PME_LOCAL_HTTPS:-false}"
+if [[ "$PME_LOCAL_HTTPS" != "true" && "$PME_LOCAL_HTTPS" != "false" ]]; then
+  echo "PME_LOCAL_HTTPS doit valoir true ou false." >&2
+  exit 2
+fi
 if [[ ! "$EDGE_LOCAL_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( EDGE_LOCAL_PORT < 1024 || EDGE_LOCAL_PORT > 65535 )); then
   echo "PME_EDGE_PORT doit être un port TCP entre 1024 et 65535 (valeur reçue : $EDGE_LOCAL_PORT)." >&2
   exit 2
@@ -51,10 +57,17 @@ if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
   API_PUBLIC_URL="https://${CODESPACE_NAME}-8000.${domain}"
   CODESPACES_VALUE="true"
 else
-  KEYCLOAK_PUBLIC_URL="http://localhost:${EDGE_LOCAL_PORT}"
-  KEYCLOAK_ADMIN_URL="http://localhost:8081"
-  FRONTEND_PUBLIC_URL="http://localhost:${EDGE_LOCAL_PORT}"
-  API_PUBLIC_URL="http://localhost:8000"
+  if [[ "$PME_LOCAL_HTTPS" == "true" ]]; then
+    KEYCLOAK_PUBLIC_URL="https://localhost:${EDGE_TLS_LOCAL_PORT}"
+    KEYCLOAK_ADMIN_URL="http://localhost:8081"
+    FRONTEND_PUBLIC_URL="https://localhost:${EDGE_TLS_LOCAL_PORT}"
+    API_PUBLIC_URL="https://localhost:${EDGE_TLS_LOCAL_PORT}"
+  else
+    KEYCLOAK_PUBLIC_URL="http://localhost:${EDGE_LOCAL_PORT}"
+    KEYCLOAK_ADMIN_URL="http://localhost:8081"
+    FRONTEND_PUBLIC_URL="http://localhost:${EDGE_LOCAL_PORT}"
+    API_PUBLIC_URL="http://localhost:8000"
+  fi
   CODESPACES_VALUE="false"
 fi
 
@@ -128,7 +141,12 @@ kubectl "${kubectl_context_args[@]}" create configmap pme-grafana-dashboards \
 
 echo "Configuration de démonstration préparée sur le contexte local : $context"
 echo "Namespace : $NAMESPACE"
-echo "Boutique / OIDC via Traefik (port privé ${EDGE_LOCAL_PORT}) : $FRONTEND_PUBLIC_URL"
+if [[ "$PME_LOCAL_HTTPS" == "true" ]]; then
+  echo "Boutique HTTPS via Traefik : $FRONTEND_PUBLIC_URL"
+  echo "Redirection HTTP : http://localhost:${EDGE_LOCAL_PORT} -> HTTPS"
+else
+  echo "Boutique / OIDC via Traefik (port privé ${EDGE_LOCAL_PORT}) : $FRONTEND_PUBLIC_URL"
+fi
 echo "OIDC public : $KEYCLOAK_PUBLIC_URL (realm pme uniquement via Traefik)"
 echo "Console Keycloak privée : $KEYCLOAK_ADMIN_URL (port 8081, aucune route publique Traefik)."
 echo "Grafana : http://localhost:3000 (après port-forward)"
