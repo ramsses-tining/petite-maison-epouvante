@@ -52,11 +52,20 @@ git switch develop
 bash scripts/k8s-demo.sh
 ```
 
-L'interface Traefik sera disponible sur `http://localhost:18765`, Grafana sur `http://localhost:3000`, Prometheus sur `http://localhost:9090` et l'API sur `http://localhost:8000/docs`.
+Sur macOS, le profil local active cert-manager et expose la boutique sur `https://localhost:18443` ; `http://localhost:18765` redirige vers HTTPS. Après le premier déploiement, installer la CA locale dans le trousseau système avec `bash scripts/trust-local-ca-macos.sh`, puis redémarrer le navigateur. Grafana reste sur `http://localhost:3000`, Prometheus sur `http://localhost:9090`, l'API directe sur `http://localhost:8000/docs` et la console Keycloak sur `http://localhost:8081/admin/`, tous sur des port-forwards locaux. Codespaces continue d'utiliser son certificat TLS public géré par GitHub et ne demande pas l'import de cette CA.
 
 ### Linux et Windows avec WSL2
 
 Sur Linux, installer Docker Engine et le plugin Compose, puis lancer les mêmes commandes de vérification et de lancement. Sur Windows, lancer le script depuis Ubuntu/WSL2 avec l'intégration Docker Desktop activée ; PowerShell et Git Bash ne sont pas des environnements d'exécution pris en charge par ce script.
+
+Sur Linux, après le premier démarrage, ajouter la CA au magasin système puis le mettre à jour :
+
+```bash
+sudo install -m 0644 .local/pki/pme-local-root-ca.crt /usr/local/share/ca-certificates/pme-local-root-ca.crt
+sudo update-ca-certificates
+```
+
+Dans WSL2, cette confiance est installée dans le magasin Ubuntu ; le navigateur exécuté côté Windows utilise son propre magasin de certificats. Firefox peut nécessiter un import distinct.
 
 ### Architecture des images de conteneurs
 
@@ -101,6 +110,10 @@ Depuis un terminal macOS, Linux ou Ubuntu/WSL2, à la racine du dépôt :
 ```bash
 bash scripts/k8s-demo.sh
 ```
+
+Sur un terminal macOS hors Codespaces, le script sélectionne l'overlay `local-https` : il installe cert-manager `v1.22.0` avec vérification SHA-256, prépare une CA locale privée, émet le certificat serveur pour `localhost` (SAN DNS et loopback) et configure Traefik en HTTPS sur `18443`. L'entrée HTTP `18765` redirige vers HTTPS. La CA doit être approuvée une seule fois sur ce Mac avec `bash scripts/trust-local-ca-macos.sh` ; elle n'est pas publiquement approuvée et sa clé privée ne doit jamais être partagée. Les détails et limites figurent dans [la documentation HTTPS Traefik](38-traefik-entree-publique.md#4-https-local-macos-avec-cert-manager).
+
+Dans Codespaces, le même script garde l'overlay HTTP local du cluster derrière le transfert HTTPS géré par GitHub : il ne déploie pas cert-manager pour ce chemin et ne demande pas d'import de CA. Le profil multi-nœuds continue d'utiliser le parcours de recette HTTP interne.
 
 Le script crée ou réutilise le cluster `pme-local` avec :
 
