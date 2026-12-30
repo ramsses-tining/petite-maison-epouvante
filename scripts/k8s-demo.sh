@@ -1220,7 +1220,13 @@ run_up() {
   printf '%s' "$silent_sso_headers" | grep -iq '^X-Content-Type-Options: nosniff' || die "L'en-tête nosniff est absent du callback OIDC silencieux."
   printf '%s' "$silent_sso_headers" | grep -Fiq "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'" || die "La CSP restrictive du callback OIDC silencieux est absente."
   edge_curl --fail --silent --show-error "$EDGE_CHECK_URL/silent-check-sso.html" | grep -Fq 'parent.postMessage(location.href, location.origin)' || die "Le callback OIDC silencieux servi par le frontend est incomplet."
-  for header in "Strict-Transport-Security:" "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin"; do
+  if [[ "$LOCAL_HTTPS_ENABLED" == "true" ]]; then
+    printf '%s' "$edge_headers" | grep -iq '^Strict-Transport-Security: max-age=0' || die "HSTS local doit réinitialiser explicitement le cache navigateur avec max-age=0."
+    printf '%s' "$silent_sso_headers" | grep -iq '^Strict-Transport-Security: max-age=0' || die "HSTS doit aussi être réinitialisé sur le callback SSO."
+  else
+    printf '%s' "$edge_headers" | grep -iq '^Strict-Transport-Security:' || die "HSTS absent de la réponse Traefik."
+  fi
+  for header in "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin"; do
     printf '%s' "$edge_headers" | grep -iq "$header" || die "En-tête de sécurité absent de la réponse Traefik : $header"
   done
   api_denial="$(edge_curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$EDGE_CHECK_URL/api/auth/me" || true)"

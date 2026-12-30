@@ -90,7 +90,7 @@ Let's Encrypt ne délivre pas de certificat pour le nom `localhost`. La CA local
 | `http://localhost:3000` | Grafana | Port-forward privé |
 | `http://localhost:9090` | Prometheus | Port-forward privé |
 
-Le middleware local remet HSTS à `max-age=0` : le point d'entrée TLS utilise un port non standard (`18443`) et on évite ainsi qu'une ancienne politique HSTS ne transforme à tort les autres ports HTTP de `localhost`. Les en-têtes anti-framing, CSP du callback OIDC, rate-limit et protection des routes restent appliqués.
+Le middleware local envoie explicitement `Strict-Transport-Security: max-age=0` : le point d'entrée TLS utilise un port non standard (`18443`) et on évite ainsi qu'une ancienne politique HSTS ne transforme à tort les autres ports HTTP de `localhost`. Le même en-tête est appliqué au callback SSO. Les en-têtes anti-framing, CSP du callback OIDC, rate-limit et protection des routes restent appliqués.
 
 Ce profil CA est réservé au laboratoire local. Un Issuer CA de cert-manager stocke la clé de signature dans un Secret Kubernetes et ne constitue pas un service PKI de production : il faudrait alors concevoir la protection, la rotation, la distribution de confiance et la reprise de la CA.
 

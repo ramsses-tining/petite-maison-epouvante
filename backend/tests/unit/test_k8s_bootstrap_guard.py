@@ -602,5 +602,6 @@ def test_local_https_certificate_is_pinned_and_verified() -> None:
     assert "local-pki.yaml" in overlay
     assert "local-ingress.yaml" in overlay
     assert "secretName: pme-local-tls" in ingress and "websecure" in ingress
+    assert 'Strict-Transport-Security: "max-age=0"' in ingress
     assert 'port: "18443"' in ingress
     assert "Issuer" in pki and "Certificate" in pki and "size: 256" in pki

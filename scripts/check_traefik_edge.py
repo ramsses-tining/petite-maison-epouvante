@@ -217,9 +217,20 @@ def check_local_https(path: Path) -> None:
     local_headers = middlewares.get("pme-local-security-headers", {}).get("spec", {}).get("headers", {})
     local_silent_headers = middlewares.get("pme-local-silent-sso-headers", {}).get("spec", {}).get("headers", {})
     require(local_headers.get("contentTypeNosniff") is True and local_headers.get("frameDeny") is True, "local-https: en-têtes de sécurité manquants.")
-    require(local_headers.get("stsSeconds") == 0 and local_headers.get("forceSTSHeader") is True, "local-https: HSTS doit être réinitialisé pour le port non standard.")
-    require(local_silent_headers.get("customFrameOptionsValue") == "SAMEORIGIN", "local-https: callback SSO same-origin requis.")
-    require(local_silent_headers.get("stsSeconds") == 0 and local_silent_headers.get("forceSTSHeader") is True, "local-https: HSTS doit être réinitialisé pour le callback.")
+    require(
+        local_headers.get("customResponseHeaders", {}).get("Strict-Transport-Security")
+        == "max-age=0",
+        "local-https: HSTS doit être réinitialisé pour le port non standard.",
+    )
+    require(
+        local_silent_headers.get("customFrameOptionsValue") == "SAMEORIGIN",
+        "local-https: callback SSO same-origin requis.",
+    )
+    require(
+        local_silent_headers.get("customResponseHeaders", {}).get("Strict-Transport-Security")
+        == "max-age=0",
+        "local-https: HSTS doit être réinitialisé pour le callback.",
+    )
     redirect = ingresses["pme-http-to-https"]
     redirect_annotations = redirect.get("metadata", {}).get("annotations", {})
     require(redirect_annotations.get("traefik.ingress.kubernetes.io/router.entrypoints") == "web", "local-https: redirection doit écouter sur web.")
