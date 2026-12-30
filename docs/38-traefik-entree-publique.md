@@ -56,7 +56,45 @@ La configuration `KC_HOSTNAME_ADMIN` ne constitue pas un contrôle d'accès : Ke
 
 La limitation Traefik n'est pas une authentification. Les routes API métier sous `/api/admin` restent protégées par la validation Bearer/OIDC et le rôle `admin` dans FastAPI. Une requête anonyme sur `/api/auth/me` et sur une route administrative doit être refusée (HTTP 401). Les vérifications de rôle pour un utilisateur connecté restent assurées par l'API ; Traefik ne remplace pas l'autorisation applicative.
 
-## 4. Configuration HTTPS auto-hébergée
+## 4. HTTPS local macOS avec cert-manager
+
+Le profil Kubernetes local sur un Mac termine TLS directement dans Traefik. Il conserve le port HTTP `18765` pour rediriger le navigateur vers `https://localhost:18443`. Le point d'entrée HTTPS est transféré vers l'entrypoint Traefik `websecure` (443) ; la boutique, l'API publique et l'issuer OIDC du realm `pme` partagent la même origine HTTPS.
+
+Le script `scripts/k8s-demo.sh` sélectionne automatiquement cet overlay lorsque le profil est `local` et que l'environnement n'est pas Codespaces. Le déploiement :
+1. télécharge le manifeste statique cert-manager `v1.22.0` depuis la release officielle et vérifie son SHA-256 avant application ;
+2. crée une CA racine locale RSA 3072 dans `.local/pki` (clé privée en mode `0600`) ou réutilise la CA existante sans la faire tourner ;
+3. copie la clé et le certificat de cette CA dans le Secret Kubernetes `pme-local-root-ca`, consommé par l'Issuer `pme-local-ca` ;
+4. demande au Certificate `pme-local-tls` un certificat serveur ECDSA P-256 avec les SAN `localhost`, `127.0.0.1` et `::1` ;
+5. attend la condition `Ready`, vérifie la chaîne, le nom DNS et les adresses IP, puis expose Traefik sur le port local HTTPS `18443`.
+
+La release cert-manager 1.22 prend en charge Kubernetes 1.34 à 1.38 (versions testées 1.34 à 1.37), ce qui couvre le K3s 1.36 du laboratoire. Le manifeste et sa version restent épinglés pour des reconstructions reproductibles. Voir la [politique officielle de compatibilité cert-manager](https://cert-manager.io/docs/releases/) et la [procédure d'installation par manifeste statique](https://cert-manager.io/docs/installation/kubectl/).
+
+### Faire reconnaître la CA par macOS et le navigateur
+
+Le certificat racine généré pour `localhost` est une autorité privée au périmètre de ton poste ; il n'est pas approuvé publiquement. Une fois le premier démarrage terminé, depuis la racine du dépôt, exécuter explicitement :
+
+```bash
+bash scripts/trust-local-ca-macos.sh
+```
+
+macOS demande une autorisation administrateur pour ajouter la CA au trousseau système `/Library/Keychains/System.keychain`. Redémarrer Chrome ou Safari après l'import. Firefox peut nécessiter l'import séparé du fichier `.local/pki/pme-local-root-ca.crt` dans ses autorités. La clé privée `.local/pki/pme-local-root-ca.key` reste sur le poste, n'est jamais committée et ne doit pas être partagée.
+
+Let's Encrypt ne délivre pas de certificat pour le nom `localhost`. La CA locale est donc le choix adapté à cette recette de développement ; elle ne rend pas les certificats reconnus sur d'autres machines. Pour un vrai domaine public, utiliser le profil `edge-production` et un certificat émis par une autorité publiquement reconnue, après configuration du DNS et des ports 80/443. Voir la [documentation Let's Encrypt sur les certificats localhost](https://letsencrypt.org/docs/certificates-for-localhost/) et la [précaution de cert-manager sur les Issuers CA](https://cert-manager.io/docs/configuration/ca/).
+
+| URL locale | Usage | Exposition |
+|---|---|---|
+| `https://localhost:18443` | Boutique, API via `/api`, OIDC realm `pme` | Traefik `websecure`, certificat cert-manager |
+| `http://localhost:18765` | Entrée HTTP redirigée vers HTTPS | Traefik `web` |
+| `http://localhost:8081/admin/` | Console Keycloak | Port-forward privé |
+| `http://localhost:8000/docs` | Documentation API directe | Port-forward privé |
+| `http://localhost:3000` | Grafana | Port-forward privé |
+| `http://localhost:9090` | Prometheus | Port-forward privé |
+
+Le middleware local remet HSTS à `max-age=0` : le point d'entrée TLS utilise un port non standard (`18443`) et on évite ainsi qu'une ancienne politique HSTS ne transforme à tort les autres ports HTTP de `localhost`. Les en-têtes anti-framing, CSP du callback OIDC, rate-limit et protection des routes restent appliqués.
+
+Ce profil CA est réservé au laboratoire local. Un Issuer CA de cert-manager stocke la clé de signature dans un Secret Kubernetes et ne constitue pas un service PKI de production : il faudrait alors concevoir la protection, la rotation, la distribution de confiance et la reprise de la CA.
+
+## 5. Configuration HTTPS auto-hébergée
 
 Le rendu `deploy/k8s/overlays/edge-production` est un exemple de terminaison TLS directe dans Traefik. Il réutilise les mêmes Services applicatifs du namespace `pme-demo` et suppose donc que ceux-ci existent déjà.
 
@@ -82,16 +120,18 @@ Avant de l'appliquer :
 
 Les routes HTTPS utilisent l'entrypoint Traefik `websecure` et le Secret `pme-edge-tls`. L'Ingress `pme-http-to-https` écoute sur `web` et applique `redirectScheme`. Les clés privées et certificats ne doivent jamais être commités.
 
-## 5. Vérifications automatiques
+## 6. Vérifications automatiques
 
 La validation est intégrée à `scripts/validate_kustomize.sh` :
 
-- rendu Kustomize de l'overlay K3d et du profil edge auto-hébergé ;
+- rendu Kustomize des profils local, local HTTPS et edge auto-hébergé ;
 - validation Kubeconform des ressources Kubernetes natives ;
 - contrôle Python dédié des ressources Middleware, des routes, des services cibles, des middlewares appliqués, du TLS et de la redirection ;
 - compilation des scripts de contrôle.
 
-Le démarrage du laboratoire exécute aussi une recette HTTP via Traefik :
+Le démarrage du laboratoire exécute une recette via Traefik :
+- sur le Mac, le profil local vérifie le certificat cert-manager (chaîne et SAN), la route HTTPS, l'issuer OIDC en HTTPS et la redirection HTTP vers le port 18443 ;
+- dans Codespaces et le profil multi-nœuds, le chemin HTTP local continue d'être testé sous la terminaison TLS GitHub ou par la recette K3d existante ;
 - disponibilité de `/silent-check-sso.html` avec le middleware same-origin dédié ;
 - disponibilité de la boutique et de la découverte OIDC ;
 - issuer OIDC attendu ;
@@ -101,25 +141,27 @@ Le démarrage du laboratoire exécute aussi une recette HTTP via Traefik :
 
 La CI K3d exécute cette recette dans un cluster temporaire. Elle ne remplace pas la vérification visuelle de l'URL HTTPS privée du Codespace réel.
 
-## 6. Commandes de diagnostic
+## 7. Commandes de diagnostic
 
 Depuis la racine du dépôt :
 
 ```bash
-# État du contrôleur et des routes
-.local/bin/kubectl --context k3d-pme-demo -n kube-system get deploy,svc traefik
-.local/bin/kubectl --context k3d-pme-demo -n pme-demo get ingress,middleware
+# Profil local Mac : certificat, Issuer et Certificate
+.local/bin/kubectl --context k3d-pme-local -n pme-demo get issuer,certificate
+openssl verify -CAfile .local/pki/pme-local-root-ca.crt <(   .local/bin/kubectl --context k3d-pme-local -n pme-demo get secret pme-local-tls \
+    -o jsonpath='{.data.tls\.crt}' | base64 -D)
 
-# Vérifier la découverte OIDC et les en-têtes par le point d'entrée local
-curl -fsS http://127.0.0.1:18765/realms/pme/.well-known/openid-configuration
-curl -sSI http://127.0.0.1:18765/
+# Découverte OIDC HTTPS et redirection HTTP
+curl --cacert .local/pki/pme-local-root-ca.crt https://localhost:18443/realms/pme/.well-known/openid-configuration
+curl -sSI http://localhost:18765/
 
 # Refus attendu sans Bearer
-curl -i http://127.0.0.1:18765/api/auth/me
-curl -i 'http://127.0.0.1:18765/api/admin/products?limit=100'
+curl --cacert .local/pki/pme-local-root-ca.crt -i https://localhost:18443/api/auth/me
+curl --cacert .local/pki/pme-local-root-ca.crt -i 'https://localhost:18443/api/admin/products?limit=100'
 
-# Journaux Traefik
-.local/bin/kubectl --context k3d-pme-demo -n kube-system logs deploy/traefik --tail=100
+# Middlewares, routes et journaux Traefik
+.local/bin/kubectl --context k3d-pme-local -n pme-demo get ingress,middleware
+.local/bin/kubectl --context k3d-pme-local -n kube-system logs deploy/traefik --tail=100
 ```
 
 Pour arrêter les port-forwards et mettre le cluster K3d en pause sans supprimer ses données :
