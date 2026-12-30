@@ -567,21 +567,24 @@ def test_bootstrap_publishes_local_https_urls_and_keeps_admin_private(tmp_path: 
     assert "--from-literal=KEYCLOAK_ADMIN_URL=http://localhost:8081" in config_call
 
 
-def test_local_https_profile_uses_pinned_cert_manager_and_verified_tls_without_insecure_curl() -> None:
+def test_local_https_certificate_is_pinned_and_verified() -> None:
     """La CA locale est privée, cert-manager épinglé, et les checks vérifient réellement TLS."""
     root = REPOSITORY_ROOT
     orchestrator = (root / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
     https_script = (root / "scripts/k8s-local-https.sh").read_text(encoding="utf-8")
     trust_script = (root / "scripts/trust-local-ca-macos.sh").read_text(encoding="utf-8")
-    overlay = (root / "deploy/k8s/overlays/local-https/kustomization.yaml").read_text(encoding="utf-8")
+    overlay_path = root / "deploy/k8s/overlays/local-https/kustomization.yaml"
+    overlay = overlay_path.read_text(encoding="utf-8")
     pki = (root / "deploy/k8s/overlays/local-https/local-pki.yaml").read_text(encoding="utf-8")
-    ingress = (root / "deploy/k8s/overlays/local-https/local-ingress.yaml").read_text(encoding="utf-8")
+    ingress_path = root / "deploy/k8s/overlays/local-https/local-ingress.yaml"
+    ingress = ingress_path.read_text(encoding="utf-8")
     gitignore = (root / ".gitignore").read_text(encoding="utf-8")
     assert 'CERT_MANAGER_VERSION="v1.22.0"' in https_script
     assert "CERT_MANAGER_SHA256=" in https_script and "verify_sha256_file" in https_script
     assert "pme-local-root-ca.key" in https_script and "chmod 600" in https_script
     assert ".local/" in gitignore
-    assert 'K8S_OVERLAY="local-https"' in orchestrator and 'EDGE_TLS_LOCAL_PORT=18443' in orchestrator
+    assert 'K8S_OVERLAY="local-https"' in orchestrator
+    assert "EDGE_TLS_LOCAL_PORT=18443" in orchestrator
     assert 'k8s-local-https.sh" prepare' in orchestrator
     assert 'k8s-local-https.sh" secret' in orchestrator
     assert 'k8s-local-https.sh" wait' in orchestrator
@@ -590,7 +593,9 @@ def test_local_https_profile_uses_pinned_cert_manager_and_verified_tls_without_i
     assert "curl -k" not in orchestrator and "verify=False" not in orchestrator
     assert "sudo security add-trusted-cert" in trust_script
     assert "/Library/Keychains/System.keychain" in trust_script
-    assert "local-pki.yaml" in overlay and "local-ingress.yaml" in overlay
+    assert "local-middlewares.yaml" in overlay
+    assert "local-pki.yaml" in overlay
+    assert "local-ingress.yaml" in overlay
     assert "secretName: pme-local-tls" in ingress and "websecure" in ingress
     assert 'port: "18443"' in ingress
     assert "Issuer" in pki and "Certificate" in pki and "size: 256" in pki

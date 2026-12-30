@@ -3,7 +3,7 @@ kind: Kustomization
 namespace: pme-demo
 resources:
   - ../../base
-  - ../edge/middlewares.yaml
+  - local-middlewares.yaml
   - local-pki.yaml
   - local-ingress.yaml
 patches:
