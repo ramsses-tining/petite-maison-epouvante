@@ -16,7 +16,7 @@ flowchart LR
     Consumer -->|"retry / DLQ"| Kafka
 ~~~
 
-Le relais Outbox et le consommateur d'audit partagent la même image API PME ; seules leurs commandes de démarrage diffèrent. Le broker local utilise une image PME dérivée de l'image officielle Apache Kafka Native 4.4.0, épinglée par digest dans `infra/kafka/Dockerfile`. La couche locale met à jour BusyBox, OpenSSL et musl vers les révisions Alpine corrigées et figées. Apache réserve l'image native au développement et aux tests ; cela correspond à notre profil Compose, tandis que la cible hébergée restera Strimzi sur K3s. Cette image Kafka locale n'est pas publiée dans GHCR. La CD GHCR continue de publier les cinq images PME existantes, sans créer de package broker distinct.
+Le relais Outbox et le consommateur d'audit partagent la même image API PME ; seules leurs commandes de démarrage diffèrent. Le broker local utilise une image PME dérivée de l'image officielle Apache Kafka Native 4.4.0, épinglée par digest dans `infra/kafka/Dockerfile`. La couche locale met à jour BusyBox et OpenSSL avec des révisions fixes. Pour musl et musl-utils, elle impose la révision minimale corrigée `1.2.6-r3` tout en acceptant les révisions de maintenance ultérieures du dépôt Alpine v3.24 ; cela évite qu'un nouveau suffixe de révision publié par Alpine casse la construction. Apache réserve l'image native au développement et aux tests ; cela correspond à notre profil Compose, tandis que la cible hébergée restera Strimzi sur K3s. Cette image Kafka locale n'est pas publiée dans GHCR. La CD GHCR continue de publier les cinq images PME existantes, sans créer de package broker distinct.
 
 ## Contrat de message
 
@@ -52,7 +52,6 @@ docker compose --profile kafka stop outbox-relay order-audit-consumer kafka-init
 
 Le port hôte 9092 est limité à 127.0.0.1. Les autres conteneurs utilisent kafka:19092. Les métriques du consommateur sont disponibles sur `http://127.0.0.1:9109/metrics` et sont scrappées par Prometheus sous le job `kafka-order-audit-consumer`. Lorsque le profil `kafka` n'est pas activé, la cible optionnelle apparaît sans données dans le panneau d'état ; elle est volontairement exclue de l'alerte générique de cible indisponible. Les alertes Kafka sur la DLQ, le lag et les retries s'évaluent lorsque le consommateur est actif. Les données du broker local sont éphémères et sont perdues lorsque le conteneur est recréé. L'image Kafka Native ne fournit pas les scripts shell de l'image JVM : l'initialisation du topic passe donc par KafkaAdminClient dans l'image API déjà publiée. Le protocole local est PLAINTEXT ; le profil n'est pas conçu pour être exposé sur un réseau public.
 
-
 ### Cible hébergée K3s / Strimzi
 
 La topologie de référence n'est pas le broker Compose ci-dessus. La première proposition de manifests est décrite dans [docs/31-kafka-ha-strimzi.md](31-kafka-ha-strimzi.md) : Strimzi 1.3.1, Kafka 4.3.2 en KRaft, trois contrôleurs dédiés et trois brokers, chacun avec PVC, rack awareness par zone, TLS/SCRAM-SHA-512 et ACL minimales. Les topics métier sont déclarés dans Kubernetes avec RF=3 et min ISR=2 ; ils ne sont donc pas initialisés par le script Compose qui garde RF=1 sur son broker unique.
@@ -60,7 +59,6 @@ La topologie de référence n'est pas le broker Compose ci-dessus. La première 
 Les utilisateurs Kubernetes pme-outbox-relay et pme-order-audit-consumer sont créés par Strimzi. Leurs Secrets sont générés hors Git par le User Operator. **Les workers actuels ne consomment pas encore ces Secrets et ne configurent pas encore SASL/SCRAM/TLS** : le raccordement des paramètres kafka-python, le montage des Secrets dans les Deployments API/worker et les tests de bout en bout sur K3s constituent une tranche applicative distincte. Ne pas copier les mots de passe dans un fichier versionné ou dans une commande tracée par le shell.
 
 Le protocole Compose local reste volontairement distinct : PLAINTEXT, éphémère, réplication 1 et accessible uniquement sur loopback. Il ne faut pas le présenter comme une configuration de production ni modifier son image Kafka Native 4.4.0 pour l'aligner sur Kafka 4.3.2 sans une PR séparée et des tests de compatibilité.
-
 
 ### Sécurité des clients hébergés K3s
 
@@ -72,12 +70,11 @@ Aucun secret n'est inscrit dans Git, la ConfigMap ou une variable d'environnemen
 
 La CI crée un événement pendant que le profil Kafka est arrêté, démarre ensuite le broker et le relais, puis vérifie que l'événement est marqué publié dans PostgreSQL et réellement consommé. Elle vérifie aussi l'écriture d'audit, la rediffusion du même event_id, la route DLQ d'un message invalide, les métriques du consommateur dans Prometheus et les panneaux Grafana.
 
-Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka locale durcie, en plus des scans existants. La base Apache reste épinglée par digest et les versions Alpine corrigées sont fixées dans le Dockerfile. La CD réutilise l'image API unique, qui contient FastAPI, le relais Outbox et le consommateur d'audit ; les deux workers sont lancés avec des commandes distinctes. Après fusion dans `develop`, cette image API est reconstruite et publiée dans GHCR après CI et Security sur le même SHA. La CD conserve les cinq packages applicatifs : aucun package worker ou broker Kafka supplémentaire n'est ajouté. Le broker de développement est construit localement à partir de cette base épinglée ; il n'ajoute pas de package GHCR à la CD. La publication GHCR conserve donc les cinq images applicatives et la seule image API partagée par l'API et le worker.
+Security génère une SBOM CycloneDX et un rapport Trivy pour l'image Kafka locale durcie, en plus des scans existants. La base Apache reste épinglée par digest. BusyBox et OpenSSL conservent leurs révisions fixes ; musl et musl-utils respectent une borne minimale corrigée et acceptent les révisions ultérieures du dépôt Alpine v3.24. La CD réutilise l'image API unique, qui contient FastAPI, le relais Outbox et le consommateur d'audit ; les deux workers sont lancés avec des commandes distinctes. Après fusion dans `develop`, cette image API est reconstruite et publiée dans GHCR après CI et Security sur le même SHA. La CD conserve les cinq packages applicatifs : aucun package worker ou broker Kafka supplémentaire n'est ajouté. Le broker de développement est construit localement à partir de cette base épinglée ; il n'ajoute pas de package GHCR à la CD. La publication GHCR conserve donc les cinq images applicatives et la seule image API partagée par l'API et le worker.
 
 ## Limites et prochaine étape
 
 Ce profil de développement ne remplace pas Strimzi/K3s. Il inclut un consommateur d'audit idempotent, une table de déduplication et une DLQ pour le prototype local, mais pas de sécurité Kafka adaptée à un réseau hébergé. En K3s, la topologie multi-brokers Strimzi, le stockage, TLS/SCRAM, KafkaUser/ACL, NetworkPolicies et le dashboard brokers sont maintenant préparés. Le raccordement des clients Python aux fichiers Secret est également livré côté code et scripts ; les Deployments applicatifs K3s, tests d'authentification réels, supervision live du lag, sauvegarde/reprise Kafka et tests physiques de panne restent à effectuer. Les topics et le consumer group devront recevoir des ACL minimales ; le profil Compose local reste en PLAINTEXT et ne doit pas être exposé.
-
 
 ### Dépannage local
 
