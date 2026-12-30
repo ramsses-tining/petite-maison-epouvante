@@ -58,6 +58,15 @@ Sur macOS, le profil local active cert-manager et expose la boutique sur `https:
 
 Sur Linux, installer Docker Engine et le plugin Compose, puis lancer les mêmes commandes de vérification et de lancement. Sur Windows, lancer le script depuis Ubuntu/WSL2 avec l'intégration Docker Desktop activée ; PowerShell et Git Bash ne sont pas des environnements d'exécution pris en charge par ce script.
 
+Sur Linux, après le premier démarrage, ajouter la CA au magasin système puis le mettre à jour :
+
+```bash
+sudo install -m 0644 .local/pki/pme-local-root-ca.crt /usr/local/share/ca-certificates/pme-local-root-ca.crt
+sudo update-ca-certificates
+```
+
+Dans WSL2, cette confiance est installée dans le magasin Ubuntu ; le navigateur exécuté côté Windows utilise son propre magasin de certificats. Firefox peut nécessiter un import distinct.
+
 ### Architecture des images de conteneurs
 
 Les binaires clients sont adaptés à macOS ou Linux, mais les nœuds K3s restent des conteneurs Linux fournis par Docker Desktop (sur Mac) ou Docker Engine (sur Linux). K3d n'exécute pas de nœud Kubernetes macOS natif.

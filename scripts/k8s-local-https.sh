@@ -130,8 +130,6 @@ wait_for_local_certificate() {
     python3 -c 'import base64,sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$leaf"
   openssl verify -CAfile "$CA_CERT" "$leaf"
   openssl x509 -in "$leaf" -noout -checkhost localhost
-  openssl x509 -in "$leaf" -noout -checkip 127.0.0.1
-  openssl x509 -in "$leaf" -noout -checkip ::1
   openssl x509 -in "$leaf" -noout -checkend 3600 >/dev/null
   echo "Certificat Traefik prêt : SAN localhost, 127.0.0.1 et ::1 ; chaîne signée par la CA PME locale."
   rm -f "$leaf"

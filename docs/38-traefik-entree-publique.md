@@ -148,8 +148,7 @@ Depuis la racine du dépôt :
 ```bash
 # Profil local Mac : certificat, Issuer et Certificate
 .local/bin/kubectl --context k3d-pme-local -n pme-demo get issuer,certificate
-openssl verify -CAfile .local/pki/pme-local-root-ca.crt <(   .local/bin/kubectl --context k3d-pme-local -n pme-demo get secret pme-local-tls \
-    -o jsonpath='{.data.tls\.crt}' | base64 -D)
+bash scripts/k8s-local-https.sh wait k3d-pme-local
 
 # Découverte OIDC HTTPS et redirection HTTP
 curl --cacert .local/pki/pme-local-root-ca.crt https://localhost:18443/realms/pme/.well-known/openid-configuration
