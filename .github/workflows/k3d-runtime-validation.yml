@@ -9,6 +9,8 @@ on:
       - "deploy/k8s/**"
       - "frontend/**"
       - "scripts/k8s-demo.sh"
+      - "scripts/k8s-local-https.sh"
+      - "scripts/trust-local-ca-macos.sh"
       - "scripts/k8s-host-platform.sh"
       - "scripts/test_k8s_host_platform.sh"
       - "scripts/check_k3d_lab_topology.py"
@@ -34,6 +36,8 @@ on:
       - "deploy/k8s/**"
       - "frontend/**"
       - "scripts/k8s-demo.sh"
+      - "scripts/k8s-local-https.sh"
+      - "scripts/trust-local-ca-macos.sh"
       - "scripts/k8s-host-platform.sh"
       - "scripts/test_k8s_host_platform.sh"
       - "scripts/check_k3d_lab_topology.py"
@@ -102,6 +106,8 @@ jobs:
           /bin/bash -n scripts/k8s-host-platform.sh
           /bin/bash -n scripts/k8s-demo.sh
           /bin/bash -n scripts/bootstrap-k8s-demo.sh
+          /bin/bash -n scripts/k8s-local-https.sh
+          /bin/bash -n scripts/trust-local-ca-macos.sh
           /bin/bash -n scripts/test_k8s_host_platform.sh
           /bin/bash scripts/test_k8s_host_platform.sh
 
@@ -251,10 +257,15 @@ jobs:
           docker version
           docker info
 
-      - name: Déployer la pile avec le budget local réduit
+      - name: Déployer la pile locale avec TLS cert-manager
         run: bash scripts/k8s-demo.sh
 
-      - name: Vérifier le profil, les ressources et les endpoints
+      - name: Faire confiance temporairement à la CA locale dans le runner Linux
+        run: |
+          sudo install -m 0644 .local/pki/pme-local-root-ca.crt /usr/local/share/ca-certificates/pme-local-root-ca.crt
+          sudo update-ca-certificates
+
+      - name: Vérifier le profil, TLS, les ressources et les endpoints
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -265,8 +276,21 @@ jobs:
           test "$(.local/bin/kubectl --context k3d-pme-local get nodes --no-headers | wc -l | tr -d ' ')" = "1"
           test "$(.local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -o json | python3 -c 'import json,sys; print(sum(1 for p in json.load(sys.stdin)["items"] if p["status"].get("phase") == "Running" or p["status"].get("phase") == "Succeeded"))')" -gt 0
 
-          curl --fail --silent --show-error http://127.0.0.1:18765/ >/dev/null
-          curl --fail --silent --show-error http://127.0.0.1:18765/realms/pme/.well-known/openid-configuration >/dev/null
+          .local/bin/kubectl --context k3d-pme-local -n pme-demo get issuer pme-local-ca
+          .local/bin/kubectl --context k3d-pme-local -n pme-demo get certificate pme-local-tls
+          test "$(.local/bin/kubectl --context k3d-pme-local -n pme-demo get certificate pme-local-tls -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = "True"
+
+          curl --fail --silent --show-error https://localhost:18443/ >/dev/null
+          OIDC_ISSUER="$(curl --fail --silent --show-error https://localhost:18443/realms/pme/.well-known/openid-configuration | python3 -c 'import json,sys; print(json.load(sys.stdin)["issuer"])')"
+          test "$OIDC_ISSUER" = "https://localhost:18443/realms/pme"
+
+          REDIRECT_CODE="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -H 'Host: localhost' http://127.0.0.1:18765/)"
+          REDIRECT_URL="$(curl --silent --show-error --output /dev/null --write-out '%{redirect_url}' -H 'Host: localhost' http://127.0.0.1:18765/)"
+          test "$REDIRECT_CODE" = "301" -o "$REDIRECT_CODE" = "308"
+          test "$REDIRECT_URL" = "https://localhost:18443/"
+
+          openssl s_client -connect 127.0.0.1:18443 -servername localhost -verify_hostname localhost -verify_return_error -CAfile .local/pki/pme-local-root-ca.crt -brief </dev/null
+
           curl --fail --silent --show-error http://127.0.0.1:8000/ready >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:3000/api/health >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:9090/-/ready >/dev/null
@@ -280,6 +304,8 @@ jobs:
           if [[ -x .local/bin/kubectl ]]; then
             .local/bin/kubectl --context k3d-pme-local get nodes -o wide || true
             .local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -o wide || true
+            .local/bin/kubectl --context k3d-pme-local -n cert-manager get pods -o wide || true
+            .local/bin/kubectl --context k3d-pme-local -n pme-demo get issuer,certificate || true
             .local/bin/kubectl --context k3d-pme-local -n pme-demo get events --sort-by=.lastTimestamp | tail -n 50 || true
             for selector in 'app.kubernetes.io/name=prometheus' 'app.kubernetes.io/name=grafana'; do
               pod_names="$(.local/bin/kubectl --context k3d-pme-local -n pme-demo get pods -l "$selector" -o name 2>/dev/null || true)"
@@ -298,11 +324,14 @@ jobs:
           fi
           docker stats --no-stream || true
 
-      - name: Arrêter le cluster local temporaire
+      - name: Arrêter le cluster local temporaire et retirer la CA du runner
         if: always()
         run: |
           bash scripts/k8s-demo.sh stop || true
           if [[ -x .local/bin/k3d ]]; then
             .local/bin/k3d cluster delete pme-local || true
           fi
-          rm -f .local/k8s-demo-secrets.env
+          sudo rm -f /usr/local/share/ca-certificates/pme-local-root-ca.crt
+          sudo update-ca-certificates
+          rm -f .local/k8s-demo-secrets.env .local/cache/cert-manager-v1.22.0.yaml
+          rm -rf .local/pki

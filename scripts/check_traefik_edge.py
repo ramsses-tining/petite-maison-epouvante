@@ -184,14 +184,73 @@ def check_production(path: Path) -> None:
     )
 
 
+
+def check_local_https(path: Path) -> None:
+    documents = read_documents(path)
+    check_common(documents, "local-https")
+    ingresses = ingress_map(documents)
+    required_ingresses = {"pme-public", "pme-public-api", "pme-silent-sso", "pme-http-to-https"}
+    require(required_ingresses <= set(ingresses), "local-https: Ingress TLS, API, callback SSO ou redirection manquant.")
+    for name in ("pme-public", "pme-public-api", "pme-silent-sso"):
+        ingress = ingresses[name]
+        annotations = ingress.get("metadata", {}).get("annotations", {})
+        require(annotations.get("traefik.ingress.kubernetes.io/router.entrypoints") == "websecure", f"local-https {name}: websecure requis.")
+        tls = ingress.get("spec", {}).get("tls", [])
+        require(len(tls) == 1 and tls[0].get("secretName") == "pme-local-tls" and tls[0].get("hosts") == ["localhost"], f"local-https {name}: secret TLS/host localhost incorrect.")
+        rules = ingress.get("spec", {}).get("rules", [])
+        require(len(rules) == 1 and rules[0].get("host") == "localhost", f"local-https {name}: host localhost requis.")
+    web, api, silent = ingresses["pme-public"], ingresses["pme-public-api"], ingresses["pme-silent-sso"]
+    require(paths(web) == {"/realms/pme": "keycloak", "/resources": "keycloak", "/": "frontend"}, "local-https: routage frontend/OIDC incomplet.")
+    require(paths(api) == {"/api": "api"}, "local-https: l'API doit être seule sur /api.")
+    require(paths(silent) == {"/silent-check-sso.html": "frontend"}, "local-https: callback SSO incorrect.")
+    silent_rule = silent.get("spec", {}).get("rules", [])[0].get("http", {}).get("paths", [])[0]
+    require(silent_rule.get("pathType") == "Exact", "local-https: callback SSO doit utiliser Exact.")
+    web_refs = web.get("metadata", {}).get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
+    api_refs = api.get("metadata", {}).get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
+    silent_refs = silent.get("metadata", {}).get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
+    require("pme-demo-pme-local-security-headers@kubernetescrd" in web_refs, "local-https: en-têtes TLS absents de la boutique.")
+    require("pme-demo-pme-local-security-headers@kubernetescrd" in api_refs, "local-https: en-têtes TLS absents de l'API.")
+    require("pme-demo-pme-api-strip-prefix@kubernetescrd" in api_refs, "local-https: stripPrefix absent.")
+    require("pme-demo-pme-api-rate-limit@kubernetescrd" in api_refs, "local-https: rate limit absent.")
+    require("pme-demo-pme-local-silent-sso-headers@kubernetescrd" in silent_refs, "local-https: middleware SSO same-origin absent.")
+    middlewares = middleware_map(documents)
+    local_headers = middlewares.get("pme-local-security-headers", {}).get("spec", {}).get("headers", {})
+    local_silent_headers = middlewares.get("pme-local-silent-sso-headers", {}).get("spec", {}).get("headers", {})
+    require(local_headers.get("contentTypeNosniff") is True and local_headers.get("frameDeny") is True, "local-https: en-têtes de sécurité manquants.")
+    require(local_headers.get("stsSeconds") == 0 and local_headers.get("forceSTSHeader") is True, "local-https: HSTS doit être réinitialisé pour le port non standard.")
+    require(local_silent_headers.get("customFrameOptionsValue") == "SAMEORIGIN", "local-https: callback SSO same-origin requis.")
+    require(local_silent_headers.get("stsSeconds") == 0 and local_silent_headers.get("forceSTSHeader") is True, "local-https: HSTS doit être réinitialisé pour le callback.")
+    redirect = ingresses["pme-http-to-https"]
+    redirect_annotations = redirect.get("metadata", {}).get("annotations", {})
+    require(redirect_annotations.get("traefik.ingress.kubernetes.io/router.entrypoints") == "web", "local-https: redirection doit écouter sur web.")
+    require(paths(redirect) == {"/": "frontend"}, "local-https: redirect doit matcher /.")
+    require("pme-demo-pme-local-redirect-to-https@kubernetescrd" in redirect_annotations.get("traefik.ingress.kubernetes.io/router.middlewares", ""), "local-https: middleware redirect non attaché.")
+    redirect_spec = middlewares.get("pme-local-redirect-to-https", {}).get("spec", {}).get("redirectScheme", {})
+    require(redirect_spec.get("scheme") == "https" and redirect_spec.get("port") == "18443" and redirect_spec.get("permanent") is True, "local-https: redirection HTTPS sur 18443 requise.")
+    issuer = next((item for item in documents if item.get("kind") == "Issuer" and item.get("metadata", {}).get("name") == "pme-local-ca"), None)
+    certificate = next((item for item in documents if item.get("kind") == "Certificate" and item.get("metadata", {}).get("name") == "pme-local-tls"), None)
+    require(issuer is not None, "local-https: Issuer cert-manager pme-local-ca absent.")
+    require(certificate is not None, "local-https: Certificate cert-manager pme-local-tls absent.")
+    require(issuer.get("spec", {}).get("ca", {}).get("secretName") == "pme-local-root-ca", "local-https: Issuer doit utiliser la CA privée.")
+    spec = certificate.get("spec", {})
+    require(spec.get("secretName") == "pme-local-tls", "local-https: secret Traefik incorrect.")
+    require("localhost" in spec.get("dnsNames", []), "local-https: SAN DNS localhost absent.")
+    require({"127.0.0.1", "::1"} <= set(spec.get("ipAddresses", [])), "local-https: SAN loopback absents.")
+    key = spec.get("privateKey", {})
+    require(key.get("algorithm") == "ECDSA" and key.get("size") == 256, "local-https: clé ECDSA P-256 requise.")
+    issuer_ref = spec.get("issuerRef", {})
+    require(issuer_ref.get("name") == "pme-local-ca" and issuer_ref.get("kind") == "Issuer", "local-https: Certificate doit référencer l'Issuer local.")
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", required=True, type=Path)
     parser.add_argument("--production", required=True, type=Path)
+    parser.add_argument("--local-https", required=True, type=Path)
     args = parser.parse_args()
     check_demo(args.demo)
     check_production(args.production)
-    print("Contrat Traefik vérifié : routes publiques limitées, API stripPrefix/rate-limit, en-têtes, TLS et redirection HTTPS.")
+    check_local_https(args.local_https)
+    print("Contrats Traefik vérifiés : routes limitées, API stripPrefix/rate-limit, TLS local cert-manager et TLS auto-hébergé.")
     return 0
 
 

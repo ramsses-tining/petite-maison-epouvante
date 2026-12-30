@@ -28,6 +28,7 @@ def run_bootstrap(
     context: str,
     selected_context: str | None = None,
     existing_secrets: str | None = None,
+    local_https: bool = False,
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
     """Exécuter le script dans un dépôt temporaire avec un kubectl simulé."""
     root = tmp_path / "repository"
@@ -63,6 +64,7 @@ def run_bootstrap(
         env["KUBE_CONTEXT"] = selected_context
     env.pop("CODESPACE_NAME", None)
     env.pop("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", None)
+    env["PME_LOCAL_HTTPS"] = "true" if local_https else "false"
 
     result = subprocess.run(
         ["bash", str(scripts_dir / "bootstrap-k8s-demo.sh")],
@@ -549,3 +551,46 @@ def test_k3d_demo_seed_runs_before_public_catalogue_validation() -> None:
     edge_forward_at = run_up.index("start_port_forward edge traefik")
     catalogue_check_at = run_up.index("verify_catalogue_and_stock")
     assert seed_at < edge_forward_at < catalogue_check_at
+
+
+def test_bootstrap_publishes_local_https_urls_and_keeps_admin_private(tmp_path: Path) -> None:
+    """Le profil local cert-manager expose une origine HTTPS commune à l'app et à OIDC."""
+    result, _root, call_log = run_bootstrap(tmp_path, "k3d-pme-local", local_https=True)
+    assert result.returncode == 0, result.stderr
+    config_call = next(
+        call for call in call_log.read_text(encoding="utf-8").splitlines()
+        if call.startswith("create configmap pme-public-urls")
+    )
+    assert "--from-literal=KEYCLOAK_PUBLIC_URL=https://localhost:18443" in config_call
+    assert "--from-literal=FRONTEND_PUBLIC_URL=https://localhost:18443" in config_call
+    assert "--from-literal=API_PUBLIC_URL=https://localhost:18443" in config_call
+    assert "--from-literal=KEYCLOAK_ADMIN_URL=http://localhost:8081" in config_call
+
+
+def test_local_https_profile_uses_pinned_cert_manager_and_verified_tls_without_insecure_curl() -> None:
+    """La CA locale est privée, cert-manager épinglé, et les checks vérifient réellement TLS."""
+    root = REPOSITORY_ROOT
+    orchestrator = (root / "scripts/k8s-demo.sh").read_text(encoding="utf-8")
+    https_script = (root / "scripts/k8s-local-https.sh").read_text(encoding="utf-8")
+    trust_script = (root / "scripts/trust-local-ca-macos.sh").read_text(encoding="utf-8")
+    overlay = (root / "deploy/k8s/overlays/local-https/kustomization.yaml").read_text(encoding="utf-8")
+    pki = (root / "deploy/k8s/overlays/local-https/local-pki.yaml").read_text(encoding="utf-8")
+    ingress = (root / "deploy/k8s/overlays/local-https/local-ingress.yaml").read_text(encoding="utf-8")
+    gitignore = (root / ".gitignore").read_text(encoding="utf-8")
+    assert 'CERT_MANAGER_VERSION="v1.22.0"' in https_script
+    assert "CERT_MANAGER_SHA256=" in https_script and "verify_sha256_file" in https_script
+    assert "pme-local-root-ca.key" in https_script and "chmod 600" in https_script
+    assert ".local/" in gitignore
+    assert 'K8S_OVERLAY="local-https"' in orchestrator and 'EDGE_TLS_LOCAL_PORT=18443' in orchestrator
+    assert 'k8s-local-https.sh" prepare' in orchestrator
+    assert 'k8s-local-https.sh" secret' in orchestrator
+    assert 'k8s-local-https.sh" wait' in orchestrator
+    assert "edge-tls" in orchestrator and '18443" 443 kube-system' in orchestrator
+    assert "--cacert" in orchestrator
+    assert "curl -k" not in orchestrator and "verify=False" not in orchestrator
+    assert "sudo security add-trusted-cert" in trust_script
+    assert "/Library/Keychains/System.keychain" in trust_script
+    assert "local-pki.yaml" in overlay and "local-ingress.yaml" in overlay
+    assert "secretName: pme-local-tls" in ingress and "websecure" in ingress
+    assert 'port: "18443"' in ingress
+    assert "Issuer" in pki and "Certificate" in pki and "size: 256" in pki

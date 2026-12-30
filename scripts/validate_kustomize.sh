@@ -25,6 +25,7 @@ test -x "$TEMP_DIR/kustomize"
 
 "$TEMP_DIR/kustomize" build deploy/k8s/overlays/demo > "$TEMP_DIR/rendered.yaml"
 "$TEMP_DIR/kustomize" build deploy/k8s/overlays/local > "$TEMP_DIR/rendered-local.yaml"
+"$TEMP_DIR/kustomize" build deploy/k8s/overlays/local-https > "$TEMP_DIR/rendered-local-https.yaml"
 "$TEMP_DIR/kustomize" build deploy/k8s/overlays/edge-production > "$TEMP_DIR/rendered-edge-production.yaml"
 
 for expected_kind in Namespace ConfigMap StatefulSet Deployment Job Service; do
@@ -75,9 +76,10 @@ run_kubeconform() {
 # et le contrôle dédié vérifie ensuite le contrat exact des objets Traefik.
 run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered.yaml"
 run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-local.yaml"
+run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-local-https.yaml"
 run_kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 "$TEMP_DIR/rendered-edge-production.yaml"
 
-python3 - "$TEMP_DIR/rendered.yaml" "$TEMP_DIR/rendered-local.yaml" <<'PY'
+python3 - "$TEMP_DIR/rendered.yaml" "$TEMP_DIR/rendered-local.yaml" "$TEMP_DIR/rendered-local-https.yaml" <<'PY'
 import sys
 import yaml
 
@@ -89,11 +91,12 @@ def resources(path):
             if isinstance(doc, dict)
         }
 
-demo, local = map(resources, sys.argv[1:])
+demo, local, local_https = map(resources, sys.argv[1:])
 stateless = ("api", "frontend", "outbox-relay", "order-audit-consumer")
 for profile, docs, replicas, role in (
     ("multi-node", demo, 2, "worker"),
     ("local", local, 1, "control-plane"),
+    ("local-https", local_https, 1, "control-plane"),
 ):
     for (kind, name), obj in docs.items():
         if kind not in {"Deployment", "StatefulSet", "Job"}:
@@ -119,13 +122,13 @@ required = {
     ("Deployment", "grafana"),
     ("Deployment", "postgres-exporter"),
 }
-for profile, docs in (("multi-node", demo), ("local", local)):
+for profile, docs in (("multi-node", demo), ("local", local), ("local-https", local_https)):
     missing = required - set(docs)
     if missing:
         raise SystemExit(f"{profile}: composants obligatoires absents : {sorted(missing)}")
-print("Profils Kubernetes local et multi-nœuds : replicas, placement des nœuds et composants validés.")
+print("Profils Kubernetes multi-nœuds, local HTTP et local HTTPS : replicas, placement et composants validés.")
 PY
-python3 scripts/check_traefik_edge.py --demo "$TEMP_DIR/rendered.yaml" --production "$TEMP_DIR/rendered-edge-production.yaml"
+python3 scripts/check_traefik_edge.py --demo "$TEMP_DIR/rendered.yaml" --production "$TEMP_DIR/rendered-edge-production.yaml" --local-https "$TEMP_DIR/rendered-local-https.yaml"
 
 # La cible CNPG est validée séparément du StatefulSet PostgreSQL mono-instance du laboratoire.
 "$TEMP_DIR/kustomize" build deploy/k3s/postgres-ha > "$TEMP_DIR/rendered-postgres-ha.yaml"
